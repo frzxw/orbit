@@ -53,10 +53,20 @@ impl Editor {
             Field::Provider => {
                 if !s.provider.eq_ignore_ascii_case(&value) {
                     s.plan.clear();
+                    self.custom = None;
                 }
                 s.provider = value;
             }
-            Field::Plan => s.plan = value,
+            Field::Plan => {
+                if self
+                    .custom
+                    .as_ref()
+                    .is_some_and(|(price, _)| price.trim().is_empty())
+                {
+                    self.custom = None;
+                }
+                s.plan = value;
+            }
             Field::Email => {
                 s.email = value;
                 return;
@@ -211,6 +221,10 @@ impl Editor {
                 &mut s.provider,
                 "Select or type",
             );
+            if typed {
+                s.plan.clear();
+                self.custom = None;
+            }
             changed = typed;
             if clicked {
                 pick = Some(Field::Provider)
@@ -238,6 +252,14 @@ impl Editor {
                 .as_deref()
                 .unwrap_or("Select or type"),
         );
+        if typed
+            && self
+                .custom
+                .as_ref()
+                .is_some_and(|(price, _)| price.trim().is_empty())
+        {
+            self.custom = None;
+        }
         changed |= typed;
         if clicked {
             pick = Some(Field::Plan)
@@ -515,6 +537,21 @@ mod tests {
         assert_eq!(editor.price, "20.00");
     }
 
+    #[test]
+    fn changing_provider_discards_unrelated_amounts_and_empty_overrides() {
+        let mut entry = linked("Pro");
+        entry.slot = None;
+        entry.detected = None;
+        let mut editor = Editor::new(entry);
+        editor.choose(Field::Price, "12.00".into());
+        editor.choose(Field::Provider, "Kilo Code".into());
+        assert!(editor.price.is_empty());
+        editor.choose(Field::Plan, "Kilo Pass Pro".into());
+        assert_eq!(editor.price, "49.00");
+        editor.choose(Field::Price, String::new());
+        editor.choose(Field::Plan, "Kilo Pass Expert".into());
+        assert_eq!(editor.price, "199.00");
+    }
     #[test]
     fn saved_discounts_survive_edits_and_can_be_reset() {
         for amount in [0, 1299] {
