@@ -27,9 +27,9 @@ Orbit brings recurring AI costs, renewal dates and account limits into one Windo
 2. Close any earlier instance. Run the installer and launch **Orbit** from Start. Installation is per user. To update, close Orbit and run the newer installer. Windows Settings can uninstall Orbit while keeping local records.
 3. For portable use, [verify the ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256), extract it and open `orbit.exe`. Both editions share the same local data. See the [terms and privacy notice](TERMS.md).
 
-On first launch, choose **Link an account** or **Add a subscription**. Select the Orbit logo to return to [the welcome screen](docs/welcome.png). Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. Text, icons and click targets scale together.
+On first launch, choose **Link an account** or **Add a subscription**. The [welcome screen](docs/welcome.png) appears once on a new profile. Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. Text, icons and click targets scale together.
 
-Choose **Add subscription** and use the arrows to select a provider, account email, [plan](docs/plans.png), price or currency. You can also type a custom value. When a new subscription matches a saved provider and plan, Orbit suggests the last matching price, currency and billing cycle in the list. Check these before saving. Orbit leaves manually entered billing values in place.
+Choose **Add subscription** and use the arrows to select a provider, account email, [plan](docs/plans.png), price or currency. You can also type a custom value. When a new subscription matches a saved provider and plan, Orbit suggests the last matching price, currency and billing cycle in the list. Check these before saving. Orbit leaves manually entered billing values in place. Where available, [public list prices](https://github.com/frzxw/orbit/blob/main/docs/plans.md) provide a starting estimate for a new record.
 
 Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
@@ -53,7 +53,20 @@ A quota connection alone cannot sign you into Codex. Each account needs a matchi
 
 ![Windows account linking options](docs/accounts.png)
 
+## Profiles and CLI
+
+Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity CLI or the Antigravity app. Sign in to each named profile once and verify the identity in the provider window. The desktop profile option is experimental. These launches leave existing quota links unchanged.
+
+The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) provides JSON for local tools. Use `orbit-cli.exe models agy default` to list models or `orbit-cli.exe plan gemini-4-hydrogen-high 20` to check availability across distinct profiles. Planning sends no prompts.
+
 ## Widget
+
+Use [**Sidebar**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which of the six quota slots appear. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Slot order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
+
+Choose a 0%, 10%, 20% or 30% reserve. **Ready only** requires both windows to have current readings above the reserve. Cached and partial readings stay out of this view. The reserve does not limit provider usage. See [multi-agent workflows](https://github.com/frzxw/orbit/blob/main/docs/workflows.md) for model planning and a local cost estimate.
+
+
+Close the window to keep Orbit running in the Windows notification area. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. Some transparent overlays and full-screen surfaces cannot be identified reliably.
 
 Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 
@@ -70,10 +83,11 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
 
 The desktop captures show the widget before account setup. Linked accounts display available quota and reset times.
 
-Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Only passive mode reads the optional Windows Orca cache. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
 | Option | Behavior |
 | --- | --- |
+| `--no-tray` | Exit when the window closes |
 | `--no-auto` | Disable automatic docking, collapse and hover expansion. The minus button minimizes to the taskbar |
 | `--widget` | Open the quota panel |
 | `--demo` | Use sample data without provider calls |
@@ -94,6 +108,7 @@ Run diagnostics separately. They take precedence over UI options.
 
 ## Privacy and recovery
 
+- `%LOCALAPPDATA%\Orbit\profiles` can contain provider credentials. Uninstalling preserves these directories, the rail position and the welcome preference.
 - `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
 
 - `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.

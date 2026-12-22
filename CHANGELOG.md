@@ -2,6 +2,11 @@
 
 ## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
 
+- Added sidebar ordering, slot visibility, quota reserves and a local agent cost estimator.
+- Added close-to-tray behavior and a draggable sidebar that adjusts to nearby panels.
+- Added named profile launchers, a JSON CLI, model discovery and a read-only session planner.
+- Expanded subscription suggestions and added optional list prices by tier and billing cycle.
+- Fixed the Orbit logo reopening onboarding after setup.
 - Added a per-user Windows installer, upgrade support and an uninstaller that preserves user data.
 - Added a first-run guide, a resizable manager and controls for maximizing and restoring the window.
 - Added editable selectors and billing suggestions based on saved plans.
