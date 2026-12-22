@@ -1,4 +1,5 @@
 Unicode true
+SetCompressor /SOLID lzma
 RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -8,12 +9,13 @@ RequestExecutionLevel user
 
 !define PRODUCT "Orbit"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OrbitAI"
+!include "update.nsh"
 !define MUI_ICON "..\assets\brand\orbit.ico"
 !define MUI_UNICON "..\assets\brand\orbit.ico"
 Name "Orbit ${VERSION}"
 OutFile "..\dist\Orbit-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Orbit"
-SetCompressor /SOLID lzma
+InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "CompanyName" "Orbit contributors"
 VIAddVersionKey "ProductName" "Orbit"
@@ -22,8 +24,8 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Orbit installer for Windows x64"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Orbit contributors"
 BrandingText "Orbit ${VERSION}"
-!define MUI_WELCOMEPAGE_TITLE "Install Orbit"
-!define MUI_WELCOMEPAGE_TEXT "Install Orbit for your Windows account. Choose Quit Orbit from the tray before updating. Your subscriptions and account links stay on this PC.$\r$\n$\r$\nOrbit uses the MIT license. The next page explains how Orbit handles account access and billing information."
+!define MUI_WELCOMEPAGE_TITLE "$WelcomeTitle"
+!define MUI_WELCOMEPAGE_TEXT "$WelcomeCopy"
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_HEADER_TEXT "Terms of use and privacy"
 !define MUI_PAGE_HEADER_SUBTEXT "How Orbit handles your accounts and subscription records."
@@ -65,12 +67,7 @@ Function .onInit
   ${EndIf}
   SetShellVarContext current
   !insertmacro ExpandInstallPath
-  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
-  ${If} $0 != ""
-  ${AndIf} $0 != "$INSTDIR"
-    MessageBox MB_ICONSTOP "Orbit is installed in another folder. Uninstall that copy first." /SD IDOK
-    Abort
-  ${EndIf}
+  Call DetectUpdate
   ReadRegDWORD $1 HKCU "${KEY}" "DesktopShortcut"
   ${If} $1 == "0"
     !insertmacro UnselectSection ${DesktopLink}
@@ -96,6 +93,7 @@ Section "-Install Orbit"
   IfFileExists "$INSTDIR\orbit.exe" conflict
   IfFileExists "$INSTDIR\orbit-cli.exe" conflict
   IfFileExists "$INSTDIR\orbit.previous" conflict
+  IfFileExists "$INSTDIR\orbit-cli.previous" conflict
   IfFileExists "$INSTDIR\Uninstall.exe" conflict
   IfFileExists "$INSTDIR\LICENSE" conflict
   IfFileExists "$INSTDIR\TERMS.md" conflict
@@ -111,10 +109,26 @@ Section "-Install Orbit"
   MessageBox MB_ICONSTOP "Orbit would overwrite an existing file. Check the installation folder before continuing." /SD IDOK
   Abort
   upgrade:
+  Call RequestExit
+  ; Test write access before replacing either executable. Older versions
+  ; may still be running in the tray.
+  !macro CheckWritable name
+    ${If} ${FileExists} "$INSTDIR\${name}"
+      System::Call 'kernel32::CreateFileW(w "$INSTDIR\${name}", i 0x40000000, i 7, p 0, i 3, i 0, p 0)p.r1'
+      StrCmp $1 -1 locked
+      System::Call 'kernel32::CloseHandle(p r1)'
+    ${EndIf}
+  !macroend
+  !insertmacro CheckWritable "orbit.exe"
+  !insertmacro CheckWritable "orbit-cli.exe"
   Delete "$INSTDIR\orbit.previous"
+  Delete "$INSTDIR\orbit-cli.previous"
   ClearErrors
   Rename "$INSTDIR\orbit.exe" "$INSTDIR\orbit.previous"
   IfErrors locked
+  IfFileExists "$INSTDIR\orbit-cli.exe" 0 write
+  Rename "$INSTDIR\orbit-cli.exe" "$INSTDIR\orbit-cli.previous"
+  IfErrors failed
   write:
   ClearErrors
   File /oname=orbit.exe "${EXE}"
@@ -154,11 +168,15 @@ Section "-Install Orbit"
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   IfErrors failed
   Delete "$INSTDIR\orbit.previous"
+  Delete "$INSTDIR\orbit-cli.previous"
   Goto done
   locked:
-  MessageBox MB_ICONSTOP "Close Orbit, then run the installer again." /SD IDOK
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Save open forms, choose Quit Orbit from the tray and close Orbit CLI. Select Retry to continue." /SD IDCANCEL IDRETRY upgrade
   Abort
   failed:
+  IfFileExists "$INSTDIR\orbit-cli.previous" 0 +3
+  Delete "$INSTDIR\orbit-cli.exe"
+  Rename "$INSTDIR\orbit-cli.previous" "$INSTDIR\orbit-cli.exe"
   IfFileExists "$INSTDIR\orbit.previous" 0 report
   Delete "$INSTDIR\orbit.exe"
   Rename "$INSTDIR\orbit.previous" "$INSTDIR\orbit.exe"

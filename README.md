@@ -24,7 +24,7 @@ Orbit brings recurring AI costs, renewal dates and account limits into one Windo
 ## Start here
 
 1. Download the installer and its [SHA-256 checksum](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe.sha256). Releases are unsigned. Compare the checksum with `Get-FileHash .\Orbit-Setup-x64.exe -Algorithm SHA256` in PowerShell before running it.
-2. Choose **Quit Orbit** in the tray and close Orbit CLI before installing or updating. Setup installs for your Windows account in %LOCALAPPDATA%\Programs\Orbit and adds **Orbit** to Start. Clear **Desktop shortcut** to skip the desktop icon. Updates remember this choice.
+2. Save open forms and close Orbit CLI. For Orbit 0.3.0 or earlier, choose **Quit Orbit** in the tray first. Setup asks newer versions to exit and reuses the registered folder. Setup installs for your Windows account in %LOCALAPPDATA%\Programs\Orbit and adds **Orbit** to Start. Clear **Desktop shortcut** to skip the desktop icon. Updates remember this choice.
 3. For portable use, [verify the ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256), extract it and open `orbit.exe`. Both editions share the same local data. See the [terms and privacy notice](TERMS.md).
 
 To remove the installed edition, quit Orbit and open **Windows Settings → Apps → Installed apps → Orbit → Uninstall**. The uninstaller removes the program and its shortcuts. [Local records and login profiles](#privacy-and-recovery) stay on the device. To revoke access or stop billing, use the provider’s account settings.
