@@ -1,6 +1,8 @@
 //! JSON interface for local tools. Commands never accept shell fragments.
 #[path = "../catalog.rs"]
 mod catalog;
+#[path = "orbit-cli/estimate.rs"]
+mod estimate;
 #[path = "../profiles.rs"]
 mod profiles;
 use serde_json::{Value, json};
@@ -144,7 +146,8 @@ fn codex_models(id: &str) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions","estimate"]})),
+        ["estimate"]=>{let mut data=Vec::new();std::io::stdin().take(8193).read_to_end(&mut data).map_err(|_|"Cannot read stdin.")?;if data.len()>8192{return Err("Input exceeds 8 KiB.")}estimate::estimate(&data)},
         ["--version"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
         ["profiles",kind]=>Ok(json!({"provider":kind,"profiles":profiles::list(kind)?})),
         [action @ ("login"|"open"),kind,id]=>{profiles::launch(kind,id,*action=="login")?;Ok(json!({"started":true,"profile":id,"provider":kind}))},
