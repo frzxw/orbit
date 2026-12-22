@@ -5,6 +5,8 @@ mod billing;
 mod catalog;
 #[cfg(windows)]
 mod cli;
+#[cfg(any(windows, test))]
+mod cooldown;
 mod data;
 #[cfg(windows)]
 mod desktop;
