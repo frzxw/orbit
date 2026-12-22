@@ -17,3 +17,11 @@ The shell notification icon keeps the process available when the main window is 
 The design adapts Apple's [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons), [segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls), [motion](https://developer.apple.com/design/human-interface-guidelines/motion) and [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) guidance to Windows. Controls target 44 logical pixels. Labels accompany status colors. The app reads Windows animation preferences at startup. Tab moves focus and Escape dismisses the calendar or editor.
 
 The window scales to the primary display. Large-text reflow, Windows UI Automation and screen-reader compatibility remain open work. Test changes at multiple DPI settings and with animations disabled.
+
+## Settings and connections
+
+See [user stories and acceptance checks](requirements.md). The manager stores preferences alongside widget visibility in `Orbit/sidebar.json`. Older files receive default behavior. The widget and Settings share `Orbit/quota-view.json`. Windows accessibility settings and process flags override application preferences. Private widget mode affects displayed identity only.
+
+The layout uses a shared DPI transform for input and paint. Tables gain rows with available height. The widget, rail and transition share the visible row count. Provider PNGs are embedded and decoded on demand.
+
+The sign-in worker waits for the provider process and returns the email and optional workspace for review. External CLI launchers in `tools` have fixed arguments and no quota adapter. Opening a terminal can change that provider’s active session.

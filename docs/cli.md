@@ -47,3 +47,24 @@ Pipe one JSON object to `estimate`. Enter token counts **per attempt per agent**
 ```
 
 These illustrative rates yield 40 runs and $0.056, above the $0.055 budget. Use your own rate card. The estimate excludes tools, tier changes, taxes and subscription fees. It cannot enforce a provider budget. The command reads at most 8 KiB and makes no network requests.
+
+## Additional provider CLIs
+
+Run `orbit-cli tools` to list supported launchers, local detection results and provider-specific verification instructions. For example, `orbit-cli signin copilot` starts the installed Copilot CLI login. The result reports `started: true` and `verified: false`. Confirm the account in the terminal. These launchers can change the CLI's current login. Orbit never treats their exit status as a quota reading.
+
+| Tool | Sign-in reference |
+| --- | --- |
+| Copilot | [GitHub OAuth and account commands](https://docs.github.com/en/copilot/reference/cli-command-reference) |
+| Gemini | [Google sign-in](https://geminicli.com/docs/get-started/authentication/) |
+| Cursor | [Cursor CLI](https://cursor.com/docs/cli/overview) |
+| OpenCode | [Provider selection](https://opencode.ai/docs/cli/providers/) |
+| Kiro | [Identity and device flow](https://kiro.dev/docs/cli/authentication/) |
+| Qwen | [Auth menu](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/) |
+| Vibe | [Mistral documentation](https://docs.mistral.ai/vibe/) |
+| Droid | [Factory quickstart](https://docs.factory.ai/cli/getting-started/quickstart) |
+| Cline | [Provider setup](https://docs.cline.bot/cline-cli/overview) |
+| Continue | [CLI quickstart](https://docs.continue.dev/cli/quickstart) |
+| Amp | [Windows sign-in](https://ampcode.com/docs/apps/windows) |
+| Ollama | [Cloud sign-in](https://docs.ollama.com/faq) |
+| Hugging Face | [CLI authentication](https://huggingface.co/docs/huggingface_hub/guides/cli) |
+| Grok | [CLI authentication](https://cursor.com/docs/cli/reference/authentication) |
