@@ -253,7 +253,7 @@ impl Connections {
             let y = 223. + 72. * i as f32;
             let linked = name.contains(' ');
             if i > 0 {
-                p.hline(94.0..=939., y - 36., Stroke::new(1., LINE));
+                p.hline(94.0..=939., y - 36., Stroke::new(1.0_f32, LINE));
             }
             logos.paint(&p, i, pos2(61., y), 27.);
             fit(&p, 93., y, 337., name, 15., WHITE);
