@@ -15,3 +15,9 @@ Use semantic versioning. Increment the patch for compatible fixes, the minor for
 4. Run the desktop checks in CONTRIBUTING.md. Compare both packages against the tested executable. Check the bundled notices, file versions, release notes and SHA-256 files. Disclose signing status and data migrations.
 5. Create a draft GitHub release targeting the verified commit. Use the package version prefixed with `v`. Attach the installer, portable ZIP and their checksum files. Keep asset names stable for the README download links. Review the draft, publish it and verify both downloads and the tag against the tested commit.
 6. For a regression, warn users in the release notes, point the latest release to a verified version where appropriate and prepare a fix. Check data-format compatibility before recommending a downgrade.
+
+## Windows setup checks
+
+Use a disposable Windows account with no existing Orbit registration or shortcuts. The installer test exercises the current user's real Start Menu, Desktop and Installed apps entry. It checks shortcut targets and conflicts, update preferences, file contents, version metadata and removal. Run an interactive pass before distribution to review the English terms and component choices. Check the previous release upgrade with a copy of test data.
+
+For unattended setup, use `/S` with the installer. Add `/NODESKTOP` to skip the desktop shortcut or `/DESKTOP` to restore it. Omit both to keep the last choice. The default for a fresh install is on. Use the registered QuietUninstallString to remove the installed edition silently. Quit the tray app and close the CLI first. Provide the bundled terms and privacy notice to users when skipping setup screens.
