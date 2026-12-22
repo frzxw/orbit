@@ -148,7 +148,7 @@ fn codex_models(id: &str) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","subscriptions","estimate"]})),
         ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
         ["signin",bin]=>{
             let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;
@@ -173,6 +173,7 @@ fn run(args: &[&str]) -> Result<Value> {
         }
         ["models","agy",id]=>Ok(json!({"source":"agy models","profile":id,"models":models(id)?.1})),
         ["plan",model,count]=>plan(model,count.parse().map_err(|_|"Expected a profile count.")?),
+        ["catalog","coding"]=>Ok(json!(catalog::CODING)),
         ["catalog"]=>Ok(Value::Array(catalog::CATALOG.iter().flat_map(|(name,tiers)|tiers.iter().map(move|tier|json!({"provider":name,"plan":tier,"monthly_usd_cents":catalog::usd(name,tier,false),"annual_usd_cents":catalog::usd(name,tier,true)}))).collect())),
         ["subscriptions"]=>{
             let path=PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("No Windows profile.")?).join("Orbit/subscriptions.json");

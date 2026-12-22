@@ -41,7 +41,15 @@ impl Manager {
             }
             let s = &e.record;
             logos.paint(&p, &s.provider, pos2(53. - g.x, y), 24.);
-            fit(&p, 77. - g.x, y, 296. + 0.8 * g.x, &s.name(), 14., WHITE);
+            fit(
+                &p,
+                77. - g.x,
+                y,
+                296. + 0.8 * g.x,
+                &format!("{} {}", crate::catalog::canonical(&s.provider), s.email),
+                14.,
+                WHITE,
+            );
             fit(
                 &p,
                 g.plan(),

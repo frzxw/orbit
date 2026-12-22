@@ -1,13 +1,14 @@
 //! The catalog and the launcher share names, but have different capabilities.
 use super::*;
 use crate::{
-    catalog::CATALOG,
+    catalog::{CATALOG, CODING},
     tools::{self, Tool},
 };
 
 #[derive(Default)]
 pub(super) struct Directory {
     query: String,
+    all: bool,
     page: usize,
     selected: Option<&'static Tool>,
     note: Option<Result<(), &'static str>>,
@@ -86,12 +87,22 @@ impl Directory {
             return false;
         }
         text(&p, 148., 111., "More providers", 28., WHITE);
+        if let Some(i) = segments(
+            ui,
+            area(525., 89., 311., 44.),
+            &["Coding", "All providers"],
+            usize::from(self.all),
+        ) {
+            self.all = i == 1;
+            self.page = 0;
+            self.query.clear();
+        }
         if input(
             ui,
             area(148., 150., 688., 44.),
             "Find provider",
             &mut self.query,
-            "Search provider or CLI",
+            "Search all providers and CLIs",
         ) {
             self.page = 0;
         }
@@ -103,11 +114,27 @@ impl Directory {
                     return None;
                 }
                 let tool = tools::TOOLS.iter().find(|t| t.name == name);
-                (name.to_ascii_lowercase().contains(&q) || tool.is_some_and(|t| t.bin.contains(&q)))
-                    .then_some((name, tool))
+                let relevant = CODING.contains(&name) || tool.is_some() && detected.contains(&name);
+                if !self.all && q.is_empty() && !relevant {
+                    return None;
+                }
+                ((name == "Grok Build" && "cursor".contains(&q))
+                    || name.to_ascii_lowercase().contains(&q)
+                    || tool.is_some_and(|t| t.bin.contains(&q)))
+                .then_some((name, tool))
             })
             .collect();
-        items.sort_by_key(|(name, tool)| (!detected.contains(name), tool.is_none(), *name));
+        items.sort_by_key(|(name, _)| {
+            (
+                !detected.contains(name),
+                if self.all {
+                    0
+                } else {
+                    CODING.iter().position(|n| n == name).unwrap_or(usize::MAX)
+                },
+                *name,
+            )
+        });
         let pages = items.len().div_ceil(6).max(1);
         self.page = self.page.min(pages - 1);
         if items.is_empty() {
