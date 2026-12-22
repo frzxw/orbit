@@ -74,13 +74,15 @@ The [selection criteria](docs/plans.md#provider-selection) reflect developer ado
 
 **Billing** tracks expenses and renewal dates. **Live quota** indicates a supported Windows integration. Adding a subscription never creates a live connection. Manual entries stay out of the widget and capacity ranking. If one invoice covers several tools, record it once.
 
-Use the arrows to select an account email, [plan](docs/plans.png), price or currency. You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
+Use the arrows to select an account email, [plan](docs/plans.png), price or [currency](docs/currencies.png). You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
 
 Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
-Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to convert the dashboard total without changing saved invoices. Orbit shows the date of the European Central Bank (ECB) rates and flags any missing conversions.
+Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to convert the dashboard total without changing saved invoices. Search by currency code or select from the grid. Orbit flags missing conversions.
 
-In the editor, changing currency converts the original price, including any discount. Check the estimate against your statement before saving. Orbit uses [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), with a bundled snapshot for offline use. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
+In the editor, changing currency converts the original price, including any discount. Check the estimate against your statement before saving. Orbit includes an offline snapshot of exchange rates. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
+
+Open **Plans**, choose a subscription and select **[Models](docs/models.png)**. Review models from a matching local or remote profile, or enter the model IDs available to that account. Save the subscription to keep your list. Trial access can differ from the regular plan. A cached or configured model does not guarantee access.
 
 ![Subscription form](docs/editor.png)
 
@@ -134,14 +136,26 @@ Open **Settings** in the last tab. See the [interface map](docs/interface.md) fo
 | --- | --- |
 | General | Language, zoom, motion, docking and close behavior |
 | Widget | Click or hover, remaining or used quota, email privacy, page size, visibility and order |
-| Usage and alerts | Refresh interval and Windows notifications |
+| Usage | Refresh interval for linked accounts |
+| Notifications | Windows delivery, sound, quota thresholds, renewals and sign-in issues |
 | CLI profiles | Detect Codex, Claude and Antigravity, open setup guides, link accounts, select profiles and launch WSL2 or SSH |
 
 The CLI scan recognizes Codex installed through the Microsoft Store. Choose **Link account** to review a session and verify quota. Choose **Open a profile** to use a CLI. After installation, select **Rescan**. Restart Orbit if Windows changed PATH.
 
 ![Orbit preferences](docs/settings.png)
 
-On Windows, **Settings → Usage and alerts → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
+### Desktop notifications
+
+On Windows, open **Settings → Notifications** and choose **Send test**. Orbit reports whether Windows accepted the request and updates the status if Windows confirms display. Use **Windows settings** to check system permissions and Do not disturb. A manual test works even when automatic notifications are off.
+
+![Windows notification settings and Orbit banner preview](docs/notifications.png)
+
+- Choose sound, silent delivery or off. Click a banner to reopen Orbit.
+- Follow quota resets, exhausted limits or both. Set an optional warning when remaining quota falls to 10%, 20% or 30%. Only fresh provider readings trigger quota changes. Banners show the provider, local account number and usage window. Email addresses stay private.
+- Get one daily summary of active, priced renewals due today or within one, three or seven days. Orbit remembers delivery across restarts.
+- Enable sign-in notices to learn when a linked session needs attention. Repeated failures stay quiet until the session recovers.
+
+Keep Orbit running in the tray to receive notifications. Windows controls the banner layout, sound and visibility.
 
 ## Widget
 
@@ -167,7 +181,7 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
 
 The Windows screenshots use fictional accounts. The widget runs in passive mode with example cached readings.
 
-Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. By default Orbit checks each linked account every 30 seconds after its last result, with up to three requests at a time. This is polling. Providers can delay updates. Rate limits pause checks for the affected account for five to thirty minutes. Choose **Settings → Usage and alerts** for a five-minute interval or adaptive mode. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Orbit checks Claude at most once every five minutes and other providers every 30 seconds by default, with up to three requests at a time. This is polling. Providers can delay updates. Rate limits pause checks for the affected account. Orbit respects the provider’s retry time across restarts. Choose **Settings → Usage** for a five-minute interval or adaptive mode. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
 ### Windows launch options
 

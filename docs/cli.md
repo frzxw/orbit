@@ -41,7 +41,7 @@ Orbit stores named profiles in `%LOCALAPPDATA%\Orbit\profiles`. Codex uses CODEX
 
 `plan MODEL COUNT` checks at most four profiles concurrently, deduplicates signed-in email addresses and selects profiles that list the exact Antigravity model ID. It returns the selected aliases, remaining shortfall and unreadable profiles. Only inspected profiles are reported. Counts range from 1 to 100. No sessions are launched, no prompt is sent and no capacity is reserved. Review the result before starting sessions. Respect workspace authorization and provider limits.
 
-`models codex ID` reports visible cached models and the fetch timestamp, when available. Claude and desktop model availability must be checked in the provider UI. See [plan sources](plans.md).
+`models codex ID` reports visible cached models and the fetch timestamp, when available. `models claude ID` reads the configured model list when available. Check `/model` in Claude Code to verify access. Use `orbit-cli.exe remote models wsl Ubuntu agy default` or `orbit-cli.exe remote models ssh dev@build codex default` for a remote session. Remote Codex and Claude discovery requires Python 3. These checks send no model prompts. See [plan sources](plans.md).
 
 ## Estimate metered costs
 
