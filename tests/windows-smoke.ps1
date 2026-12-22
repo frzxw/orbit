@@ -139,7 +139,7 @@ public class FakeUsage {
  [void][UITest]::PostMessage($h,256,27,0)
  [void][UITest]::PostMessage($h,257,27,0)
  Start-Sleep -Milliseconds 300
- Send-OrbitClick 693 594
+ Send-OrbitClick 578 594
  Send-OrbitClick 671 35
  Start-Sleep -Milliseconds 500
  [void][UITest]::GetWindowRect($h,[ref]$r)
