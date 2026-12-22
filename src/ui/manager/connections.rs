@@ -312,7 +312,7 @@ impl Connections {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
+    pub(super) fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
         let g = Grid::new(ui.ctx().content_rect().size(), 72.).for_count(names.len(), 72.);
         let bottom = if self.profiles || self.adding || self.selected.is_some() {

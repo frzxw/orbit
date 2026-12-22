@@ -7,11 +7,12 @@ fn hit(ui: &mut Ui, r: Rect, id: usize) -> Response {
 impl Island {
     pub(super) fn view(&mut self, ui: &mut Ui, t: f32) {
         let p = ui.painter().clone();
+        let page = self.manager.preferences().page_size();
         let slots: Vec<_> = self.manager.sidebar().collect();
-        let pages = slots.len().div_ceil(notch::PAGE).max(1);
+        let pages = slots.len().div_ceil(page).max(1);
         self.widget_page = self.widget_page.min(pages - 1);
-        let visible = &slots
-            [self.widget_page * notch::PAGE..slots.len().min((self.widget_page + 1) * notch::PAGE)];
+        let visible =
+            &slots[self.widget_page * page..slots.len().min((self.widget_page + 1) * page)];
         let count = visible.len();
         self.widget_count = count;
         let height = notch::size(count, false).y;
@@ -59,7 +60,7 @@ impl Island {
                     if self.names.is_empty() {
                         "Open Manage, then Accounts to link a provider."
                     } else {
-                        "No visible accounts. Open Manage, then Sidebar."
+                        "No visible accounts. Open Settings, then Widget accounts."
                     },
                     15.,
                     GRAY,
@@ -142,7 +143,14 @@ impl Island {
             self.managing = true;
             ui.ctx().request_repaint();
         }
-        for (id, s) in ["Refresh", "Collapse", "Close to tray"].iter().enumerate() {
+        for (id, s) in [
+            "Refresh",
+            "Collapse",
+            self.manager.preferences().close_title(),
+        ]
+        .iter()
+        .enumerate()
+        {
             let center = pos2(400. + 44. * id as f32, 56. + dx * 0.25);
             let b = hit(
                 ui,
@@ -219,7 +227,17 @@ impl Island {
         if divider {
             p.hline((64. + dx)..=495., y - 31., Stroke::new(1.0_f32, FIELD));
         }
-        let name = &self.names[i];
+        let private;
+        let name = if self.manager.preferences().private_widget {
+            private = format!(
+                "{} Account {}",
+                self.names[i].split_whitespace().next().unwrap_or_default(),
+                i + 1
+            );
+            &private
+        } else {
+            &self.names[i]
+        };
         let font = FontId::new(14., FontFamily::Name("medium".into()));
         let width = p.layout_no_wrap(name.clone(), font.clone(), WHITE).size().x;
         let size = 14. * ((274. - dx) / width).min(1.);

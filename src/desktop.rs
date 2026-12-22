@@ -223,7 +223,8 @@ pub fn run() {
         let mut last_check = Instant::now();
         let mut next = Instant::now();
         let mut pacer = pacing::Pacer::new();
-        let auto_enabled = !std::env::args().any(|s| s == "--no-auto");
+        let animation_time = ctx.global_style().animation_time;
+        let allow_auto = !std::env::args().any(|s| s == "--no-auto");
         let mut automatic = Automatic::default();
         let mut first = true;
         let mut minimized = false;
@@ -234,6 +235,16 @@ pub fn run() {
         let mut surrogate = None;
         let mut transition: Option<transition::Transition> = None;
         loop {
+            let preferences = app.manager.preferences();
+            let auto_enabled = allow_auto && !preferences.manual_dock;
+            let desired = if preferences.reduce_motion {
+                0.
+            } else {
+                animation_time
+            };
+            if ctx.global_style().animation_time != desired {
+                ctx.global_style_mut(|s| s.animation_time = desired);
+            }
             let screen = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
             let (origin, available) = layout::work();
             let dpi = GetDpiForSystem() as f32 / 96.;
@@ -492,6 +503,9 @@ pub fn run() {
                 break;
             }
             if message.message == tray::HIDE {
+                if app.manager.preferences().quit_on_close {
+                    break;
+                }
                 ShowWindow(hwnd, SW_HIDE);
                 hidden = true;
                 transition = None;

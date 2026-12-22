@@ -29,7 +29,7 @@ pub use style::install_fonts;
 use style::*;
 pub struct Island {
     pub managing: bool,
-    manager: manager::Manager,
+    pub(crate) manager: manager::Manager,
     quota: quota::Preference,
     demo: bool,
     names: Vec<String>,
@@ -143,9 +143,14 @@ impl Island {
             }
         }
         if !self.passive
-            && self
-                .last_probe
-                .is_some_and(|p| p.elapsed().as_secs() >= if self.open { 90 } else { 300 })
+            && self.last_probe.is_some_and(|p| {
+                p.elapsed().as_secs()
+                    >= if self.open && !self.manager.preferences().slow_refresh {
+                        90
+                    } else {
+                        300
+                    }
+            })
         {
             self.refresh();
             return true;
@@ -216,20 +221,22 @@ impl Island {
         self.manager
             .readings(&self.names, &self.plans, &self.rows, &self.live);
         if self.managing {
-            if self
-                .manager
-                .show(ui, &self.names, &self.plans, &self.logos, self.demo)
-            {
+            if self.manager.show(
+                ui,
+                &self.names,
+                &self.plans,
+                &self.logos,
+                self.demo,
+                &mut self.quota,
+            ) {
                 self.managing = false;
                 self.open = true;
                 ctx.request_repaint();
             }
-            self.widget_count = self
-                .manager
-                .sidebar()
-                .skip(self.widget_page * notch::PAGE)
-                .take(notch::PAGE)
-                .count();
+            let page = self.manager.preferences().page_size();
+            let total = self.manager.visible_count();
+            self.widget_page = self.widget_page.min(total.saturating_sub(1) / page);
+            self.widget_count = (total - self.widget_page * page).min(page);
             return;
         }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {

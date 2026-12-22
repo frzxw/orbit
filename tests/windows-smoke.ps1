@@ -72,10 +72,15 @@ try{
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
  if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
  Send-OrbitClick 48 39
- Send-OrbitClick 488 39
+ Send-OrbitClick 599 39
+ Send-OrbitClick 853 324
+ Send-OrbitClick 858 460
+ Send-OrbitClick 744 528
+ Send-OrbitClick 830 110
  Send-OrbitClick 750 117
  Send-OrbitClick 315 204
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
+ if (!$sidebar.preferences.reduce_motion -or !$sidebar.preferences.private_widget -or $sidebar.preferences.rows -ne 3){throw "Settings persistence failed"}
  if ($sidebar.hidden.Count -ne 0 -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}
  Send-OrbitClick 261 39
  Send-OrbitClick 770 39
@@ -83,6 +88,7 @@ try{
  Write-Output "Widths $widths"
  [void][UITest]::GetWindowRect($h,[ref]$r)
  if ($r.right-$r.left -ne 520){throw 'widget'}
+ if ($r.bottom-$r.top -ne 250){throw "Empty widget must use a single row"}
  Send-OrbitClick 198 55
  $preference=Join-Path $folder 'Orbit\quota-view.json'
  if ((Get-Content -Raw $preference|ConvertFrom-Json) -ne 'used'){throw 'Used preference'}
@@ -100,7 +106,7 @@ try{
  Send-OrbitClick 208 620
  Send-OrbitClick 208 620
  if ((Get-Content -Raw $path|ConvertFrom-Json).subscriptions.Count -ne 0){throw 'delete failed'}
- Send-OrbitClick 582 40
+ Send-OrbitClick 490 40
  Send-OrbitClick 649 123
  Send-OrbitClick 748 222
  Send-OrbitClick 730 545
@@ -150,11 +156,12 @@ public class FakeUsage {
     return @($text|ConvertFrom-Json)[0].email
  }
  if ((Get-TestEmail) -ne 'paired@example.com'){throw 'link failed'}
- Send-OrbitClick 489 39
+ Send-OrbitClick 599 39
+ Send-OrbitClick 830 110
  Send-OrbitClick 860 313
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
  if (!$sidebar.hidden[0]) {throw 'Hide first account failed'}
- Send-OrbitClick 583 39
+ Send-OrbitClick 490 39
  Send-OrbitClick 865 223
  Send-OrbitClick 208 545
  Send-OrbitClick 208 545
