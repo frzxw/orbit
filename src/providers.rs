@@ -1,4 +1,5 @@
 use crate::data::Reading;
+#[cfg(any(windows, test))]
 use serde_json::Value;
 #[cfg(any(windows, test))]
 use serde_json::json;
@@ -32,48 +33,86 @@ fn run(mut cmd: Command) -> Result<Value, &'static str> {
     let _ = child.wait();
     result.map_err(|_| "Timed out")?.ok_or("Check CLI login")
 }
-pub fn names(demo: bool) -> [String; 6] {
+pub fn names(demo: bool) -> Vec<String> {
+    if demo {
+        return [
+            "Codex alex@work.example",
+            "Codex sam@work.example",
+            "Codex alex@home.example",
+            "Codex dev@studio.example",
+            "Claude alex@home.example",
+            "Antigravity sam@work.example",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    }
     #[cfg(windows)]
-    let profiles = if demo {
-        None
-    } else {
+    {
         crate::native::profiles()
-    };
+            .unwrap_or_default()
+            .iter()
+            .map(|p| {
+                format!(
+                    "{} {}",
+                    p["provider"].as_str().unwrap_or_default(),
+                    p["email"].as_str().unwrap_or_default()
+                )
+            })
+            .collect()
+    }
     #[cfg(not(windows))]
-    let profiles: Option<[Value; 6]> = None;
-    let examples = [
-        "alex@work.example",
-        "sam@work.example",
-        "alex@home.example",
-        "dev@studio.example",
-        "alex@home.example",
-        "sam@work.example",
-    ];
-    std::array::from_fn(|i| {
-        let provider = match i {
-            4 => "Claude",
-            5 => "Antigravity",
-            _ => "Codex",
-        };
-        let email = if demo {
-            examples[i]
-        } else {
-            profiles
-                .as_ref()
-                .and_then(|p| p[i]["email"].as_str())
-                .unwrap_or("")
-        };
-        format!("{provider} {email}").trim_end().to_string()
-    })
+    {
+        Vec::new()
+    }
+}
+pub fn detect() -> Vec<&'static str> {
+    let mut found = Vec::new();
+    for (env, path, name) in [
+        ("USERPROFILE", ".codex/auth.json", "Codex"),
+        ("USERPROFILE", ".claude/.credentials.json", "Claude"),
+        (
+            "USERPROFILE",
+            ".gemini/antigravity-cli/antigravity-oauth-token",
+            "Antigravity",
+        ),
+        ("LOCALAPPDATA", "Programs/cursor/Cursor.exe", "Cursor"),
+        ("LOCALAPPDATA", "Programs/Windsurf/Windsurf.exe", "Windsurf"),
+        ("USERPROFILE", ".copilot", "GitHub Copilot"),
+        ("USERPROFILE", ".gemini/oauth_creds.json", "Gemini"),
+        (
+            "LOCALAPPDATA",
+            "Programs/Perplexity/Perplexity.exe",
+            "Perplexity",
+        ),
+    ] {
+        if std::env::var_os(env).is_some_and(|d| std::path::PathBuf::from(d).join(path).exists()) {
+            found.push(name);
+        }
+    }
+    found
 }
 
 pub type Update = (usize, Reading, Option<String>);
-pub fn refresh_native(tx: mpsc::Sender<Update>) {
+pub fn refresh_native(tx: mpsc::Sender<Update>, expected: Option<Vec<String>>) {
     #[cfg(windows)]
     {
         let profiles = crate::native::profiles().unwrap_or_default();
+        if let Some(names) = expected
+            && (profiles.len() != names.len()
+                || profiles.iter().zip(&names).any(|(p, n)| {
+                    n.split_once(' ').is_none_or(|(provider, email)| {
+                        p["provider"] != provider || p["email"] != email
+                    })
+                }))
+        {
+            for i in 0..names.len() {
+                let _ = tx.send((i, Err("Accounts changed. Restart Orbit."), None));
+            }
+            return;
+        }
         for (i, profile) in profiles.iter().enumerate() {
-            let refreshed = crate::accounts::current_session(i, profile);
+            let refreshed = crate::accounts::current_session(profile);
             if tx
                 .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
                 .is_err()
@@ -83,7 +122,7 @@ pub fn refresh_native(tx: mpsc::Sender<Update>) {
         }
     }
     #[cfg(not(windows))]
-    drop(tx);
+    drop((tx, expected));
 }
 
 #[cfg(windows)]
@@ -91,27 +130,33 @@ pub fn probe(i: usize, profile: &Value) -> Update {
     if profile["email"].as_str().is_none_or(str::is_empty) {
         return (i, Err("Not linked"), None);
     }
-    let raw = if i == 5 {
+    let provider = profile["provider"].as_str().unwrap_or_default();
+    let raw = if provider == "Antigravity" {
         antigravity(profile)
     } else {
-        crate::native::usage(i, profile)
+        crate::native::usage(provider, profile)
     };
-    let plan = match i {
-        4 => claude_plan(profile),
-        5 => raw
+    let plan = match provider {
+        "Claude" => claude_plan(profile),
+        "Antigravity" => raw
             .as_ref()
             .ok()
             .and_then(|r| plan_name(&r["command"]["data"]["plan"])),
         _ => raw.as_ref().ok().and_then(|r| plan_name(&r["plan_type"])),
     };
-    (i, raw.and_then(|v| native_windows(&v, i)), plan)
+    (i, raw.and_then(|v| native_windows(&v, provider)), plan)
 }
 
 #[cfg(windows)]
 fn antigravity(profile: &Value) -> Result<Value, &'static str> {
     use std::os::windows::process::CommandExt;
-    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("No local profile")?);
+
     let home = PathBuf::from(std::env::var_os("USERPROFILE").ok_or("Missing home")?);
+    let id = profile["home"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("default");
+    let home = crate::profiles::folder("agy", id)?.unwrap_or(home);
     let login: Value = serde_json::from_slice(
         &std::fs::read(home.join(".gemini/antigravity-cli/antigravity-oauth-token"))
             .map_err(|_| "Sign in to agy")?,
@@ -120,7 +165,7 @@ fn antigravity(profile: &Value) -> Result<Value, &'static str> {
     if login["id_token_email"].as_str() != profile["email"].as_str() {
         return Err("Account changed");
     }
-    let mut cmd = Command::new(base.join("agy/bin/agy.exe"));
+    let mut cmd = crate::profiles::command("agy", id, false)?;
     cmd.current_dir(home)
         .args(["usage", "--json"])
         .creation_flags(0x08000000);
@@ -128,11 +173,11 @@ fn antigravity(profile: &Value) -> Result<Value, &'static str> {
 }
 
 #[cfg(any(test, windows))]
-fn native_windows(raw: &Value, i: usize) -> Reading {
+fn native_windows(raw: &Value, provider: &str) -> Reading {
     let pair = [0, 1].map(|k| {
         let minutes = [300, 10080][k];
-        let normalized = match i {
-            4 => {
+        let normalized = match provider {
+            "Claude" => {
                 let item = &raw[["five_hour", "seven_day"][k]];
                 json!({
                     "usedPercent": item.get("utilization").unwrap_or(&item["used_percentage"]),
@@ -140,7 +185,7 @@ fn native_windows(raw: &Value, i: usize) -> Reading {
                     "window_minutes": minutes
                 })
             }
-            5 => {
+            "Antigravity" => {
                 let key = ["gemini-5h", "gemini-weekly"][k];
                 let item = raw["command"]["data"]["groups"].as_array()?.iter()
                     .filter_map(|g| g["buckets"].as_array())
@@ -198,8 +243,18 @@ fn plan_name(v: &Value) -> Option<String> {
 #[cfg(windows)]
 fn claude_plan(profile: &Value) -> Option<String> {
     let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
-    let info: Value =
-        serde_json::from_slice(&std::fs::read(home.join(".claude.json")).ok()?).ok()?;
+    let named = crate::profiles::folder(
+        "claude",
+        profile["home"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("default"),
+    )
+    .ok()?;
+    let info: Value = serde_json::from_slice(
+        &std::fs::read(named.as_ref().unwrap_or(&home).join(".claude.json")).ok()?,
+    )
+    .ok()?;
 
     if !info["oauthAccount"]["emailAddress"]
         .as_str()?
@@ -207,9 +262,15 @@ fn claude_plan(profile: &Value) -> Option<String> {
     {
         return None;
     }
-    let session: Value =
-        serde_json::from_slice(&std::fs::read(home.join(".claude/.credentials.json")).ok()?)
-            .ok()?;
+    let session: Value = serde_json::from_slice(
+        &std::fs::read(
+            named
+                .unwrap_or_else(|| home.join(".claude"))
+                .join(".credentials.json"),
+        )
+        .ok()?,
+    )
+    .ok()?;
     plan_name(&session["claudeAiOauth"]["subscriptionType"])
 }
 
@@ -226,7 +287,7 @@ mod tests {
     #[test]
     fn codex() {
         let data = json!({"rate_limit":{"primary_window":{"used_percent":16,"reset_at":123,"limit_window_seconds":18000},"secondary_window":{"used_percent":100}}});
-        let p = native_windows(&data, 0).unwrap();
+        let p = native_windows(&data, "Codex").unwrap();
         assert_eq!(p[0].unwrap().left, 84);
         assert_eq!(p[0].unwrap().reset, Some(123));
         assert_eq!(p[1].unwrap().left, 0);
@@ -235,7 +296,7 @@ mod tests {
     fn claude() {
         let p = native_windows(
             &json!({"five_hour":{"utilization":4.5,"resets_at":"2026-01-01T00:00:00Z"}}),
-            4,
+            "Claude",
         )
         .unwrap();
         assert_eq!(p[0].unwrap().left, 96);
@@ -245,13 +306,13 @@ mod tests {
     #[test]
     fn agy() {
         let data = json!({"command":{"data":{"groups":[{"buckets":[{"id":"gemini-5h","remaining_fraction":0.52},{"id":"gemini-weekly","disabled":true,"remaining_fraction":1}]}]}}});
-        let pair = native_windows(&data, 5).unwrap();
+        let pair = native_windows(&data, "Antigravity").unwrap();
         assert_eq!(pair[0].unwrap().left, 52);
         assert!(pair[1].is_none());
     }
     #[test]
     fn invalid() {
-        assert!(native_windows(&json!({"five_hour":{"utilization":103}}), 4).is_err());
+        assert!(native_windows(&json!({"five_hour":{"utilization":103}}), "Claude").is_err());
     }
     #[test]
     fn demo_labels() {

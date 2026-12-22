@@ -19,18 +19,21 @@ mod usage_cache;
 #[cfg(windows)]
 fn main() {
     if std::env::args().any(|a| a == "--check-cli") {
-        for i in 0..4 {
+        for (i, name) in providers::names(false).iter().enumerate() {
+            if !name.starts_with("Codex ") {
+                continue;
+            }
             println!(
                 "Profile {} {}",
                 i + 1,
-                crate::cli::open(i, false, true).err().unwrap_or("Ready")
+                crate::cli::open(i, true).err().unwrap_or("Ready")
             );
         }
         return;
     }
     if std::env::args().any(|a| a == "--check") {
         let (tx, rx) = std::sync::mpsc::channel();
-        providers::refresh_native(tx);
+        providers::refresh_native(tx, None);
         let mut ok = true;
         for (index, result, plan) in rx {
             let status = match result {

@@ -30,24 +30,26 @@ pub struct Island {
     manager: manager::Manager,
     quota: quota::Preference,
     demo: bool,
-    names: [String; 6],
+    names: Vec<String>,
     cache: Option<crate::usage_cache::Cache>,
-    plans: [Option<String>; 6],
+    plans: Vec<Option<String>>,
     passive: bool,
-    live: [bool; 6],
+    live: Vec<bool>,
     last_probe: Option<Instant>,
     open: bool,
     motion: notch::Motion,
     logos: logos::Logos,
-    rows: [Reading; 6],
+    rows: Vec<Reading>,
     rx: Option<mpsc::Receiver<providers::Update>>,
     last: Instant,
     detail: Option<usize>,
+    widget_page: usize,
 }
 impl Island {
     pub fn new(ctx: &Context) -> Self {
         let demo = cfg!(not(windows)) || std::env::args().any(|a| a == "--demo");
         let names = providers::names(demo);
+        let n = names.len();
         let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
             managing: !std::env::args().any(|a| a == "--widget"),
@@ -56,13 +58,16 @@ impl Island {
             demo,
             names,
             passive,
-            live: [false; 6],
+            live: vec![demo; n],
             last_probe: None,
-            plans: std::array::from_fn(|i| {
-                demo.then(|| {
-                    ["Business", "Business", "Pro", "Pro", "Pro", "Google AI Pro"][i].to_string()
+            plans: (0..n)
+                .map(|i| {
+                    demo.then(|| {
+                        ["Business", "Business", "Pro", "Pro", "Pro", "Google AI Pro"][i]
+                            .to_string()
+                    })
                 })
-            }),
+                .collect(),
             cache: if demo || !passive {
                 None
             } else {
@@ -71,10 +76,11 @@ impl Island {
             open: true,
             motion: notch::Motion::expanded(),
             logos: logos::Logos::new(ctx),
-            rows: [Err("Loading…"); 6],
+            rows: vec![Err("Loading…"); n],
             rx: None,
             last: Instant::now(),
             detail: None,
+            widget_page: 0,
         };
         app.refresh();
         app
@@ -85,25 +91,27 @@ impl Island {
         }
         self.last = Instant::now();
         if self.demo {
-            self.rows = std::array::from_fn(|i| Ok(data::demo(i)));
+            self.rows = (0..self.names.len()).map(|i| Ok(data::demo(i))).collect();
             return;
         }
         if !self.names.iter().any(|n| n.contains(' ')) {
-            self.rows = [Err("Not linked"); 6];
+            self.rows.clear();
             return;
         }
         if let Some(cache) = &mut self.cache {
             self.rows = cache.read(Utc::now().timestamp());
+            self.rows.resize(self.names.len(), Err("No local cache"));
         }
         if self.passive && self.cache.is_none() {
-            self.rows = [Err("No local cache"); 6];
+            self.rows.fill(Err("No local cache"));
         }
         if !self.passive && self.last_probe.is_none_or(|p| p.elapsed().as_secs() >= 30) {
             self.last_probe = Some(Instant::now());
 
             let (tx, rx) = mpsc::channel();
             self.rx = Some(rx);
-            thread::spawn(move || providers::refresh_native(tx));
+            let names = self.names.clone();
+            thread::spawn(move || providers::refresh_native(tx, Some(names)));
         }
     }
     pub fn tick(&mut self) -> bool {
@@ -113,6 +121,7 @@ impl Island {
             && cache.changed()
         {
             self.rows = cache.read(now);
+            self.rows.resize(self.names.len(), Err("No local cache"));
             changed = true;
         }
         for (i, row) in self.rows.iter_mut().enumerate() {
@@ -145,6 +154,9 @@ impl Island {
             loop {
                 match rx.try_recv() {
                     Ok((i, result, plan)) => {
+                        if i >= self.names.len() {
+                            continue;
+                        }
                         if plan.is_some() {
                             self.plans[i] = plan;
                         }
@@ -169,26 +181,36 @@ impl Island {
         let links = &mut self.manager.connections;
         links.passive = self.passive;
         if let Some((i, reading, plan)) = links.update(&self.rows, &self.live, self.rx.is_some()) {
-            self.names = providers::names(false);
-            self.live[i] = reading.is_ok();
-            self.rows[i] = reading;
-            self.plans[i] = plan;
+            let previous = std::mem::replace(&mut self.names, providers::names(false));
+            self.detail = None;
+            self.widget_page = 0;
+            if self.names.len() < previous.len() && i < previous.len() {
+                self.manager.removed(i, self.demo);
+                self.live.remove(i);
+                let _ = self.rows.remove(i);
+                self.plans.remove(i);
+            }
+            let n = self.names.len();
+            self.live.resize(n, false);
+            self.rows.resize(n, Err("Loading…"));
+            self.plans.resize(n, None);
+            if reading.is_ok() && i < n {
+                self.live[i] = true;
+                self.rows[i] = reading;
+                self.plans[i] = plan;
+            }
             self.last_probe = Some(Instant::now());
             ctx.request_repaint();
         }
         ctx.request_repaint_after(Duration::from_millis(
-            if self.rx.is_some() || links.busy() {
+            if self.rx.is_some() || self.manager.connections.busy() {
                 150
             } else {
                 15000
             },
         ));
-        self.manager.readings(
-            &self.names,
-            &self.plans,
-            &self.rows,
-            if self.demo { [true; 6] } else { self.live },
-        );
+        self.manager
+            .readings(&self.names, &self.plans, &self.rows, &self.live);
         if self.managing {
             if self
                 .manager

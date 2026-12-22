@@ -25,25 +25,55 @@ fn codex(raw: &Value) -> Result<Value> {
     Ok(json!({"email":info["email"],"account":account,"access":access}))
 }
 
-fn validate(all: &[Value; 6], slot: usize, candidate: &Value) -> Result<()> {
+// Only the legacy DPAPI format implied a provider from the array position.
+pub fn normalize(records: Vec<Value>) -> Option<Vec<Value>> {
+    let legacy = records.len() == 6 && records.iter().all(|r| r.get("provider").is_none());
+    let mut result = Vec::with_capacity(records.len());
+    for (index, mut item) in records.into_iter().enumerate() {
+        if legacy {
+            if item["email"].as_str().is_none_or(str::is_empty) {
+                continue;
+            }
+            item["provider"] = json!(match index {
+                4 => "Claude",
+                5 => "Antigravity",
+                _ => "Codex",
+            });
+            item["cache_index"] = json!(index);
+        }
+        if !matches!(
+            item["provider"].as_str(),
+            Some("Codex" | "Claude" | "Antigravity")
+        ) || !item["email"].as_str()?.contains('@')
+        {
+            return None;
+        }
+        result.push(item);
+    }
+    Some(result)
+}
+fn validate(all: &[Value], slot: usize, candidate: &Value) -> Result<()> {
     let email = candidate["email"]
         .as_str()
         .filter(|s| s.contains('@') && !s.contains(char::is_whitespace))
         .ok_or("No account email in this session.")?;
-    if let Some(existing) = all[slot]["email"].as_str()
-        && (!existing.eq_ignore_ascii_case(email) || candidate["account"] != all[slot]["account"])
+    if let Some(existing) = all.get(slot)
+        && (existing["provider"] != candidate["provider"]
+            || existing["account"] != candidate["account"]
+            || !existing["email"]
+                .as_str()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email)))
     {
-        return Err("Different account or workspace. Choose an empty slot or unlink first.");
+        return Err("Different account or workspace. Add another account first.");
     }
-    if slot < 4
-        && all[..4].iter().enumerate().any(|(i, p)| {
-            i != slot
-                && p["email"]
-                    .as_str()
-                    .is_some_and(|e| e.eq_ignore_ascii_case(email))
-        })
-    {
-        return Err("This Codex email is already linked. Choose another profile.");
+    if all.iter().enumerate().any(|(i, p)| {
+        i != slot
+            && p["provider"] == candidate["provider"]
+            && p["email"]
+                .as_str()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email))
+    }) {
+        return Err("This account is already linked. Choose another profile.");
     }
     Ok(())
 }
@@ -63,12 +93,28 @@ mod windows {
             fs::read(path).map_err(|_| "Session not found. Sign in to the Windows CLI first.")?;
         serde_json::from_slice(&data).map_err(|_| "Unreadable CLI session.")
     }
-    pub fn session(slot: usize, folder: &str) -> Result<Value> {
+    pub fn session(provider: &str, folder: &str) -> Result<Value> {
         let home = PathBuf::from(std::env::var_os("USERPROFILE").ok_or("No Windows profile.")?);
-        match slot {
-            4 => {
-                let config = read(&home.join(".claude.json"))?;
-                let auth = read(&home.join(".claude/.credentials.json"))?;
+        let named = if folder.is_empty() || folder == "default" || provider == "Codex" {
+            None
+        } else {
+            crate::profiles::folder(
+                if provider == "Claude" {
+                    "claude"
+                } else {
+                    "agy"
+                },
+                folder,
+            )?
+        };
+        match provider {
+            "Claude" => {
+                let config = read(&named.as_ref().unwrap_or(&home).join(".claude.json"))?;
+                let auth = read(
+                    &named
+                        .unwrap_or_else(|| home.join(".claude"))
+                        .join(".credentials.json"),
+                )?;
                 let oauth = &auth["claudeAiOauth"];
                 if oauth["expiresAt"].as_i64().unwrap_or_default()
                     <= chrono::Utc::now().timestamp_millis()
@@ -79,11 +125,12 @@ mod windows {
                     json!({"email":config["oauthAccount"]["emailAddress"],"access":oauth["accessToken"]}),
                 )
             }
-            5 => {
+            "Antigravity" => {
+                let home = named.unwrap_or(home);
                 let auth = read(&home.join(".gemini/antigravity-cli/antigravity-oauth-token"))?;
                 Ok(json!({"email":auth["id_token_email"]}))
             }
-            _ => {
+            "Codex" => {
                 let path = if folder.trim().is_empty() {
                     home.join(".codex")
                 } else {
@@ -96,26 +143,24 @@ mod windows {
                 profile["home"] = json!(path);
                 Ok(profile)
             }
+            _ => Err("Unsupported provider."),
         }
     }
     // The provider CLI owns refresh and rotation. Reuse its latest file only
     // if both the account and the saved workspace still match.
-    pub fn current_session(i: usize, expected: &Value) -> Option<Value> {
-        if i >= 5 || expected["email"].as_str().is_none() {
-            return None;
-        }
-        let folder = if i == 4 {
-            ""
-        } else {
-            expected["home"].as_str()?
-        };
-        let candidate = session(i, folder).ok()?;
+    pub fn current_session(expected: &Value) -> Option<Value> {
+        let provider = expected["provider"].as_str()?;
+        let folder = expected["home"].as_str().unwrap_or_default();
+        let mut candidate = session(provider, folder).ok()?;
+        candidate["provider"] = expected["provider"].clone();
+        candidate["home"] = expected["home"].clone();
         (candidate["email"] == expected["email"] && candidate["account"] == expected["account"])
             .then_some(candidate)
     }
 
     pub fn change(
         slot: usize,
+        provider: &str,
         folder: &str,
         unlink: bool,
         expected: &str,
@@ -134,22 +179,36 @@ mod windows {
         let mut all = if before.is_some() {
             native::profiles().ok_or("Cannot unlock profiles under this Windows user.")?
         } else {
-            std::array::from_fn(|_| json!({}))
+            Vec::new()
         };
-        let current = all[slot]["email"].as_str().unwrap_or("");
-        if expected != current {
-            return Err("Profile changed. Restart Orbit.");
+        let current = all.get(slot);
+        if slot > all.len()
+            || current.map_or(!expected.is_empty() || unlink, |p| {
+                p["email"] != expected || p["provider"] != provider
+            })
+        {
+            return Err("Profiles changed. Restart Orbit.");
         }
         let update = if unlink {
-            all[slot] = json!({"skip_cache":true});
+            all.remove(slot);
             (slot, Err("Not linked"), None)
         } else {
-            let mut candidate = session(slot, folder)?;
+            let mut candidate = session(provider, folder)?;
+            candidate["provider"] = json!(provider);
+            if provider != "Codex" {
+                candidate["home"] = json!(folder);
+            }
             validate(&all, slot, &candidate)?;
             let result = providers::probe(slot, &candidate);
             result.1?;
-            candidate["skip_cache"] = json!(current.is_empty() || all[slot]["skip_cache"] == true);
-            all[slot] = candidate;
+            if let Some(old) = all.get_mut(slot) {
+                candidate["cache_index"] = old["cache_index"].clone();
+                candidate["skip_cache"] = old["skip_cache"].clone();
+                *old = candidate;
+            } else {
+                candidate["skip_cache"] = json!(true);
+                all.push(candidate);
+            }
             result
         };
         let _lock = fs::OpenOptions::new()
@@ -189,18 +248,32 @@ mod tests {
     }
     #[test]
     fn identity_is_scoped_by_provider_and_workspace() {
-        let mut all: [Value; 6] = Default::default();
-        all[0] = json!({"email":"alex@example.org","account":"first"});
+        let all = vec![json!({"provider":"Codex","email":"a@b","account":"one"})];
         assert!(validate(&all, 0, &all[0]).is_ok());
         assert!(validate(&all, 1, &all[0]).is_err());
         assert!(
             validate(
                 &all,
                 0,
-                &json!({"email":"alex@example.org","account":"other"})
+                &json!({"provider":"Codex","email":"a@b","account":"two"})
             )
             .is_err()
         );
-        assert!(validate(&all, 4, &json!({"email":"alex@example.org"})).is_ok());
+        assert!(validate(&all, 1, &json!({"provider":"Claude","email":"a@b"})).is_ok());
+    }
+    #[test]
+    fn legacy_and_dynamic() {
+        let mut old = vec![json!({}); 6];
+        old[5] = json!({"email":"a@b"});
+        let migrated = normalize(old).unwrap();
+        assert_eq!(migrated.len(), 1);
+        assert_eq!(migrated[0]["provider"], "Antigravity");
+        assert_eq!(migrated[0]["cache_index"], 5);
+        let many = (0..25)
+            .map(|i| json!({"provider":"Claude","email":format!("a{i}@b")}))
+            .collect();
+        assert_eq!(normalize(many).unwrap().len(), 25);
+        assert!(normalize(vec![]).unwrap().is_empty());
+        assert!(normalize(vec![json!({"email":"a@b"})]).is_none());
     }
 }

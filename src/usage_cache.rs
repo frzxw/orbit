@@ -5,9 +5,9 @@ use std::{fs, path::PathBuf, time::SystemTime};
 
 pub struct Cache {
     source: PathBuf,
-    keys: [String; 6],
+    keys: Vec<String>,
     stamp: Option<SystemTime>,
-    pub updated: [Option<i64>; 6],
+    pub updated: Vec<Option<i64>>,
 }
 
 impl Cache {
@@ -23,49 +23,56 @@ impl Cache {
                 PathBuf::from(std::env::var_os("APPDATA")?).join("orca/orca-usage-readings.json"),
             )
         };
-        let keys: [String; 6] = serde_json::from_slice(&fs::read(mapping).ok()?).ok()?;
+        let keys: Vec<String> = serde_json::from_slice(&fs::read(mapping).ok()?).ok()?;
         #[cfg(windows)]
         let keys = {
             let profiles = crate::native::profiles()?;
-            std::array::from_fn(|i| {
-                if profiles[i]["skip_cache"] == true || profiles[i]["email"].as_str().is_none() {
-                    String::new()
-                } else {
-                    keys[i].clone()
-                }
-            })
+            (0..profiles.len())
+                .map(|i| {
+                    if profiles[i]["skip_cache"] == true || profiles[i]["email"].as_str().is_none()
+                    {
+                        String::new()
+                    } else {
+                        keys.get(profiles[i]["cache_index"].as_u64().unwrap_or(i as u64) as usize)
+                            .cloned()
+                            .unwrap_or_default()
+                    }
+                })
+                .collect::<Vec<_>>()
         };
 
         Some(Self {
             source,
+            updated: vec![None; keys.len()],
             keys,
             stamp: None,
-            updated: [None; 6],
         })
     }
     pub fn changed(&self) -> bool {
         self.stamp != fs::metadata(&self.source).and_then(|m| m.modified()).ok()
     }
-    pub fn read(&mut self, now: i64) -> [Reading; 6] {
+    pub fn read(&mut self, now: i64) -> Vec<Reading> {
         self.stamp = fs::metadata(&self.source).and_then(|m| m.modified()).ok();
         let Some(raw) = fs::read(&self.source)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         else {
             self.stamp = None;
-            return [Err("Cache unavailable"); 6];
+            return vec![Err("Cache unavailable"); self.keys.len()];
         };
         if raw["version"] != 1 {
-            return [Err("Unknown format"); 6];
+            return vec![Err("Unknown format"); self.keys.len()];
         }
-        std::array::from_fn(|i| {
-            if self.keys[i].is_empty() {
-                return Err("No local cache");
-            }
-            let (pair, latest) = read_series(&raw["series"], &self.keys[i], now);
-            self.updated[i] = latest;
-            pair
-        })
+        (0..self.keys.len())
+            .map(|i| {
+                if self.keys[i].is_empty() {
+                    return Err("No local cache");
+                }
+                let (pair, latest) = read_series(&raw["series"], &self.keys[i], now);
+                self.updated[i] = latest;
+                pair
+            })
+            .collect()
     }
 }
 fn read_series(series: &Value, key: &str, now: i64) -> (Reading, Option<i64>) {

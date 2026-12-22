@@ -75,10 +75,8 @@ try{
  Send-OrbitClick 488 39
  Send-OrbitClick 750 117
  Send-OrbitClick 315 204
- Send-OrbitClick 860 313
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
- if (!$sidebar.hidden[0] -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}
- Send-OrbitClick 860 313
+ if ($sidebar.hidden.Count -ne 0 -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}
  Send-OrbitClick 261 39
  Send-OrbitClick 770 39
  $widths=@(foreach ($step in 1..18){[void][UITest]::GetWindowRect($h,[ref]$r);($r.right-$r.left); Start-Sleep -Milliseconds 24})
@@ -103,7 +101,8 @@ try{
  Send-OrbitClick 208 620
  if ((Get-Content -Raw $path|ConvertFrom-Json).subscriptions.Count -ne 0){throw 'delete failed'}
  Send-OrbitClick 582 40
- Send-OrbitClick 866 223
+ Send-OrbitClick 649 123
+ Send-OrbitClick 748 222
  Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 350
  $file=Join-Path $folder 'QuotaIsland\profiles.dpapi'
@@ -119,17 +118,23 @@ public class FakeUsage {
     }
 }
 '@
- Send-OrbitClick 865 583
+ Send-OrbitClick 649 123
+ Send-OrbitClick 748 352
  Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 1500
  Add-Type -AssemblyName System.Security
  function Get-TestEmail {
     $blob=[IO.File]::ReadAllBytes($file)
     $text=[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($blob,$null,'CurrentUser'))
-    return ($text|ConvertFrom-Json)[5].email
+    return @($text|ConvertFrom-Json)[0].email
  }
  if ((Get-TestEmail) -ne 'test@example.com'){throw 'link failed'}
- Send-OrbitClick 865 583
+ Send-OrbitClick 489 39
+ Send-OrbitClick 860 313
+ $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
+ if (!$sidebar.hidden[0]) {throw 'Hide first account failed'}
+ Send-OrbitClick 583 39
+ Send-OrbitClick 865 223
  Send-OrbitClick 208 545
  Send-OrbitClick 208 545
  Start-Sleep -Milliseconds 750

@@ -10,7 +10,7 @@ use windows_sys::{
     core::w,
 };
 
-pub fn profiles() -> Option<[Value; 6]> {
+pub fn profiles() -> Option<Vec<Value>> {
     let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("QuotaIsland/profiles.dpapi");
     let mut bytes = std::fs::read(path).ok()?;
     let input = CRYPT_INTEGER_BLOB {
@@ -35,7 +35,9 @@ pub fn profiles() -> Option<[Value; 6]> {
             return None;
         }
         let plain = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
-        let result = serde_json::from_slice(plain).ok();
+        let result = serde_json::from_slice(plain)
+            .ok()
+            .and_then(crate::accounts::normalize);
         for byte in plain {
             std::ptr::write_volatile(byte, 0);
         }
@@ -63,9 +65,9 @@ impl Drop for Handle {
     }
 }
 
-pub fn usage(index: usize, profile: &Value) -> Result<Value, &'static str> {
+pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
     let access = profile["access"].as_str().ok_or("Sign in required")?;
-    let (host, path, extra) = if index == 4 {
+    let (host, path, extra) = if provider == "Claude" {
         (
             w!("api.anthropic.com"),
             w!("/api/oauth/usage"),
@@ -175,7 +177,7 @@ pub fn usage(index: usize, profile: &Value) -> Result<Value, &'static str> {
     }
 }
 
-pub fn encrypt(profiles: &[Value; 6]) -> Result<Vec<u8>, &'static str> {
+pub fn encrypt(profiles: &[Value]) -> Result<Vec<u8>, &'static str> {
     let mut bytes = serde_json::to_vec(profiles).map_err(|_| "Cannot encode accounts")?;
     let input = CRYPT_INTEGER_BLOB {
         cbData: bytes.len().try_into().map_err(|_| "Invalid size")?,

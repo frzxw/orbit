@@ -39,7 +39,8 @@ pub struct Manager {
     pub connections: connections::Connections,
     capacity: bool,
     settings: capacity::Settings,
-    states: [capacity::State; 6],
+    states: Vec<capacity::State>,
+    capacity_page: usize,
     settings_failed: bool,
     welcome: bool,
     store: Store,
@@ -55,7 +56,7 @@ impl Manager {
     pub fn editing(&self) -> bool {
         self.capacity || self.welcome || self.editor.is_some() || self.connections.editing()
     }
-    pub fn new(demo: bool, names: &[String; 6]) -> Self {
+    pub fn new(demo: bool, names: &[String]) -> Self {
         let mut store = Store::open(demo);
         if demo {
             let today = Local::now().date_naive();
@@ -86,13 +87,24 @@ impl Manager {
             .find(|s| s.matches(name) && !s.plan.is_empty())
             .map(|s| s.plan.as_str())
     }
-    fn entries(&self, names: &[String; 6], plans: &[Option<String>; 6]) -> Vec<Entry> {
-        let mut entries = Vec::new();
+    fn entries(&self, names: &[String], plans: &[Option<String>]) -> Vec<Entry> {
+        let mut entries = Vec::with_capacity(names.len() + self.store.items.len());
+        let by_name: std::collections::HashMap<_, _> = self
+            .store
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.name().to_ascii_lowercase(), i))
+            .collect();
+        let mut linked = vec![false; self.store.items.len()];
         for (slot, name) in names.iter().enumerate() {
             let Some((provider, email)) = name.split_once(' ') else {
                 continue;
             };
-            let saved = self.store.items.iter().position(|s| s.matches(name));
+            let saved = by_name.get(&name.to_ascii_lowercase()).copied();
+            if let Some(i) = saved {
+                linked[i] = true;
+            }
             let record = saved
                 .map(|i| self.store.items[i].clone())
                 .unwrap_or_else(|| Subscription {
@@ -107,9 +119,9 @@ impl Manager {
                 detected: plans[slot].clone(),
             });
         }
-        let linked = entries.len();
+
         for (i, s) in self.store.items.iter().enumerate() {
-            if !entries[..linked].iter().any(|e| e.index == Some(i)) {
+            if !linked[i] {
                 entries.push(Entry {
                     record: s.clone(),
                     index: Some(i),
@@ -135,8 +147,8 @@ impl Manager {
     pub fn show(
         &mut self,
         ui: &mut Ui,
-        names: &[String; 6],
-        plans: &[Option<String>; 6],
+        names: &[String],
+        plans: &[Option<String>],
         logos: &Logos,
         demo: bool,
     ) -> bool {
@@ -249,6 +261,13 @@ impl Manager {
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);
+            if let Some(name) = self.connections.manual.take() {
+                self.connections.active = false;
+                self.new_subscription();
+                if let Some(editor) = &mut self.editor {
+                    editor.provider(name);
+                }
+            }
             return false;
         }
         let today = Local::now().date_naive();

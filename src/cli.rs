@@ -45,26 +45,36 @@ fn command(exe: &Path, home: &Path) -> Result<Command> {
         .args(["-c", "cli_auth_credentials_store=\"file\""]);
     Ok(cmd)
 }
-pub fn open(slot: usize, login: bool, check_only: bool) -> Result<()> {
-    let local = env("LOCALAPPDATA")?;
-    let private = local.join("Orbit").join(format!("codex-{}", slot + 1));
-
-    if login {
-        if private.join("auth.json").exists() {
-            return Err(
-                "This slot already has a CLI profile. Link its folder or use another slot.",
-            );
-        }
-        fs::create_dir_all(&private).map_err(|_| "Cannot create a CLI profile.")?;
-        command(&codex_exe()?, &private)?
-            .arg("login")
-            .creation_flags(NEW_CONSOLE)
-            .spawn()
-            .map_err(|_| "Cannot start Codex login.")?;
-        return Ok(());
+pub fn login(folder: &str) -> Result<()> {
+    let private = Path::new(folder);
+    let exe = codex_exe()?;
+    let parent = env("LOCALAPPDATA")?.join("Orbit");
+    if private.parent() != Some(parent.as_path()) {
+        return Err("Invalid login folder.");
     }
+    fs::create_dir_all(parent)
+        .and_then(|_| fs::create_dir(private))
+        .map_err(|_| "Cannot create a new CLI profile.")?;
+    command(&exe, private)?
+        .arg("login")
+        .creation_flags(NEW_CONSOLE)
+        .spawn()
+        .map_err(|_| "Cannot start Codex login.")?;
+    Ok(())
+}
+pub fn open(slot: usize, check_only: bool) -> Result<()> {
     let profiles = native::profiles().ok_or("Link this account first.")?;
-    let expected = &profiles[slot];
+    let expected = profiles
+        .get(slot)
+        .filter(|v| v["provider"] == "Codex")
+        .ok_or("Select a linked Codex account.")?;
+    let index = expected["cache_index"]
+        .as_u64()
+        .unwrap_or(slot as u64)
+        .saturating_add(1);
+    let private = env("LOCALAPPDATA")?
+        .join("Orbit")
+        .join(format!("codex-{index}"));
     let mut homes = vec![
         private,
         env("USERPROFILE")?.join(".codex"),
@@ -74,7 +84,7 @@ pub fn open(slot: usize, login: bool, check_only: bool) -> Result<()> {
         homes.insert(0, path.into());
     }
     for home in homes {
-        let Ok(candidate) = accounts::session(slot, &home.to_string_lossy()) else {
+        let Ok(candidate) = accounts::session("Codex", &home.to_string_lossy()) else {
             continue;
         };
         if candidate["email"] != expected["email"] || candidate["account"] != expected["account"] {

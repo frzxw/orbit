@@ -15,6 +15,9 @@ pub(super) struct Editor {
     error: String,
 }
 impl Editor {
+    pub(super) fn provider(&mut self, name: String) {
+        self.entry.record.provider = name;
+    }
     pub(super) fn new(entry: Entry) -> Self {
         let s = &entry.record;
         Self {
@@ -133,7 +136,7 @@ impl Editor {
         }
         store.save(items)
     }
-    pub(super) fn show(&mut self, ui: &mut Ui, store: &mut Store, names: &[String; 6]) -> bool {
+    pub(super) fn show(&mut self, ui: &mut Ui, store: &mut Store, names: &[String]) -> bool {
         if let Some(picker) = &mut self.picker {
             if let Some(choice) = picker.show(ui) {
                 let field = picker.field;
@@ -419,7 +422,7 @@ mod tests {
     fn override_and_reset_do_not_change_linked_identity() {
         let names = crate::providers::names(true);
         let mut manager = Manager::default();
-        let plans = std::array::from_fn(|_| Some("Business".to_string()));
+        let plans = vec![Some("Business".to_string()); names.len()];
         let mut entry = manager.entries(&names, &plans).remove(0);
         entry.record.plan = "Custom".into();
         Editor::new(entry).save(&mut manager.store, false).unwrap();
@@ -436,7 +439,7 @@ mod tests {
     fn suggestions_respect_provider_and_manual_billing() {
         let names = crate::providers::names(true);
         let mut manager = Manager::default();
-        let mut editor = Editor::new(manager.entries(&names, &Default::default()).remove(0));
+        let mut editor = Editor::new(manager.entries(&names, &vec![None; names.len()]).remove(0));
         manager.store.items.push(Subscription {
             provider: "Claude".into(),
             plan: "Pro".into(),
