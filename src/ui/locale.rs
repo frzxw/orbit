@@ -165,6 +165,7 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Enter the amount on your invoice or leave the price blank."=>"Masukkan nominal tagihan atau kosongkan harga.",
         "No matches. Enter a custom provider in the form."=>"Tidak ada hasil. Ketik nama penyedia di formulir.",
         "Add Grok Build and other subscriptions without live quota."=>"Catat Grok Build dan langganan lain tanpa kuota langsung.",
+        "Base fees only. Enter the invoice total to include usage."=>"Biaya dasar saja. Masukkan total tagihan untuk menyertakan biaya pemakaian.",
         "Find provider"=>"Cari penyedia",
         "Finish signing in"=>"Selesaikan proses masuk",
         "First renewal"=>"Perpanjangan pertama",

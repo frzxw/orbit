@@ -32,11 +32,26 @@ pub const BILLING: &[&str] = &[
     "GitHub Copilot",
     "Gemini",
     "ChatGPT",
+    "Kiro",
     "OpenCode",
     "Perplexity",
+    "Mistral Vibe",
+    "v0",
+];
+/// Additional subscription suggestions, separate from the coding shortcuts.
+pub const MORE_BILLING: &[&str] = &[
+    "Higgsfield",
+    "InstaBox",
+    "Figma",
+    "Notion",
+    "Canva",
+    "Runway",
+    "Adobe Firefly",
     "Midjourney",
     "ElevenLabs",
     "Suno",
+    "Lovable",
+    "Replit",
 ];
 pub const CATALOG: &[(&str, &[&str])] = &[
     ("Codex", OPENAI),
@@ -131,10 +146,35 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("xAI API", &["Custom"]),
     ("Poe", &["Custom"]),
     ("Manus", &["Custom"]),
-    ("Notion AI", &["Custom"]),
-    ("Figma", &["Custom"]),
-    ("Adobe Firefly", &["Custom"]),
-    ("Runway", &["Custom"]),
+    (
+        "Higgsfield",
+        &["Free", "Starter", "Plus", "Ultra", "Enterprise"],
+    ),
+    (
+        "InstaBox",
+        &["Free", "Pro", "Builder", "Team", "Enterprise"],
+    ),
+    ("Notion", &["Free", "Plus", "Business", "Enterprise"]),
+    (
+        "Figma",
+        &[
+            "Starter",
+            "Professional Full",
+            "Professional Dev",
+            "Professional Collab",
+            "Organization Full",
+            "Organization Dev",
+            "Organization Collab",
+            "Enterprise Full",
+            "Enterprise Dev",
+            "Enterprise Collab",
+        ],
+    ),
+    (
+        "Adobe Firefly",
+        &["Free", "Standard", "Pro", "Pro Plus", "Premium"],
+    ),
+    ("Runway", &["Free", "Standard", "Pro", "Max", "Enterprise"]),
     ("Suno", &["Free", "Pro", "Premier", "Platinum"]),
     ("Bolt", &["Custom"]),
     ("Devin", &["Custom"]),
@@ -145,10 +185,13 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Blackbox AI", &["Custom"]),
     ("LM Studio", &["Custom"]),
     ("Nous Portal", &["Custom"]),
-    ("Canva", &["Custom"]),
+    ("Canva", &["Free", "Pro", "Business", "Enterprise"]),
 ];
 pub fn canonical(provider: &str) -> &str {
     let p = provider.trim();
+    if p.eq_ignore_ascii_case("Notion AI") {
+        return "Notion";
+    }
     if ["Grok", "Cursor", "Grok Build"]
         .iter()
         .any(|name| name.eq_ignore_ascii_case(p))
@@ -168,13 +211,17 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     if provider.trim().eq_ignore_ascii_case("Cursor") && annual {
         return None;
     }
-    if tier == "Free" {
+    if tier == "Free" || (name, tier) == ("Figma", "Starter") {
         return Some(0);
     }
     // Explicit annual invoices, never a multiple of the monthly cost.
     let rates = match (name, tier) {
         ("Claude" | "Perplexity", "Pro") => Some((2000, 20000)),
         ("Perplexity", "Max") => Some((20000, 200000)),
+        ("Runway", "Standard") => Some((1500, 14400)),
+        ("Runway", "Pro") => Some((3500, 33600)),
+        ("Notion", "Plus") => Some((1200, 12000)),
+        ("Notion", "Business") => Some((2400, 24000)),
         ("Suno", "Pro") => Some((1000, 9600)),
         ("Suno", "Premier") => Some((3000, 28800)),
         ("Suno", "Platinum") => Some((12000, 120000)),
@@ -199,9 +246,33 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
         return Some(if annual { year } else { month });
     }
     if annual {
-        return None;
+        return match (name, tier) {
+            ("Figma", "Professional Full") => Some(19200),
+            ("Figma", "Professional Dev") => Some(14400),
+            ("Figma", "Professional Collab") => Some(3600),
+            ("Figma", "Organization Full") => Some(66000),
+            ("Figma", "Organization Dev") => Some(30000),
+            ("Figma", "Organization Collab" | "Enterprise Collab") => Some(6000),
+            ("Figma", "Enterprise Full") => Some(108000),
+            ("Figma", "Enterprise Dev") => Some(42000),
+            _ => None,
+        };
     }
     Some(match (name, tier) {
+        ("Figma", "Professional Full") => 2000,
+        ("Figma", "Professional Dev") => 1500,
+        ("Figma", "Professional Collab") => 500,
+        ("Higgsfield", "Starter") => 1900,
+        ("Higgsfield", "Plus") => 5900,
+        ("InstaBox", "Pro") => 2000,
+        ("InstaBox", "Builder") => 10000,
+        ("InstaBox", "Team") => 50000,
+        ("Canva", "Pro") => 1800,
+        ("Canva", "Business") => 2500,
+        ("Adobe Firefly", "Standard") => 999,
+        ("Adobe Firefly", "Pro") => 1999,
+        ("Adobe Firefly", "Pro Plus") => 4999,
+        ("Adobe Firefly", "Premium") => 19999,
         ("GitHub Copilot", "Business") => 1900,
         ("GitHub Copilot", "Enterprise") => 3900,
         ("OpenCode", "Go") => 1000,
@@ -246,12 +317,26 @@ mod tests {
         assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
         assert_eq!(usd("Cursor", "Pro", false), Some(2000));
         assert_eq!(usd("Cursor", "Ultra", true), None);
-        for name in MONITORED.iter().chain(BILLING) {
+        assert_eq!(MONITORED.len() + BILLING.len(), 12);
+        assert!(BILLING.contains(&"Kiro"));
+        assert!(BILLING.contains(&"Mistral Vibe"));
+        assert!(BILLING.contains(&"v0"));
+        for name in MONITORED.iter().chain(BILLING).chain(MORE_BILLING) {
             assert!(seen.insert(*name));
             assert!(CATALOG.iter().any(|(n, _)| n == name));
         }
         assert_eq!(usd("Kiro", "Pro Max", false), Some(10000));
         assert_eq!(usd("Kiro", "Pro Max", true), None);
+    }
+    #[test]
+    fn creative_and_workspace_prices() {
+        assert_eq!(usd("Notion AI", "Plus", true), Some(12000));
+        assert_eq!(usd("Figma", "Professional Full", true), Some(19200));
+        assert_eq!(usd("Figma", "Organization Dev", false), None);
+        assert_eq!(usd("Higgsfield", "Ultra", false), None);
+        assert_eq!(usd("Higgsfield", "Starter", false), Some(1900));
+        assert_eq!(usd("instabox", "Pro", false), Some(2000));
+        assert_eq!(usd("InstaBox", "Builder", true), None);
     }
     #[test]
     fn no_guesses() {

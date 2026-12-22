@@ -3,7 +3,7 @@ pub(super) const CURRENCIES: [&str; 10] = [
 ];
 use super::*;
 
-use crate::catalog::{CATALOG, MONITORED};
+use crate::catalog::{BILLING, CATALOG, MONITORED, MORE_BILLING};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Field {
     Provider,
@@ -46,6 +46,7 @@ pub(super) struct Picker {
     annual: bool,
     page: usize,
     query: String,
+    metered: bool,
 }
 impl Picker {
     pub fn new(
@@ -71,7 +72,7 @@ impl Picker {
         };
         match field {
             Field::Provider => {
-                for name in MONITORED.iter().chain(crate::catalog::BILLING) {
+                for name in MONITORED.iter().chain(BILLING).chain(MORE_BILLING) {
                     add(name)
                 }
                 for item in &store.items {
@@ -148,6 +149,7 @@ impl Picker {
             options,
             page: 0,
             query: String::new(),
+            metered: s.provider.trim().eq_ignore_ascii_case("InstaBox"),
         }
     }
     pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
@@ -158,6 +160,9 @@ impl Picker {
             148.,
             154.,
             match self.field {
+                Field::Plan | Field::Price if self.metered => {
+                    "Base fees only. Enter the invoice total to include usage."
+                }
                 Field::Price => "Choose a price for this plan or type the amount on your invoice.",
                 Field::Plan if self.annual => {
                     "US prices for a full year before tax. You can edit the amount."
@@ -305,11 +310,11 @@ mod tests {
         );
         assert_eq!(
             picker.options.len(),
-            MONITORED.len() + crate::catalog::BILLING.len() + 1
+            MONITORED.len() + BILLING.len() + MORE_BILLING.len() + 1
         );
         assert!(picker.options.contains(&"Studio credits".to_owned()));
         assert!(!picker.options.iter().any(|name| name == "Pi"));
-        for name in MONITORED.iter().chain(crate::catalog::BILLING) {
+        for name in MONITORED.iter().chain(BILLING).chain(MORE_BILLING) {
             assert!(picker.options.iter().any(|option| option == name));
         }
         assert!(!MONITORED.contains(&"Midjourney"));
