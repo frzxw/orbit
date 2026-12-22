@@ -64,7 +64,7 @@ pub fn install_fonts(ctx: &Context) {
 }
 
 pub(super) fn icon(p: &Painter, center: Pos2, index: usize, hover: bool) {
-    let stroke = Stroke::new(1.6, if hover { WHITE } else { GRAY });
+    let stroke = Stroke::new(1.6_f32, if hover { WHITE } else { GRAY });
     if hover {
         p.circle_filled(center, 14., Color32::from_gray(37));
     }

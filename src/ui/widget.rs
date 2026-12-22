@@ -158,7 +158,7 @@ impl Island {
         );
         p.rect_filled(area, 14, Color32::from_gray((hover * 24.) as u8));
         if i > 0 {
-            p.hline((64. + dx)..=495., y - 31., Stroke::new(1., FIELD));
+            p.hline((64. + dx)..=495., y - 31., Stroke::new(1.0_f32, FIELD));
         }
         let name = &self.names[i];
         let font = FontId::new(14., FontFamily::Name("medium".into()));
