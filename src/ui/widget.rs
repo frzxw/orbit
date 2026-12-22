@@ -84,8 +84,7 @@ impl Island {
             if reveal > 0. {
                 self.row(ui, &text, i, y, pos > 0);
             }
-            self.logos
-                .paint(&p, logos::index(&self.names[i]), center, 20. + 7. * t);
+            self.logos.paint(&p, &self.names[i], center, 20. + 7. * t);
             let mut mini = p.clone();
             mini.set_opacity(1. - smoothstep(0.12, 0.34, t));
             let pair = self.rows[i].unwrap_or_default();

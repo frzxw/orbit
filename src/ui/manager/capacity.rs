@@ -165,6 +165,7 @@ impl Manager {
         names: &[String],
         plans: &[Option<String>],
         demo: bool,
+        logos: &Logos,
     ) {
         let p = ui.painter().clone();
         let g = Grid::new(ui.ctx().content_rect().size(), 56.).for_count(names.len(), 56.);
@@ -266,7 +267,8 @@ impl Manager {
                     Stroke::new(1.0_f32, LINE),
                 );
             }
-            fit(&p, 42. - g.x, y, 317. + g.x * 0.85, &names[i], 14., WHITE);
+            logos.paint(&p, &names[i], pos2(53. - g.x, y), 22.);
+            fit(&p, 77. - g.x, y, 282. + g.x * 0.85, &names[i], 14., WHITE);
             fit(
                 &p,
                 372. - g.x * 0.15,

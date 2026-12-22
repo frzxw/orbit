@@ -2,7 +2,11 @@
 
 The bundled Inter typefaces are distributed under the SIL Open Font License. See `assets/fonts/LICENSE.txt` or `Inter-LICENSE.txt` in the portable package.
 
-Provider icons are derived from LobeHub Icons under MIT. See `assets/icons/LICENSE.txt` or `Icons-LICENSE.txt`. Trademarks belong to their respective owners.
+Provider marks identify the services that users select. Each mark belongs to its respective owner. Orbit has no affiliation with these providers. The Orbit MIT license does not grant rights to third-party trademarks.
+
+- Most provider artwork comes from [LobeHub Icons 2.13.0](https://www.npmjs.com/package/@lobehub/icons-static-png/v/2.13.0) under MIT. See `assets/icons/LICENSE.txt` or `Icons-LICENSE.txt`.
+- [Canva](https://svgl.app/library/canva.svg), [JetBrains](https://svgl.app/library/jetbrains.svg), [Sourcegraph](https://svgl.app/library/sourcegraph.svg) and [Bolt](https://svgl.app/library/bolt-new_dark.svg) artwork comes from the SVGL collection.
+- The remaining marks come from [Factory](https://factory.ai/favicon.svg), [Continue](https://www.continue.dev/favicon.png), [Tabnine](https://github.com/codota/tabnine-vscode/blob/master/small_logo.png), [Augment](https://www.augmentcode.com/favicon.svg) and [Blackbox AI](https://www.blackbox.ai/icon.png).
 
 ## Rust dependencies
 

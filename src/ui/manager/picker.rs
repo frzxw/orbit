@@ -114,7 +114,7 @@ impl Picker {
             page: 0,
         }
     }
-    pub fn show(&mut self, ui: &mut Ui) -> Option<Option<String>> {
+    pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
         let p = ui.painter().clone();
         text(&p, 148., 110., self.field.title(), 28., WHITE);
         text(
@@ -149,7 +149,21 @@ impl Picker {
             if button(ui, r, "", FIELD, WHITE) {
                 return Some(Some(value.clone()));
             }
-            fit(&p, r.left() + 19., r.center().y, 300., value, 15., WHITE);
+            let offset = if self.field == Field::Provider {
+                logos.paint(&p, value, r.left_center() + vec2(27., 0.), 22.);
+                30.
+            } else {
+                0.
+            };
+            fit(
+                &p,
+                r.left() + 19. + offset,
+                r.center().y,
+                300. - offset,
+                value,
+                15.,
+                WHITE,
+            );
         }
         if self.page > 0 && button(ui, area(148., 590., 110., 44.), "Previous", FIELD, WHITE) {
             self.page -= 1

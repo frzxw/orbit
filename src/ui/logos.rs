@@ -1,60 +1,99 @@
+use super::marks::MARKS;
 use egui::*;
+use std::{cell::RefCell, collections::HashMap};
 
-pub(super) struct Logos([TextureHandle; 4]);
-
-impl Logos {
-    pub fn new(ctx: &Context) -> Self {
-        let assets = [
-            (
-                "codex",
-                include_bytes!("../../assets/icons/codex.png").as_slice(),
-            ),
-            (
-                "claude",
-                include_bytes!("../../assets/icons/claude-color.png").as_slice(),
-            ),
-            (
-                "antigravity",
-                include_bytes!("../../assets/icons/antigravity-color.png").as_slice(),
-            ),
-            (
-                "orbit",
-                include_bytes!("../../assets/brand/orbit-light.png").as_slice(),
-            ),
-        ];
-        Self(assets.map(|(name, bytes)| {
-            let image = image::load_from_memory(bytes)
-                .expect("embedded PNG")
-                .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
-                .to_rgba8();
-            let color = ColorImage::from_rgba_unmultiplied([64, 64], image.as_raw());
-            ctx.load_texture(name, color, TextureOptions::LINEAR)
-        }))
-    }
-
-    pub fn paint(&self, p: &Painter, i: usize, center: Pos2, size: f32) {
-        self.draw(p, i.saturating_sub(3), center, size);
-    }
-
-    pub fn orbit(&self, p: &Painter, center: Pos2, size: f32) {
-        self.draw(p, 3, center, size);
-    }
-
-    fn draw(&self, p: &Painter, index: usize, center: Pos2, size: f32) {
-        let texture = &self.0[index];
-        p.image(
-            texture.id(),
-            Rect::from_center_size(center, Vec2::splat(size)),
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            Color32::WHITE,
-        );
-    }
+pub(super) struct Logos {
+    orbit: TextureHandle,
+    providers: RefCell<HashMap<&'static str, TextureHandle>>,
 }
 
-pub(super) fn index(name: &str) -> usize {
-    match name.split_whitespace().next() {
-        Some("Claude") => 4,
-        Some("Antigravity") => 5,
-        _ => 0,
+fn texture(ctx: &Context, name: &str, bytes: &[u8]) -> TextureHandle {
+    let image = image::load_from_memory(bytes)
+        .expect("embedded PNG")
+        .resize(64, 64, image::imageops::FilterType::Lanczos3)
+        .to_rgba8();
+    let mut color = ColorImage::from_rgba_unmultiplied(
+        [image.width() as usize, image.height() as usize],
+        image.as_raw(),
+    );
+    // Augment supplies a monochrome mask with a white dark-mode variant.
+    if name == "Augment Code" {
+        for pixel in &mut color.pixels {
+            *pixel = Color32::from_white_alpha(pixel.a());
+        }
+    }
+    ctx.load_texture(name, color, TextureOptions::LINEAR)
+}
+fn draw(p: &Painter, texture: &TextureHandle, center: Pos2, size: f32) {
+    let native = texture.size_vec2();
+    p.image(
+        texture.id(),
+        Rect::from_center_size(center, native * (size / native.max_elem())),
+        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+        Color32::WHITE,
+    );
+}
+impl Logos {
+    pub fn new(ctx: &Context) -> Self {
+        Self {
+            orbit: texture(
+                ctx,
+                "orbit",
+                include_bytes!("../../assets/brand/orbit-light.png"),
+            ),
+            providers: RefCell::default(),
+        }
+    }
+    pub fn orbit(&self, p: &Painter, center: Pos2, size: f32) {
+        draw(p, &self.orbit, center, size);
+    }
+    pub fn paint(&self, p: &Painter, name: &str, center: Pos2, size: f32) {
+        let provider = name
+            .rsplit_once(' ')
+            .filter(|(_, s)| s.contains('@'))
+            .map_or(name, |(s, _)| s)
+            .trim();
+        if let Some(&(key, bytes)) = MARKS.iter().find(|(k, _)| k.eq_ignore_ascii_case(provider)) {
+            let mut cache = self.providers.borrow_mut();
+            let handle = cache
+                .entry(key)
+                .or_insert_with(|| texture(p.ctx(), key, bytes));
+            draw(p, handle, center, size);
+        } else {
+            let initials: String = provider
+                .split_whitespace()
+                .filter_map(|v| v.chars().next())
+                .take(2)
+                .collect();
+            p.text(
+                center,
+                Align2::CENTER_CENTER,
+                initials.to_uppercase(),
+                FontId::new(size * 0.59, FontFamily::Name("strong".into())),
+                super::style::PERIWINKLE,
+            );
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_catalog_provider_has_one_decodable_mark() {
+        for (name, _) in crate::catalog::CATALOG {
+            let mut matches = MARKS.iter().filter(|(key, _)| key == name);
+            let (_, bytes) = matches
+                .next()
+                .unwrap_or_else(|| panic!("Missing icon for {name}"));
+            assert!(matches.next().is_none());
+            assert!(
+                image::load_from_memory(bytes)
+                    .unwrap()
+                    .to_rgba8()
+                    .pixels()
+                    .any(|p| p[3] > 0),
+                "{name}"
+            );
+        }
     }
 }

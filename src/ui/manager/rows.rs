@@ -40,25 +40,7 @@ impl Manager {
                 );
             }
             let s = &e.record;
-            let provider = match s.provider.to_lowercase().as_str() {
-                "codex" => Some(0),
-                "claude" => Some(4),
-                "antigravity" => Some(5),
-                _ => None,
-            };
-            if let Some(index) = provider {
-                logos.paint(&p, index, pos2(53. - g.x, y), 24.)
-            } else {
-                label(
-                    &p,
-                    52. - g.x,
-                    y,
-                    Align2::CENTER_CENTER,
-                    s.provider.chars().next().unwrap_or('?').to_uppercase(),
-                    18.,
-                    PERIWINKLE,
-                );
-            }
+            logos.paint(&p, &s.provider, pos2(53. - g.x, y), 24.);
             fit(&p, 77. - g.x, y, 296. + 0.8 * g.x, &s.name(), 14., WHITE);
             fit(
                 &p,
