@@ -20,7 +20,7 @@ impl Manager {
             if b.hovered() || b.has_focus() {
                 p.rect_filled(b.rect, 17, Color32::from_rgb(36, 40, 46));
                 if b.has_focus() {
-                    p.rect_stroke(b.rect, 17, Stroke::new(1., MINT), StrokeKind::Inside);
+                    p.rect_stroke(b.rect, 17, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
                 }
             }
             if b.clicked() {
@@ -30,7 +30,7 @@ impl Manager {
                 p.hline(
                     77.0..=937.,
                     y - 26.,
-                    Stroke::new(1., Color32::from_gray(42)),
+                    Stroke::new(1.0_f32, Color32::from_gray(42)),
                 );
             }
             let s = &e.record;

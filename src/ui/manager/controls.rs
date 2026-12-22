@@ -34,7 +34,7 @@ pub(super) fn button(ui: &mut Ui, r: Rect, title: &str, fill: Color32, ink: Colo
         },
     );
     if b.has_focus() {
-        p.rect_stroke(r, 22, Stroke::new(1., MINT), StrokeKind::Inside);
+        p.rect_stroke(r, 22, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
     }
     label(
         p,
@@ -54,17 +54,21 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
     let radius = if search { 22 } else { 13 };
     p.rect_filled(r, radius, FIELD);
     if search {
-        p.circle_stroke(r.left_center() + vec2(21., -1.), 6., Stroke::new(1.6, GRAY));
+        p.circle_stroke(
+            r.left_center() + vec2(21., -1.),
+            6.,
+            Stroke::new(1.6_f32, GRAY),
+        );
         p.line_segment(
             [
                 r.left_center() + vec2(25., 3.),
                 r.left_center() + vec2(30., 8.),
             ],
-            Stroke::new(1.6, GRAY),
+            Stroke::new(1.6_f32, GRAY),
         );
     }
     if ui.memory(|m| m.has_focus(key)) {
-        p.rect_stroke(r, radius, Stroke::new(1., MINT), StrokeKind::Inside);
+        p.rect_stroke(r, radius, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
     }
     let mut r = r;
     if search {
@@ -135,7 +139,7 @@ pub(in crate::ui) fn segments(
     p.rect_stroke(
         highlight,
         18,
-        Stroke::new(1., Color32::from_gray(78)),
+        Stroke::new(1.0_f32, Color32::from_gray(78)),
         StrokeKind::Inside,
     );
     let mut changed = None;
@@ -149,7 +153,7 @@ pub(in crate::ui) fn segments(
             )
             .on_hover_cursor(CursorIcon::PointingHand);
         if b.has_focus() {
-            p.rect_stroke(r, 18, Stroke::new(1., MINT), StrokeKind::Inside);
+            p.rect_stroke(r, 18, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
         }
         label(
             &p,
