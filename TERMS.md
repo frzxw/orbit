@@ -37,6 +37,7 @@ Plan names, prices, dates, usage, reset times, model lists and cost projections 
 Orbit has no central Orbit account database. The installed and portable editions share local Windows data. The following locations use the current user's Local AppData folder.
 
 - %LOCALAPPDATA%\Orbit\subscriptions.json contains manual records such as emails, prices, dates and notes. Its .bak copy may contain earlier values. Both can be read as plain text.
+- %LOCALAPPDATA%\Orbit\remote-profiles.json lists saved destinations, providers and profile names in plain text. A destination can include an SSH username.
 - %LOCALAPPDATA%\Orbit also holds preferences such as widget placement, visibility and quota display. Local caches and CLI output can reveal account status and usage.
 - %LOCALAPPDATA%\QuotaIsland\profiles.dpapi stores linked account information such as email, workspace identifiers, profile paths and usage tokens under Windows user protection. Orbit can read existing links from earlier versions.
 - %LOCALAPPDATA%\Orbit\profiles and codex-N folders can hold provider-managed sessions. Other CLI and cache files may live outside Orbit's folders.
@@ -46,6 +47,8 @@ Windows user protection does not prevent every application running under the sam
 ## 6. Network activity and other recipients
 
 Local discovery checks for installed tools and profiles. When you sign in, check a session or refresh a linked account, Orbit or the provider tool can send authentication material, account or workspace identifiers and network details such as your IP address to the provider. Responses can include identity, plan, usage and reset information. Automatic refresh can continue in the tray. To read available cached usage without live checks, launch orbit.exe --passive. This mode disables linking and CLI launch in that instance.
+
+When you select Set up for an SSH or WSL profile, Orbit runs commands on that host under your account. If the provider CLI is missing, setup downloads and runs the provider’s installer there. The installer can modify shell settings. The provider may store credentials on that host. Use only machines you trust and are authorized to manage. Forget profile removes the shortcut on this device. Sign out and uninstall the tool on the host separately if needed.
 
 When you use a currency control, Orbit can request the public daily exchange rate file from the European Central Bank. This HTTPS request exposes ordinary network information such as your IP address. It sends no account details, currency choices or invoice amounts. Rates are stored in memory for the session. Demo and passive modes use the bundled rates without contacting the bank.
 

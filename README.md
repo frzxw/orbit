@@ -108,6 +108,14 @@ A quota connection alone cannot sign you into Codex. Each account needs a matchi
 
 ![Windows account linking options](docs/accounts.png)
 
+### Run agents on a VM or VPS
+
+Open **Accounts → Add account → Remote profile**. Choose SSH or WSL2, enter the Linux host or distribution and select Codex, Claude or Antigravity. Use `default` for an existing login or choose a profile name for a separate session.
+
+**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Remote profiles do not add quota rows. [Remote commands and requirements](docs/cli.md#remote-profiles)
+
+![Orbit remote profile setup](docs/remote.png)
+
 ### Profiles and CLI
 
 Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity CLI or the Antigravity app. Sign in to each named profile once and verify the identity in the provider window. The desktop profile option is experimental. These launches leave existing quota links unchanged.

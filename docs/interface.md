@@ -14,7 +14,7 @@ Follow the numbered paths to review a build. Screenshots show an isolated Window
 | 8 | [Link account](link.png) | Check a local session or start a separate sign-in. Review the account and verify quota. | An expired or mismatched identity needs review. Cancel before saving if the identity is wrong. |
 | 9 | [Antigravity pairing](pair.png) | Follow the terminal prompt and enter the authorization code in the same terminal. | Cancel or retry after timeout. Keep codes out of screenshots. |
 | 10 | [Profiles](profile.png) | Open an existing profile or enter a new name and sign in. | The default profile uses the provider's usual account. Named profiles separate sessions. |
-| 11 | WSL2 and SSH | Choose a destination, enter a distribution or host, and open its terminal. | Sign in on the destination. Windows credentials stay local. |
+| 11 | [WSL2 and SSH](remote.png) | Choose a host, provider and profile. Check the session or choose Set up. Reopen a saved profile. | Forget profile removes the local shortcut. Login and quota are separate checks. |
 | 12 | [General](settings.png) | Set language, zoom, motion, docking and close behavior. | Linux and macOS expose language and zoom. Reduced motion follows platform support. |
 | 13 | [Widget](widgetsettings.png) | Choose how to open the pill, which percentage to display, email privacy and page size. | Private masks addresses in the widget only. |
 | 14 | [Visibility and order](sidebar.png) | Adjust sorting, reserve, ready filter and account visibility. | A filter can hide all accounts. Return to Widget to change it. |
