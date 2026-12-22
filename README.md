@@ -9,22 +9,23 @@
 <p align="center">
   <a href="https://github.com/frzxw/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/frzxw/orbit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-77e2c7"></a>
+  <a href="https://github.com/frzxw/orbit/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/frzxw/orbit"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-a5bfff">
 </p>
 
 [Getting started](#start-here) · [Link accounts](#connect-accounts) · [Quota views](#widget) · [Privacy](#privacy-and-recovery) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
 
-Orbit runs locally in Rust. Track any provider manually, monitor four Codex accounts, one Claude account and one Antigravity account, and launch Codex in a separate terminal for each profile. A subscription manager, an expanded side panel and a compact pill share one window.
+Orbit brings recurring AI costs, renewal dates and account limits into one Windows app. Track subscriptions manually or link supported command-line tools to check usage. Keep the dashboard open, dock the widget at the screen edge or collapse it to a narrow strip.
 
-![Subscriptions, spending and renewals on Windows](docs/orbit.png)
+**[Install for Windows x64](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe)** · [Portable ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) · [All versions and checksums](https://github.com/frzxw/orbit/releases)
 
-Windows captures use a separate profile with fictional addresses and billing details. The widget shows cached readings in passive mode.
+![Subscription dashboard with example billing records](docs/orbit.png)
 
 ## Start here
 
-Download [Orbit for Windows x64](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) and its [SHA-256 checksum](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256) or [build from source](#build-from-source). Extract the portable ZIP and run `orbit.exe`. Use `Demo.cmd` for fictional accounts or `Widget.cmd` to start at the right edge of the primary screen. Demo changes stay in memory.
-
-The portable build is unsigned. Compare the hash from `Get-FileHash .\Orbit-Windows-x64.zip -Algorithm SHA256` with the downloaded checksum before opening it.
+1. Download the installer and its [SHA-256 checksum](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe.sha256). Releases are unsigned. Compare the checksum with `Get-FileHash .\Orbit-Setup-x64.exe -Algorithm SHA256` in PowerShell before running it.
+2. Close any earlier instance. Run the installer and launch **Orbit** from Start. Installation is per user. To update, close Orbit and run the newer installer. Windows Settings can uninstall Orbit while keeping local records.
+3. For portable use, [verify the ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256), extract it and open `orbit.exe`. Both editions share the same local data. See the [terms and privacy notice](TERMS.md).
 
 On first launch, choose **Link an account** or **Add a subscription**. Select the Orbit logo to return to [the welcome screen](docs/welcome.png). Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. Text, icons and click targets scale together.
 
@@ -38,6 +39,8 @@ Orbit shows monthly averages and annual estimates for active, priced subscriptio
 
 ## Connect accounts
 
+Orbit supports four Codex connections, one Claude connection and one Antigravity connection. Manual tracking works with any provider.
+
 Open **Accounts**. Use **Link account** for an empty slot or **Manage** for an existing one. **Verify and link** makes a usage request before saving. Use only your own trusted local CLI profiles.
 
 - **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in to Codex** starts Codex login in a separate folder for that slot. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex slot per email. A Team workspace appears as Business. The seat tier may differ.
@@ -48,7 +51,7 @@ Choose **Open CLI** beside the desired Codex account to start a new Windows term
 
 A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
 
-![Windows account management in passive mode](docs/accounts.png)
+![Windows account linking options](docs/accounts.png)
 
 ## Widget
 
@@ -61,9 +64,11 @@ Select **Open widget** from the manager. Click a row to reveal its plan and quot
 Escape collapses the widget. Click the strip to expand it. Choose **Manage** to return to the app.
 
 <p align="center">
-  <img src="docs/open.png" width="49%" alt="Expanded quota widget with cached readings">
+  <img src="docs/open.png" width="49%" alt="Expanded widget at the right edge of a Windows desktop">
   <img src="docs/compact.png" width="49%" alt="Compact pill anchored to the screen edge">
 </p>
+
+The desktop captures show the widget before account setup. Linked accounts display available quota and reset times.
 
 Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Only passive mode reads the optional Windows Orca cache. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
@@ -82,17 +87,17 @@ Run diagnostics separately. They take precedence over UI options.
 
 | Symptom | What to check |
 | --- | --- |
-| A percentage looks reversed | Check the selected view and the time window. Compare the provider and account email, then refresh. |
+| A quota value differs from the provider | Check the selected view and the time window. Compare the provider and account email, then refresh. |
 | Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify and link**. |
 | A CLI account cannot open | Confirm the email and workspace match the file-backed Codex profile. |
-| A pinned icon is out of date | Exit the earlier build. Reopen the new executable and repin it if Explorer still shows the old icon. |
+| Windows shows an older icon | Exit the earlier build. Reopen the new executable and repin it if Explorer still shows the old icon. |
 
 ## Privacy and recovery
 
 - `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
 
 - `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
-- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` retains compatibility with existing installations. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots. No WSL process is required.
+- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` retains compatibility with existing installations. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
 - Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in to Codex**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source
@@ -100,10 +105,12 @@ Run diagnostics separately. They take precedence over UI options.
 Install stable Rust 1.95 or newer and Visual Studio C++ Build Tools on Windows x64.
 
 ```powershell
-cargo run --locked -- --demo
+cargo run --locked
 cargo test --locked
 .\scripts\package.ps1
 ```
+
+To build the installer, install NSIS 3 and run `.\scripts\installer.ps1` after packaging. Read the [release guide](https://github.com/frzxw/orbit/blob/main/docs/releases.md) for versioning and checks.
 
 The package script writes the ZIP and SHA-256 checksum under `dist`. See the [architecture](docs/architecture.md), [contribution guide](CONTRIBUTING.md) and [license notices](THIRD_PARTY_NOTICES.md).
 
