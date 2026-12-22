@@ -8,10 +8,14 @@ impl Island {
     pub(super) fn view(&mut self, ui: &mut Ui, t: f32) {
         let p = ui.painter().clone();
         let slots: Vec<_> = self.manager.sidebar().collect();
-        let pages = slots.len().div_ceil(6).max(1);
+        let pages = slots.len().div_ceil(notch::PAGE).max(1);
         self.widget_page = self.widget_page.min(pages - 1);
-        let visible = &slots[self.widget_page * 6..slots.len().min((self.widget_page + 1) * 6)];
+        let visible = &slots
+            [self.widget_page * notch::PAGE..slots.len().min((self.widget_page + 1) * notch::PAGE)];
         let count = visible.len();
+        self.widget_count = count;
+        let height = notch::size(count, false).y;
+        let footer = height - 53.;
         if self.detail.is_some_and(|i| !visible.contains(&i)) {
             self.detail = None;
         }
@@ -21,14 +25,14 @@ impl Island {
         text.set_opacity(reveal);
         if reveal > 0. {
             self.header(ui, &text, visible);
-            self.footer(&text, visible);
+            self.footer(&text, visible, footer);
             if pages > 1 {
-                let r = Rect::from_center_size(pos2(258., 507.), vec2(106., 38.));
+                let r = Rect::from_center_size(pos2(258., footer), vec2(106., 38.));
                 text.rect_filled(r, 18, FIELD);
                 label(
                     &text,
                     258.,
-                    507.,
+                    footer,
                     Align2::CENTER_CENTER,
                     format!("{} / {pages}   ›", self.widget_page + 1),
                     13.,
@@ -50,7 +54,7 @@ impl Island {
                 label(
                     &text,
                     260.,
-                    280.,
+                    height * 0.5 + 15.,
                     Align2::CENTER_CENTER,
                     if self.names.is_empty() {
                         "Open Manage, then Accounts to link a provider."
@@ -71,7 +75,7 @@ impl Island {
                 + 15. * t;
             let y = if t == 1. && ui.style().animation_time > 0. {
                 ui.ctx()
-                    .animate_value_with_time(Id::new(("quota-row", i)), y, 0.18)
+                    .animate_value_with_time(Id::new(("quota-row", i, count)), y, 0.18)
             } else {
                 y
             };
@@ -275,7 +279,7 @@ impl Island {
         }
     }
 
-    fn footer(&self, p: &Painter, visible: &[usize]) {
+    fn footer(&self, p: &Painter, visible: &[usize], footer: f32) {
         let count = visible.len();
         let online = visible
             .iter()
@@ -299,7 +303,7 @@ impl Island {
             format!("{online} of {count} connected")
         };
         p.circle_filled(
-            pos2(27. + p.clip_rect().left() - 1., 507.),
+            pos2(27. + p.clip_rect().left() - 1., footer),
             3.5,
             if self.demo {
                 PERIWINKLE
@@ -312,7 +316,7 @@ impl Island {
         label(
             p,
             39. + p.clip_rect().left() - 1.,
-            507.,
+            footer,
             Align2::LEFT_CENTER,
             status,
             12.,
@@ -341,7 +345,7 @@ impl Island {
                 format!("Checked {}s ago", self.last.elapsed().as_secs())
             }
         };
-        label(p, 495., 507., Align2::RIGHT_CENTER, info, 12., GRAY);
+        label(p, 495., footer, Align2::RIGHT_CENTER, info, 12., GRAY);
     }
 }
 

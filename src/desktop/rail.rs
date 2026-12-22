@@ -76,7 +76,7 @@ impl Rail {
             let _ = std::fs::write(path, self.preference.to_string());
         }
     }
-    pub fn update(&mut self, origin: Vec2, available: Vec2, scale: f32, compact: bool) -> bool {
+    pub fn update(&mut self, origin: Vec2, available: Vec2, scale: f32, height: f32) -> bool {
         let right = (origin.x + available.x) as i32;
         if self.scan.right != right
             || self
@@ -92,7 +92,7 @@ impl Rail {
             }
             self.checked = Some(Instant::now());
         }
-        let height = if compact { 276. } else { ui::OPEN.y };
+
         let (inset, y) = ui::rail::place(
             origin.y + available.y * self.preference,
             height * scale,
