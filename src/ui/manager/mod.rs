@@ -250,7 +250,13 @@ impl Manager {
             text(&p, x + 139., y + 39., "Demo", 12., GOLD);
         }
         if let Some(editor) = &mut self.editor {
-            if editor.show(ui, &mut self.store, names, logos) {
+            if editor.show(
+                ui,
+                &mut self.store,
+                names,
+                logos,
+                !demo && !self.connections.passive,
+            ) {
                 self.editor = None;
             }
             return false;
@@ -305,7 +311,7 @@ impl Manager {
         let g = Grid::new(ui.ctx().content_rect().size(), 52.);
         let today = Local::now().date_naive();
         let mut entries = self.entries(names, plans);
-        self.summary(ui, &entries, today);
+        self.summary(ui, &entries, today, !demo && !self.connections.passive);
         let p = ui.painter().clone();
         if let Some(error) = &self.store.error {
             fit(

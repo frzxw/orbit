@@ -66,6 +66,11 @@ try{
  Send-OrbitClick 245 274
  Send-OrbitClick 792 352
  Send-OrbitClick 480 558
+ # Exercise the currency picker and convert back before saving.
+ Send-OrbitClick 460 431
+ Send-OrbitClick 593 214
+ Send-OrbitClick 460 431
+ Send-OrbitClick 239 214
  Send-OrbitClick 746 427
  Send-OrbitClick 780 620
  $path=Join-Path $folder 'Orbit\subscriptions.json'
@@ -74,6 +79,9 @@ try{
  $record|ConvertTo-Json
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
  if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
+ $invoiceHash=(Get-FileHash $path).Hash
+ Send-OrbitClick 88 183
+ if((Get-FileHash $path).Hash -ne $invoiceHash){throw 'Display currency changed a saved invoice'}
  Send-OrbitClick 48 39
  Send-OrbitClick 599 39
  Send-OrbitClick 853 324

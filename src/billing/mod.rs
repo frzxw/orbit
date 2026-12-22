@@ -1,4 +1,5 @@
 //! Local billing records. No token, password or provider response belongs here.
+pub mod fx;
 use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
 mod store;

@@ -1,3 +1,6 @@
+pub(super) const CURRENCIES: [&str; 10] = [
+    "USD", "IDR", "EUR", "GBP", "SGD", "AUD", "CAD", "JPY", "INR", "MYR",
+];
 use super::*;
 
 use crate::catalog::{CATALOG, CODING};
@@ -51,6 +54,7 @@ impl Picker {
         store: &Store,
         names: &[String],
         detected: Option<&str>,
+        rates: &billing::fx::Rates,
     ) -> Self {
         let mut options = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -94,9 +98,7 @@ impl Picker {
                 }
             }
             Field::Currency => {
-                for c in [
-                    "USD", "IDR", "EUR", "GBP", "SGD", "AUD", "CAD", "JPY", "INR", "MYR",
-                ] {
+                for c in CURRENCIES {
                     add(c)
                 }
             }
@@ -106,8 +108,8 @@ impl Picker {
                 }
             }
             Field::Price => {
-                if s.currency.trim().eq_ignore_ascii_case("USD")
-                    && let Some(cents) = crate::catalog::usd(&s.provider, effective_plan, annual)
+                if let Some(cents) = crate::catalog::usd(&s.provider, effective_plan, annual)
+                    .and_then(|c| rates.convert(c, "USD", &s.currency))
                 {
                     add(&price_text(cents));
                 }
@@ -272,7 +274,14 @@ mod tests {
                 ..s.clone()
             });
         }
-        let picker = Picker::new(Field::Price, &s, &store, &[], Some("Pro"));
+        let picker = Picker::new(
+            Field::Price,
+            &s,
+            &store,
+            &[],
+            Some("Pro"),
+            &billing::fx::Rates::current(),
+        );
         assert_eq!(picker.options, ["20.00", "0.00", "12.99"]);
     }
 }

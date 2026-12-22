@@ -1,10 +1,15 @@
 use super::calendar::Calendar;
 use super::picker::{Field, Picker};
 use super::*;
+use billing::fx::Rates;
+use std::sync::Arc;
 pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
-    manual_cost: bool,
+    // Keep the original input through repeated currency switches.
+    custom: Option<(String, String)>,
+    rates: Arc<Rates>,
+    unavailable: bool,
     calendar: Option<Calendar>,
     start: String,
     renew: String,
@@ -13,12 +18,10 @@ pub(super) struct Editor {
     error: String,
 }
 impl Entry {
-    fn list_price(&self) -> Option<u64> {
+    fn list_price(&self, rates: &Rates) -> Option<u64> {
         let s = &self.record;
-        s.currency
-            .trim()
-            .eq_ignore_ascii_case("USD")
-            .then(|| crate::catalog::usd(&s.provider, self.plan(), s.cycle == Cycle::Yearly))?
+        let usd = crate::catalog::usd(&s.provider, self.plan(), s.cycle == Cycle::Yearly)?;
+        rates.convert(usd, "USD", &s.currency)
     }
 }
 
@@ -28,13 +31,19 @@ impl Editor {
     }
     pub(super) fn new(entry: Entry) -> Self {
         let s = &entry.record;
-        let list = entry.list_price();
+        let rates = Rates::current();
+        let list = entry.list_price(&rates);
         Self {
             start: s.started.map(|v| v.to_string()).unwrap_or_default(),
             renew: s.anchor.map(|v| v.to_string()).unwrap_or_default(),
             price: s.cents.or(list).map(price_text).unwrap_or_default(),
             picker: None,
-            manual_cost: s.cents.is_some() && s.cents != list,
+            custom: s
+                .cents
+                .filter(|_| s.cents != list || s.currency != "USD")
+                .map(|c| (price_text(c), s.currency.clone())),
+            rates,
+            unavailable: false,
             entry,
             calendar: None,
             confirm: false,
@@ -58,18 +67,43 @@ impl Editor {
             Field::Currency => s.currency = value,
             Field::Price => {
                 self.price = value;
-                self.manual_cost = true;
+                self.custom = Some((self.price.clone(), s.currency.clone()));
+                self.unavailable = false;
+                self.error.clear();
             }
         }
         self.autofill();
     }
     fn autofill(&mut self) {
-        if !self.manual_cost {
-            self.price = self.entry.list_price().map(price_text).unwrap_or_default();
+        let s = &self.entry.record;
+        let to = s.currency.trim();
+        if to.len() != 3 {
+            return;
+        }
+        self.rates = Rates::current();
+        self.unavailable = false;
+        self.error.clear();
+        if let Some((price, from)) = &self.custom {
+            if price.trim().is_empty() || from.trim().eq_ignore_ascii_case(to) {
+                self.price.clone_from(price);
+                return;
+            }
+            let converted = billing::amount(price)
+                .ok()
+                .flatten()
+                .and_then(|c| self.rates.convert(c, from, to));
+            self.unavailable = converted.is_none();
+            self.price = converted.map(price_text).unwrap_or_default();
+        } else {
+            let list = self.entry.list_price(&self.rates);
+            self.unavailable = list.is_none()
+                && crate::catalog::usd(&s.provider, self.entry.plan(), s.cycle == Cycle::Yearly)
+                    .is_some();
+            self.price = list.map(price_text).unwrap_or_default();
         }
     }
     fn reset_price(&mut self) {
-        self.manual_cost = false;
+        self.custom = None;
         self.autofill();
     }
     fn save(&self, store: &mut Store, delete: bool) -> Result<(), String> {
@@ -79,6 +113,12 @@ impl Editor {
                 items.remove(i);
             }
         } else {
+            if self.unavailable {
+                return Err(
+                    "Enter a price in this currency or switch back to the original currency."
+                        .into(),
+                );
+            }
             let mut s = self.entry.record.clone();
             let original = self.entry.index.and_then(|i| items.get(i));
             let same = original.is_some_and(|old| {
@@ -120,7 +160,11 @@ impl Editor {
         store: &mut Store,
         names: &[String],
         logos: &Logos,
+        _online: bool,
     ) -> bool {
+        if self.rates.date < Rates::current().date && !self.unavailable {
+            self.autofill();
+        }
         if let Some(picker) = &mut self.picker {
             if let Some(choice) = picker.show(ui, logos) {
                 let field = picker.field;
@@ -227,6 +271,7 @@ impl Editor {
             }
         }
 
+        let mut edited_price = false;
         for (field, r, value, hint) in [
             (
                 Field::Price,
@@ -242,9 +287,13 @@ impl Editor {
             ),
         ] {
             let (typed, clicked) = field.input(ui, r, value, hint);
+            #[cfg(windows)]
+            if _online && field == Field::Currency && (typed || clicked) {
+                Rates::refresh();
+            }
             if typed {
                 if field == Field::Price {
-                    self.manual_cost = true;
+                    edited_price = true;
                 } else {
                     changed = true;
                 }
@@ -252,6 +301,11 @@ impl Editor {
             if clicked {
                 pick = Some(field)
             }
+        }
+        if edited_price {
+            self.custom = Some((self.price.clone(), s.currency.clone()));
+            self.unavailable = false;
+            self.error.clear();
         }
         text(&p, 499., 396., "Billing cycle", 13., GRAY);
         if let Some(i) = segments(
@@ -287,6 +341,7 @@ impl Editor {
                 store,
                 names,
                 self.entry.detected.as_deref(),
+                &self.rates,
             ));
             self.confirm = false;
             ui.ctx().request_repaint();
@@ -308,50 +363,60 @@ impl Editor {
                 13.,
                 RED,
             );
-        } else if let Some(cents) = self.entry.list_price() {
-            if self.manual_cost {
-                text(
-                    &p,
-                    148.,
-                    565.,
-                    "Custom price. Check your total before saving.",
-                    13.,
-                    GRAY,
-                );
-                if button(
-                    ui,
-                    area(610., 546., 226., 38.),
-                    &format!("Use list price · ${}", price_text(cents)),
-                    FIELD,
-                    MINT,
-                ) {
-                    self.reset_price();
-                    ui.ctx().request_repaint();
-                    return false;
-                }
-            } else {
-                text(
-                    &p,
-                    148.,
-                    565.,
-                    "US list price before tax. Edit the amount to apply a discount.",
-                    13.,
-                    GRAY,
-                );
-            }
+        } else if self.unavailable {
+            text(
+                &p,
+                148.,
+                565.,
+                "Conversion unavailable. Enter the amount on your invoice or change currency.",
+                13.,
+                GOLD,
+            );
         } else {
-            let message = if self.entry.plan().eq_ignore_ascii_case("Business")
+            let list = self.entry.list_price(&self.rates);
+            let from = self.custom.as_ref().map_or("USD", |(_, c)| c.trim());
+            let converted = !self.price.is_empty() && !from.eq_ignore_ascii_case(s.currency.trim());
+            let message = if converted {
+                format!(
+                    "Estimate from {} · ECB rates dated {}",
+                    from, self.rates.date
+                )
+            } else if self.custom.is_some() {
+                "Custom price. Check your total before saving.".into()
+            } else if list.is_some() {
+                "US list price before tax. Edit the amount to apply a discount.".into()
+            } else if self.entry.plan().eq_ignore_ascii_case("Business")
                 && ["Codex", "ChatGPT"]
                     .iter()
                     .any(|p| s.provider.eq_ignore_ascii_case(p))
             {
-                "Choose Business Standard or Business Premium to see the price per seat."
-            } else if self.price.is_empty() {
-                "Enter the amount on your invoice or leave the price blank."
+                "Choose Business Standard or Business Premium to see the price per seat.".into()
             } else {
-                "Orbit saves these details on this PC. Manage payments with your provider."
+                "Enter the amount on your invoice or leave the price blank.".into()
             };
-            text(&p, 148., 565., message, 13., GRAY);
+            fit(
+                &p,
+                148.,
+                565.,
+                if self.custom.is_some() { 449. } else { 690. },
+                &message,
+                13.,
+                GRAY,
+            );
+            if self.custom.is_some()
+                && list.is_some()
+                && button(
+                    ui,
+                    area(610., 546., 226., 38.),
+                    "Use list price",
+                    FIELD,
+                    MINT,
+                )
+            {
+                self.reset_price();
+                ui.ctx().request_repaint();
+                return false;
+            }
         }
         let mut delete = false;
         if self.entry.index.is_some()
@@ -480,7 +545,10 @@ mod tests {
         editor.autofill();
         assert_eq!(editor.price, "200.00");
         editor.choose(Field::Currency, "IDR".into());
-        assert_eq!(editor.price, "");
+        assert_eq!(
+            editor.price,
+            price_text(editor.rates.convert(20000, "USD", "IDR").unwrap())
+        );
         editor.choose(Field::Currency, "usd".into());
         assert_eq!(editor.price, "200.00");
         editor.choose(Field::Plan, "Max 5x".into());
@@ -489,5 +557,32 @@ mod tests {
         assert_eq!(editor.price, "0.00");
         editor.choose(Field::Plan, "Enterprise".into());
         assert!(editor.price.is_empty());
+    }
+
+    #[test]
+    fn discounts_round_trip_and_unsupported_codes_never_relabel_money() {
+        let mut e = Editor::new(linked("Pro"));
+        e.choose(Field::Price, "12.99".into());
+        for code in ["IDR", "EUR", "JPY", "GBP", "USD"] {
+            e.choose(Field::Currency, code.into());
+            assert_eq!(
+                e.price,
+                price_text(e.rates.convert(1299, "USD", code).unwrap())
+            );
+        }
+        e.choose(Field::Currency, "XYZ".into());
+        assert!(e.unavailable && e.price.is_empty());
+        assert!(e.save(&mut Store::default(), false).is_err());
+        e.choose(Field::Currency, "USD".into());
+        assert_eq!(e.price, "12.99");
+        e.choose(Field::Currency, "IDR".into());
+        e.choose(Field::Price, "100000".into());
+        e.choose(Field::Currency, "USD".into());
+        assert_eq!(
+            e.price,
+            price_text(e.rates.convert(10000000, "IDR", "USD").unwrap())
+        );
+        e.reset_price();
+        assert_eq!(e.price, "20.00");
     }
 }

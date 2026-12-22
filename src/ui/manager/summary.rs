@@ -1,6 +1,12 @@
 use super::*;
 impl Manager {
-    pub(super) fn summary(&mut self, ui: &mut Ui, entries: &[Entry], today: NaiveDate) {
+    pub(super) fn summary(
+        &mut self,
+        ui: &mut Ui,
+        entries: &[Entry],
+        today: NaiveDate,
+        _online: bool,
+    ) {
         let g = Grid::new(ui.ctx().content_rect().size(), 52.);
         let p = ui.painter().clone();
         let mut currencies: Vec<_> = entries
@@ -10,17 +16,35 @@ impl Manager {
             .collect();
         currencies.sort();
         currencies.dedup();
+        if self.currency.is_empty() {
+            self.currency = currencies.first().cloned().unwrap_or("USD".into());
+        }
+        for code in super::picker::CURRENCIES {
+            if !currencies.iter().any(|v| v == code) {
+                currencies.push(code.to_string());
+            }
+        }
         let index = currencies
             .iter()
             .position(|v| v == &self.currency)
             .unwrap_or_default();
-        self.currency = currencies.get(index).cloned().unwrap_or("USD".into());
-        let prices: Vec<_> = entries
-            .iter()
-            .filter(|e| e.record.currency == self.currency)
-            .filter_map(|e| e.record.yearly(today))
-            .collect();
-        let annual = prices.iter().map(|v| *v as u128).sum::<u128>();
+        let rates = billing::fx::Rates::current();
+        let mut count = 0;
+        let mut skipped = 0;
+        let mut converted = false;
+        let mut annual = 0u128;
+        for e in entries {
+            let s = &e.record;
+            if let Some(cost) = s.yearly(today) {
+                if let Some(value) = rates.convert(cost, &s.currency, &self.currency) {
+                    annual += u128::from(value);
+                    count += 1;
+                    converted |= s.currency != self.currency;
+                } else {
+                    skipped += 1;
+                }
+            }
+        }
         p.rect_filled(
             area(24. - g.x, 78. + g.top, 936. + 2. * g.x, 132.),
             22,
@@ -38,7 +62,7 @@ impl Manager {
             (337. - g.x / 3., "Annual cost", annual),
         ] {
             text(&p, x, 105. + g.top, title, 14., GRAY);
-            let val = if prices.is_empty() {
+            let val = if count == 0 {
                 "—".into()
             } else {
                 billing::money(total)
@@ -53,7 +77,7 @@ impl Manager {
                 WHITE,
             );
         }
-        if currencies.len() > 1 {
+        if count + skipped > 0 {
             if button(
                 ui,
                 area(48. - g.x, 169. + g.top, 82., 30.),
@@ -61,22 +85,37 @@ impl Manager {
                 FIELD,
                 MINT,
             ) {
+                #[cfg(windows)]
+                if _online {
+                    billing::fx::Rates::refresh();
+                }
                 self.currency = currencies[(index + 1) % currencies.len()].clone();
             }
         } else {
             text(&p, 48. - g.x, 183. + g.top, &self.currency, 14., MINT);
         }
+        if converted {
+            text(
+                &p,
+                140. - g.x,
+                183. + g.top,
+                format!("ECB · {}", rates.date),
+                12.,
+                GRAY,
+            );
+        }
         text(
             &p,
             337. - g.x / 3.,
             183. + g.top,
-            match prices.len() {
+            match count {
+                _ if skipped > 0 => format!("{count} included · {skipped} unavailable"),
                 0 => "No active plans priced".into(),
                 1 => "1 active plan".into(),
                 n => format!("{n} active plans"),
             },
             13.,
-            GRAY,
+            if skipped > 0 { GOLD } else { GRAY },
         );
         let mut week = [0usize; 7];
         for d in entries.iter().filter_map(|e| e.record.renewal(today)) {

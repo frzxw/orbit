@@ -35,7 +35,9 @@ Choose **Add subscription** and use the arrows to select a provider, account ema
 
 Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
-Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to cycle through separate totals. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
+Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to convert the dashboard total without changing saved invoices. Orbit shows the date of the European Central Bank (ECB) rates and flags any missing conversions.
+
+In the editor, changing currency converts the original price, including any discount. Check the estimate against your statement before saving. Orbit uses [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), with a bundled snapshot for offline use. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
 
 ![Subscription form](docs/editor.png)
 
