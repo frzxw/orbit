@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/frzxw/orbit/releases/tag/v0.4.0)
+
+Orbit now separates live quota connections from billing presets. Choose from 12 providers or enter your own.
+
+- Check Codex, Claude and Antigravity limits in the widget. Get Windows alerts for observed quota changes and upcoming renewals.
+- Track Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe and v0 costs and renewals. These nine presets have no live quota connection.
+- Review suggested prices, convert amounts using ECB reference rates and match receipts from an optional local payment feed. Orbit cannot verify bank transactions.
+- Switch between English and Indonesian, adjust zoom and drag the collapsed sidebar. The widget stays off the taskbar.
+- Open a local profile or start a WSL or SSH terminal. Remote terminals use their own sign-in.
+- Try the experimental Linux and macOS billing dashboard from source. Native macOS validation is pending.
+
+### Updating Windows x64
+
+Save any open forms, close Orbit CLI and choose **Quit Orbit** in the tray for versions through 0.3.0. Run **Orbit-Setup-x64.exe**. Setup keeps the installation location, shortcut preference and local records. Back up local data before downgrading. The installer and portable ZIP are unsigned. Verify the SHA-256 file for your download. Review the [terms](https://github.com/frzxw/orbit/blob/v0.4.0/TERMS.md) and [payment feed instructions](https://github.com/frzxw/orbit/blob/v0.4.0/docs/payments.md).
+
 ## [0.3.0](https://github.com/frzxw/orbit/releases/tag/v0.3.0)
 
 - Setup adds Orbit to Start and offers a desktop shortcut. Updates remember the choice. Uninstall from Windows Settings to remove the app and its shortcuts while keeping records and profiles.
