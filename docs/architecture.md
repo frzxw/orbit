@@ -2,12 +2,14 @@
 
 Orbit uses one Win32 layered window, egui and a software renderer. The event loop waits for input or a frame deadline. It reads the primary display rate at startup and on display changes, targets 60–144 Hz, and uses a high-resolution waitable timer for short deadlines when available. A short transition keeps the outgoing shapes while the incoming layout appears. Position, width, height and the two right corners change together. The larger surface is released after docking.
 
+The shell notification icon keeps the process available when the main window is hidden. The rail sorts visible edge intervals and selects the nearest space that fits in O(n log n) time. An optional slot mapping in `%LOCALAPPDATA%\Orbit\cache-slots.json` selects `usage-readings.json` in the same folder. Legacy cache files are a fallback only in passive mode.
+
 ## Boundaries
 
 - `desktop` owns Windows messages, clipboard, scale, presentation and the transition. `ui` owns screen state and rendering. Both screens share type, icons, color and interaction styles.
 - `billing` owns validation, recurring dates, integer amounts and versioned JSON. The store locks the write, compares the version it read, saves the previous bytes and replaces the file. Invalid input blocks edits.
 - `accounts` reads the selected CLI session and checks identity before a quota probe. A failed probe leaves the saved profile unchanged. A new slot skips the previous Orca cache mapping.
-- `native` handles Windows DPAPI and fixed-host WinHTTP. `providers` maps usage responses to two optional windows. `orca` is a read-only cache adapter used only in passive mode. Workers send readings or short errors to the main loop.
+- `native` handles Windows DPAPI and fixed-host WinHTTP. `providers` maps usage responses to two optional windows. `usage_cache` is a read-only cache adapter used only in passive mode. Workers send readings or short errors to the main loop.
 - `cli` opens a separate console with a per-process Codex profile. It never rewrites the global CLI login. The Codex CLI manages its own credentials.
 
 ## Interface guidelines

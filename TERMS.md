@@ -22,7 +22,7 @@ Plans, prices, balances, time windows, reset estimates and renewal dates can be 
 
 Orbit uses local Windows storage. Billing details, email addresses, preferences, notes and backups may be readable in plain text. Windows user protection covers stored connection profiles. Software running under your user account may access your files and connections. Protect the device and backups. Keep passwords, payment details and access tokens out of notes and support requests.
 
-When you link or refresh accounts, Orbit and the selected CLI may send authentication information, account identifiers and ordinary network metadata to providers. Automatic checks can continue while the widget is open. Provider services and GitHub downloads have their own terms and privacy practices. Orbit does not operate a central account database. Passive mode reads a local usage cache when available. The demo runs with fictional data.
+When you link or refresh accounts, Orbit and the selected CLI may send authentication information, account identifiers and ordinary network metadata to providers. Automatic checks can continue after closing the window to the tray. Choose Quit Orbit to stop them. Named profiles may contain provider-managed credentials. A model listing or a session plan does not guarantee capacity or permission. Provider services and GitHub downloads have their own terms and privacy practices. Orbit does not operate a central account database. Passive mode reads a local usage cache when available. The demo runs with fictional data.
 
 ## Retention, removal and recovery
 
