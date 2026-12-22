@@ -53,6 +53,7 @@ impl Logos {
             .filter(|(_, s)| s.contains('@'))
             .map_or(name, |(s, _)| s)
             .trim();
+        let provider = crate::catalog::canonical(provider);
         if let Some(&(key, bytes)) = MARKS.iter().find(|(k, _)| k.eq_ignore_ascii_case(provider)) {
             let mut cache = self.providers.borrow_mut();
             let handle = cache

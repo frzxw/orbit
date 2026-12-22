@@ -25,6 +25,21 @@ const GOOGLE: &[&str] = &[
     "Gemini Enterprise",
     "Pay as you go",
 ];
+// A product shortlist, not a ranking by adoption. See docs/requirements.md.
+pub const CODING: &[&str] = &[
+    "Codex",
+    "Claude",
+    "Antigravity",
+    "OpenCode",
+    "Grok Build",
+    "Kimi",
+    "GitHub Copilot",
+    "Gemini",
+    "Kiro",
+    "Pi",
+    "Muse Code",
+    "Hermes Agent",
+];
 pub const CATALOG: &[(&str, &[&str])] = &[
     ("Codex", OPENAI),
     (
@@ -43,12 +58,16 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Antigravity", GOOGLE),
     ("ChatGPT", OPENAI),
     (
-        "Cursor",
+        "Grok Build",
         &[
-            "Hobby",
+            "Free",
+            "Plus",
+            "Premium",
+            "Super",
+            "Ultra",
+            "Team",
             "Pro",
             "Pro+",
-            "Ultra",
             "Teams",
             "Teams Premium",
             "Enterprise",
@@ -63,10 +82,6 @@ pub const CATALOG: &[(&str, &[&str])] = &[
         &["Free", "Pro", "Max", "Enterprise Pro", "Enterprise Max"],
     ),
     ("Gemini", GOOGLE),
-    (
-        "Grok",
-        &["Free", "Plus", "Premium", "Super", "Ultra", "Team"],
-    ),
     ("Mistral Vibe", &["Free", "Pro", "Team", "Enterprise"]),
     ("Windsurf", &["Free", "Pro", "Max", "Teams", "Enterprise"]),
     ("Replit", &["Starter", "Core", "Pro", "Enterprise"]),
@@ -89,8 +104,12 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("OpenAI API", &["Pay as you go", "Enterprise"]),
     ("Anthropic API", &["Pay as you go", "Enterprise"]),
     ("Google AI Studio", &["Free", "Pay as you go"]),
-    ("OpenCode", &["Custom"]),
-    ("Kiro", &["Custom"]),
+    ("OpenCode", &["Go", "Zen", "Custom"]),
+    ("Pi", &["Custom"]),
+    ("Muse Code", &["Custom"]),
+    ("Hermes Agent", &["Custom"]),
+    ("Kilo Code", &["Custom"]),
+    ("Kiro", &["Free", "Pro", "Pro+", "Pro Max", "Power"]),
     ("Qwen Code", &["Custom"]),
     ("Factory", &["Custom"]),
     ("Cline", &["Custom"]),
@@ -130,13 +149,33 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Nous Portal", &["Custom"]),
     ("Canva", &["Custom"]),
 ];
+pub fn canonical(provider: &str) -> &str {
+    let p = provider.trim();
+    if ["Grok", "Cursor", "Grok Build"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(p))
+    {
+        "Grok Build"
+    } else {
+        p
+    }
+}
+
 pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     let &(name, plans) = CATALOG
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(provider.trim()))?;
+        .find(|(name, _)| name.eq_ignore_ascii_case(canonical(provider)))?;
     let &tier = plans.iter().find(|v| v.eq_ignore_ascii_case(plan.trim()))?;
+    // A legacy invoice can have different terms even when a plan name matches.
+    if provider.trim().eq_ignore_ascii_case("Cursor") && annual {
+        return None;
+    }
     if annual {
         return match (name, tier) {
+            ("Grok Build", "Plus") => Some(8000),
+            ("Grok Build", "Premium") => Some(30000),
+            ("Grok Build", "Super") => Some(100000),
+            ("Grok Build", "Ultra") => Some(200000),
             ("Codex" | "ChatGPT", "Business Standard") => Some(24000),
             ("Codex" | "ChatGPT", "Business Premium") => Some(120000),
             _ => None,
@@ -144,21 +183,28 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     }
     Some(match (name, tier) {
         (_, "Free") => 0,
+        ("Grok Build", "Plus") => 800,
+        ("Grok Build", "Premium") => 3000,
+        ("Grok Build", "Super") => 10000,
+        ("Kiro", "Pro") => 2000,
+        ("Kiro", "Pro+") => 4000,
+        ("Kiro", "Pro Max") => 10000,
+        ("Kiro", "Power") => 20000,
         ("Codex" | "ChatGPT", "Go") => 800,
-        ("Codex" | "ChatGPT", "Plus") | ("Claude" | "Cursor", "Pro") => 2000,
+        ("Codex" | "ChatGPT", "Plus") | ("Claude" | "Grok Build", "Pro") => 2000,
         ("Codex" | "ChatGPT", "Business Standard") => 2500,
         ("Codex" | "ChatGPT", "Business Premium") => 12500,
         ("Codex" | "ChatGPT", "Pro 100") | ("Claude", "Max 5x") | ("GitHub Copilot", "Max") => {
             10000
         }
-        ("Codex" | "ChatGPT", "Pro 200") | ("Claude", "Max 20x") | ("Cursor", "Ultra") => 20000,
+        ("Codex" | "ChatGPT", "Pro 200") | ("Claude", "Max 20x") | ("Grok Build", "Ultra") => 20000,
         ("Codex" | "ChatGPT", "Pro 500") => 50000,
         ("Gemini" | "Antigravity", "Google AI Plus") => 499,
         ("Gemini" | "Antigravity", "Google AI Pro") => 1999,
         ("Gemini" | "Antigravity", "Google AI Ultra 5x") => 9999,
         ("Gemini" | "Antigravity", "Google AI Ultra 20x") => 19999,
-        ("Cursor", "Pro+") => 6000,
-        ("Cursor", "Teams Premium") => 12000,
+        ("Grok Build", "Pro+") => 6000,
+        ("Grok Build", "Teams Premium") => 12000,
         ("GitHub Copilot", "Pro") => 1000,
         ("GitHub Copilot", "Pro+") => 3900,
         _ => return None,
@@ -167,6 +213,23 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn curated_catalog() {
+        let mut seen = std::collections::HashSet::new();
+        assert_eq!(CODING.len(), 12);
+        assert_eq!(canonical(" cursor "), "Grok Build");
+        assert_eq!(canonical("Grok"), "Grok Build");
+        assert_eq!(usd("Grok Build", "Premium", false), Some(3000));
+        assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
+        assert_eq!(usd("Cursor", "Pro", false), Some(2000));
+        assert_eq!(usd("Cursor", "Ultra", true), None);
+        for name in CODING {
+            assert!(seen.insert(*name));
+            assert!(CATALOG.iter().any(|(n, _)| n == name));
+        }
+        assert_eq!(usd("Kiro", "Pro Max", false), Some(10000));
+        assert_eq!(usd("Kiro", "Pro Max", true), None);
+    }
     #[test]
     fn no_guesses() {
         assert_eq!(usd("Codex", "Business", false), None);

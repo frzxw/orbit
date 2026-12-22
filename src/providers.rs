@@ -76,7 +76,7 @@ pub fn detect() -> Vec<&'static str> {
             ".gemini/antigravity-cli/antigravity-oauth-token",
             "Antigravity",
         ),
-        ("LOCALAPPDATA", "Programs/cursor/Cursor.exe", "Cursor"),
+        ("LOCALAPPDATA", "Programs/cursor/Cursor.exe", "Grok Build"),
         ("LOCALAPPDATA", "Programs/Windsurf/Windsurf.exe", "Windsurf"),
         ("USERPROFILE", ".copilot", "GitHub Copilot"),
         ("USERPROFILE", ".gemini/oauth_creds.json", "Gemini"),

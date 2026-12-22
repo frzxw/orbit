@@ -30,13 +30,6 @@ pub const TOOLS: &[Tool] = &[
         "Check the selected Google account in Gemini CLI."
     ),
     tool!(
-        "Cursor",
-        "cursor-agent",
-        ["login"],
-        "Approve the request in your browser.",
-        "Run cursor-agent status to check the account."
-    ),
-    tool!(
         "OpenCode",
         "opencode",
         ["auth", "login"],
@@ -107,11 +100,53 @@ pub const TOOLS: &[Tool] = &[
         "Run hf auth whoami to check the active identity."
     ),
     tool!(
-        "Grok",
+        "Grok Build",
         "grok",
         ["login"],
-        "Complete the browser sign-in from the Grok terminal.",
-        "Confirm the active account in Grok."
+        "Complete the browser sign-in from the Grok Build terminal.",
+        "Confirm the active account in Grok Build."
+    ),
+    tool!(
+        "Pi",
+        "pi",
+        [],
+        "Enter /login, choose your provider and follow its prompts.",
+        "Check the selected provider in Pi before starting a task."
+    ),
+    tool!(
+        "Hermes Agent",
+        "hermes",
+        ["model"],
+        "Select a provider and follow its authentication prompts.",
+        "Confirm your provider and model in Hermes."
+    ),
+    tool!(
+        "Muse Code",
+        "muse",
+        ["login"],
+        "Follow the sign-in instructions in the Muse terminal.",
+        "Confirm the active account in Muse Code."
+    ),
+    tool!(
+        "Kilo Code",
+        "kilo",
+        ["auth", "login"],
+        "Choose a provider and complete its login.",
+        "Check your provider in Kilo Code."
+    ),
+    tool!(
+        "Kimi",
+        "kimi",
+        ["login"],
+        "Complete the Kimi Code sign-in in your browser.",
+        "Confirm the active account in Kimi Code."
+    ),
+    tool!(
+        "Devin",
+        "devin",
+        ["auth", "login"],
+        "Follow the Devin authorization prompt.",
+        "Check your account and team in Devin."
     ),
 ];
 pub fn executable(bin: &str) -> Option<PathBuf> {

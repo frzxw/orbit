@@ -120,7 +120,25 @@ impl Editor {
             }
         } else {
             let mut s = self.entry.record.clone();
-            s.provider = s.provider.trim().into();
+            let original = self.entry.index.and_then(|i| items.get(i));
+            let same = original.is_some_and(|old| {
+                old.provider.eq_ignore_ascii_case(s.provider.trim())
+                    && old.email.eq_ignore_ascii_case(s.email.trim())
+            });
+            if !same {
+                s.provider = crate::catalog::canonical(&s.provider).into();
+                if items.iter().enumerate().any(|(i, other)| {
+                    Some(i) != self.entry.index
+                        && crate::catalog::canonical(&other.provider)
+                            .eq_ignore_ascii_case(&s.provider)
+                        && other.email.eq_ignore_ascii_case(s.email.trim())
+                }) {
+                    return Err(
+                        "This provider and email already exist. Edit the saved subscription."
+                            .into(),
+                    );
+                }
+            }
             s.email = s.email.trim().into();
             s.currency = s.currency.trim().to_uppercase();
             s.plan = s.plan.trim().into();
