@@ -30,7 +30,7 @@ Quota checks request account information. They do not submit a generation prompt
 
 The project charges no subscription fee for this release. Orbit does not process payments, act as a reseller, issue refunds or administer provider contracts. Adding, editing, pausing, cancelling or deleting a record affects the local tracker only. Contact the seller or billing platform for actual renewals, cancellation, taxes, refunds and disputes. Keep confirmation of any cancellation.
 
-Plan names, prices, dates, usage, reset times, model lists and cost projections can be missing, stale or incorrect. A suggestion may reflect a previous record, another workspace or a public list price. Discounts, taxes, time zones, seat counts and trial terms can change what you owe. Currency totals are separate. Verify deadlines, balances and invoices with the provider. Keep independent reminders for important renewals.
+Plan names, prices, dates, usage, reset times, model lists and cost projections can be missing, stale or incorrect. A suggestion may reflect a previous record, another workspace or a public list price. Discounts, taxes, time zones, seat counts and trial terms can change what you owe. Converted totals use dated reference rates. Your bank or provider may apply different rates and fees. Check for amounts excluded due to missing rates. Verify deadlines, balances and invoices with the provider. Keep independent reminders for important renewals.
 
 ## 5. What stays on the device
 
@@ -46,6 +46,8 @@ Windows user protection does not prevent every application running under the sam
 ## 6. Network activity and other recipients
 
 Local discovery checks for installed tools and profiles. When you sign in, check a session or refresh a linked account, Orbit or the provider tool can send authentication material, account or workspace identifiers and network details such as your IP address to the provider. Responses can include identity, plan, usage and reset information. Automatic refresh can continue in the tray. To read available cached usage without live checks, launch orbit.exe --passive. This mode disables linking and CLI launch in that instance.
+
+When you use a currency control, Orbit can request the public daily exchange rate file from the European Central Bank. This HTTPS request exposes ordinary network information such as your IP address. It sends no account details, currency choices or invoice amounts. Rates are stored in memory for the session. Demo and passive modes use the bundled rates without contacting the bank.
 
 Orbit does not upload your subscription list to a project server. Providers, browsers, CLI tools, device administrators and backup or sync services may process information independently, including outside your country. Review their terms for retention, transfers, safeguards and available controls. GitHub handles downloads, issues and security reports under its own policies. A public issue can be indexed, copied and retained by others.
 

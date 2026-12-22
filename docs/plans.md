@@ -4,7 +4,7 @@ Orbit keeps provider names, plan suggestions and billing estimates in [the catal
 
 ## Price sources
 
-Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Orbit does not convert currencies. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
+Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Currency conversion uses [ECB daily reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml). Orbit calculates the cross rate through EUR and rounds the result to two decimals. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
 
 | Provider | Public reference | Interpretation |
 | --- | --- | --- |

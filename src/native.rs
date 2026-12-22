@@ -1,4 +1,4 @@
-//! Windows-only credential access and fixed-host, read-only quota requests.
+//! Windows-only credential access and fixed-host, read-only requests.
 use serde_json::Value;
 use std::{
     ffi::c_void,
@@ -91,12 +91,25 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
         format!("Authorization: Bearer {access}\r\n{extra}\r\nAccept: application/json\r\n")
             .encode_utf16()
             .collect();
+    serde_json::from_slice(&get(host, path, &headers)?).map_err(|_| "Invalid response")
+}
+
+pub fn exchange_rates() -> Result<String, &'static str> {
+    let bytes = get(
+        w!("www.ecb.europa.eu"),
+        w!("/stats/eurofxref/eurofxref-daily.xml"),
+        &[],
+    )?;
+    String::from_utf8(bytes).map_err(|_| "Invalid exchange rates")
+}
+
+fn get(host: *const u16, path: *const u16, headers: &[u16]) -> Result<Vec<u8>, &'static str> {
     const FAIL: &str = "Unable to refresh";
     // SAFETY: all WinHTTP operations are synchronous. Request buffers remain valid
     // for each call and response chunks are limited to their allocated size.
     unsafe {
         let session = Handle::new(WinHttpOpen(
-            w!("Orbit/0.2.2"),
+            w!("Orbit"),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             null(),
             null(),
@@ -122,7 +135,11 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
         ) == 0
             || WinHttpSendRequest(
                 req.0,
-                headers.as_ptr(),
+                if headers.is_empty() {
+                    null()
+                } else {
+                    headers.as_ptr()
+                },
                 headers.len() as u32,
                 null(),
                 0,
@@ -173,7 +190,7 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
                 return Err("Unexpected response");
             }
         }
-        serde_json::from_slice(&result).map_err(|_| "Invalid response")
+        Ok(result)
     }
 }
 
