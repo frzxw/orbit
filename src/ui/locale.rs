@@ -63,6 +63,10 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "SSH failed. Check the host, key and fingerprint in a terminal."=>"SSH gagal. Periksa host, kunci, dan sidik jari di terminal.",
         "Could not verify the remote profile."=>"Profil jarak jauh gagal diverifikasi.",
         "Cannot read or save remote profiles."=>"Profil jarak jauh gagal dibaca atau disimpan.",
+        "Converted estimate. Check the amount before saving."=>"Periksa perkiraan hasil konversi sebelum menyimpan.",
+        "Select a currency or search by code."=>"Pilih mata uang atau cari berdasarkan kode.",
+        "Find currency"=>"Cari mata uang",
+        "No matching currency"=>"Mata uang tidak ditemukan",
         "Setup guide"=>"Panduan instalasi",
         "Could not open the setup guide."=>"Panduan instalasi tidak dapat dibuka.",
         "Select the profile you want to link."=>"Pilih profil yang ingin ditautkan.",
@@ -531,12 +535,6 @@ fn dynamic(s: &str) -> Cow<'_, str> {
     }
     if let Some((n, _)) = s.split_once(" ready across all accounts.") {
         return format!("{n} akun siap. Kedua kuota harus di atas cadangan.").into();
-    }
-    if s.starts_with("Estimate from ") {
-        return s
-            .replace("Estimate from ", "Estimasi dari ")
-            .replace("ECB rates dated", "kurs ECB")
-            .into();
     }
     if s.ends_with(" unavailable") && s.contains(" included · ") {
         return s

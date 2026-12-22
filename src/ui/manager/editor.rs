@@ -396,29 +396,26 @@ impl Editor {
             let from = self.custom.as_ref().map_or("USD", |(_, c)| c.trim());
             let converted = !self.price.is_empty() && !from.eq_ignore_ascii_case(s.currency.trim());
             let message = if converted {
-                format!(
-                    "Estimate from {} · ECB rates dated {}",
-                    from, self.rates.date
-                )
+                "Converted estimate. Check the amount before saving."
             } else if self.custom.is_some() {
-                "Custom price. Check your total before saving.".into()
+                "Custom price. Check your total before saving."
             } else if list.is_some() {
-                "US list price before tax. Edit the amount to apply a discount.".into()
+                "US list price before tax. Edit the amount to apply a discount."
             } else if self.entry.plan().eq_ignore_ascii_case("Business")
                 && ["Codex", "ChatGPT"]
                     .iter()
                     .any(|p| s.provider.eq_ignore_ascii_case(p))
             {
-                "Choose Business Standard or Business Premium to see the price per seat.".into()
+                "Choose Business Standard or Business Premium to see the price per seat."
             } else {
-                "Enter the amount on your invoice or leave the price blank.".into()
+                "Enter the amount on your invoice or leave the price blank."
             };
             fit(
                 &p,
                 148.,
                 565.,
                 if self.custom.is_some() { 449. } else { 690. },
-                &message,
+                message,
                 13.,
                 GRAY,
             );

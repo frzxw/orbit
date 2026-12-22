@@ -60,6 +60,10 @@ impl Rates {
         .then_some(Self { date, quotes })
     }
 
+    pub fn codes(&self) -> impl Iterator<Item = &str> {
+        self.quotes.keys().map(String::as_str)
+    }
+
     pub fn convert(&self, cents: u64, from: &str, to: &str) -> Option<u64> {
         if from.trim().eq_ignore_ascii_case(to.trim()) || cents == 0 {
             return Some(cents);

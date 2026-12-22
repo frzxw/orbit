@@ -69,11 +69,16 @@ pub struct Manager {
     renewals: bool,
     filter: Option<Status>,
     currency: String,
+    currency_picker: Option<picker::Picker>,
 }
 impl Manager {
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.settings_open || self.welcome || self.editor.is_some() || self.connections.editing()
+        self.currency_picker.is_some()
+            || self.settings_open
+            || self.welcome
+            || self.editor.is_some()
+            || self.connections.editing()
     }
     pub fn new(demo: bool, names: &[String]) -> Self {
         let mut store = Store::open(demo);
@@ -282,6 +287,16 @@ impl Manager {
         }
         if demo {
             text(&p, x + 139., y + 39., "Demo", 12., GOLD);
+        }
+        if let Some(picker) = &mut self.currency_picker {
+            if let Some(choice) = picker.show(ui, logos) {
+                if let Some(code) = choice {
+                    self.currency = code;
+                }
+                self.currency_picker = None;
+                ui.ctx().request_repaint();
+            }
+            return false;
         }
         if let Some(editor) = &mut self.editor {
             if editor.show(
