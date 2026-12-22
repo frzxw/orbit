@@ -42,6 +42,7 @@ impl Field {
 pub(super) struct Picker {
     pub field: Field,
     options: Vec<String>,
+    visible_count: usize,
     prices: Vec<Option<u64>>,
     annual: bool,
     page: usize,
@@ -134,6 +135,15 @@ impl Picker {
                 _ => {}
             }
         }
+        // Keep the browse order stable. Search also covers less common tools.
+        let visible_count = options.len();
+        if field == Field::Provider {
+            for &(name, _) in CATALOG {
+                if seen.insert(name.to_ascii_lowercase()) {
+                    options.push(name.to_owned());
+                }
+            }
+        }
         let prices = if field == Field::Plan {
             options
                 .iter()
@@ -143,6 +153,7 @@ impl Picker {
             Vec::new()
         };
         Self {
+            visible_count,
             prices,
             annual,
             field,
@@ -151,6 +162,17 @@ impl Picker {
             query: String::new(),
             metered: s.provider.trim().eq_ignore_ascii_case("InstaBox"),
         }
+    }
+    fn matches(&self) -> impl Iterator<Item = &String> + Clone {
+        let query = crate::catalog::canonical(&self.query).to_lowercase();
+        let limit = if query.is_empty() {
+            self.visible_count
+        } else {
+            self.options.len()
+        };
+        self.options[..limit]
+            .iter()
+            .filter(move |value| query.is_empty() || value.to_lowercase().contains(&query))
     }
     pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
         let p = ui.painter().clone();
@@ -187,11 +209,7 @@ impl Picker {
         {
             self.page = 0;
         }
-        let query = crate::catalog::canonical(&self.query).to_lowercase();
-        let matches = self
-            .options
-            .iter()
-            .filter(|value| query.is_empty() || value.to_lowercase().contains(&query));
+        let matches = self.matches();
         let total = matches.clone().count();
         if self.field == Field::Provider && total == 0 {
             text(
@@ -300,7 +318,7 @@ mod tests {
                 ..Default::default()
             });
         }
-        let picker = Picker::new(
+        let mut picker = Picker::new(
             Field::Provider,
             &Subscription::default(),
             &store,
@@ -309,11 +327,16 @@ mod tests {
             &billing::fx::Rates::current(),
         );
         assert_eq!(
-            picker.options.len(),
+            picker.matches().count(),
             MONITORED.len() + BILLING.len() + MORE_BILLING.len() + 1
         );
         assert!(picker.options.contains(&"Studio credits".to_owned()));
-        assert!(!picker.options.iter().any(|name| name == "Pi"));
+        assert!(!picker.matches().any(|name| name == "Pi"));
+        assert_eq!(picker.options.len(), CATALOG.len() + 1);
+        picker.query = "  bEDrock ".into();
+        assert_eq!(picker.matches().collect::<Vec<_>>(), ["Amazon Bedrock"]);
+        picker.query = "Cursor".into();
+        assert_eq!(picker.matches().collect::<Vec<_>>(), ["Grok Build"]);
         for name in MONITORED.iter().chain(BILLING).chain(MORE_BILLING) {
             assert!(picker.options.iter().any(|option| option == name));
         }
