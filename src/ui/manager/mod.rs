@@ -8,6 +8,8 @@ mod picker;
 use grid::Grid;
 mod preferences;
 mod profile_settings;
+#[cfg(windows)]
+mod remote_profiles;
 mod rows;
 mod summary;
 #[cfg(windows)]

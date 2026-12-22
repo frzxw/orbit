@@ -20,7 +20,10 @@ mod native;
 mod profiles;
 mod providers;
 #[cfg(windows)]
+mod remote;
+#[cfg(windows)]
 mod sign_in;
+#[cfg(windows)]
 mod terminal;
 #[cfg(windows)]
 mod tools;
