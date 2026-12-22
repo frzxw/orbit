@@ -1,0 +1,302 @@
+use super::*;
+use crate::data::Reading;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf};
+
+#[derive(Default, Serialize, Deserialize, PartialEq, Clone, Copy)]
+#[serde(default)]
+pub(crate) struct Settings {
+    hidden: [bool; 6],
+    sort: usize,
+    reserve: usize,
+    ready_only: bool,
+}
+#[derive(Clone, Copy, Default)]
+pub(crate) struct State {
+    left: Option<u8>,
+    reset: Option<i64>,
+    tier: u8,
+    live: bool,
+    complete: bool,
+}
+fn tier(plan: &str) -> u8 {
+    match plan.to_ascii_lowercase().as_str() {
+        "enterprise" | "pro 500" | "google ai ultra 20x" | "max 20x" => 6,
+        "pro 200" | "business premium" | "google ai ultra 5x" | "max 5x" => 5,
+        "pro 100" | "business" | "business standard" | "team premium" => 4,
+        "plus" | "pro" | "team" | "google ai pro" => 3,
+        "go" | "google ai plus" => 2,
+        "free" => 1,
+        _ => 0,
+    }
+}
+impl State {
+    fn from(row: Reading, live: bool, plan: &str) -> Self {
+        let limits = row.unwrap_or_default();
+        let left = limits.iter().flatten().map(|q| q.left).min();
+        let reset = limits
+            .iter()
+            .flatten()
+            .filter(|q| Some(q.left) == left)
+            .filter_map(|q| q.reset)
+            .max();
+        Self {
+            left,
+            reset,
+            tier: tier(plan),
+            live,
+            complete: limits.iter().all(Option::is_some),
+        }
+    }
+    fn ready(self, floor: u8) -> bool {
+        self.live && self.complete && self.left.is_some_and(|v| v > floor)
+    }
+}
+const RESERVES: [u8; 4] = [0, 10, 20, 30];
+fn path() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Orbit/sidebar.json"))
+}
+impl Settings {
+    pub(super) fn load(demo: bool) -> Self {
+        if demo {
+            return Self::default();
+        }
+        let mut s: Self = path()
+            .and_then(|p| fs::read(p).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        s.sort = s.sort.min(2);
+        s.reserve = s.reserve.min(3);
+        s
+    }
+    fn save(&self) -> std::io::Result<()> {
+        let file = path().ok_or(std::io::ErrorKind::NotFound)?;
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let temp = file.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&temp, serde_json::to_vec(self)?)?;
+        fs::rename(temp, file)
+    }
+    fn order(&self, states: &[State; 6]) -> [usize; 6] {
+        let mut order = [0, 1, 2, 3, 4, 5];
+        if self.sort != 2 {
+            order.sort_unstable_by_key(|&i| {
+                let s = states[i];
+                let left = s.left.unwrap_or_default();
+                let class = if s.ready(RESERVES[self.reserve]) {
+                    4
+                } else if left == 0 {
+                    0
+                } else if !s.live {
+                    1
+                } else if !s.complete {
+                    2
+                } else {
+                    3
+                };
+                let (a, b) = if self.sort == 1 {
+                    (left, s.tier)
+                } else {
+                    (s.tier, left)
+                };
+                (std::cmp::Reverse((class, a, b)), i)
+            });
+        }
+        order
+    }
+    fn visible(&self, i: usize, s: State) -> bool {
+        !self.hidden[i] && (!self.ready_only || s.ready(RESERVES[self.reserve]))
+    }
+}
+impl Manager {
+    pub(crate) fn readings(
+        &mut self,
+        names: &[String; 6],
+        plans: &[Option<String>; 6],
+        rows: &[Reading; 6],
+        live: [bool; 6],
+    ) {
+        self.states = std::array::from_fn(|i| {
+            State::from(
+                rows[i],
+                live[i],
+                self.override_plan(&names[i])
+                    .or(plans[i].as_deref())
+                    .unwrap_or_default(),
+            )
+        });
+    }
+    pub(crate) fn sidebar(&self) -> impl Iterator<Item = usize> + '_ {
+        self.settings
+            .order(&self.states)
+            .into_iter()
+            .filter(|&i| self.settings.visible(i, self.states[i]))
+    }
+    pub(super) fn capacity_view(
+        &mut self,
+        ui: &mut Ui,
+        names: &[String; 6],
+        plans: &[Option<String>; 6],
+        demo: bool,
+    ) {
+        let p = ui.painter().clone();
+        let old = self.settings;
+        let ready = self
+            .states
+            .iter()
+            .filter(|s| s.ready(RESERVES[self.settings.reserve]))
+            .count();
+        text(&p, 36., 112., "Sidebar", 28., WHITE);
+        text(
+            &p,
+            36.,
+            151.,
+            format!("{ready} ready across all slots. Both windows must exceed your reserve."),
+            14.,
+            GRAY,
+        );
+        if let Some(i) = segments(
+            ui,
+            area(551., 100., 398., 44.),
+            &["Plan first", "Most quota", "Slot order"],
+            self.settings.sort,
+        ) {
+            self.settings.sort = i;
+        }
+        text(&p, 36., 205., "Reserve", 14., GRAY);
+        if let Some(i) = segments(
+            ui,
+            area(110., 183., 330., 44.),
+            &["0%", "10%", "20%", "30%"],
+            self.settings.reserve,
+        ) {
+            self.settings.reserve = i;
+        }
+        if let Some(i) = segments(
+            ui,
+            area(551., 183., 398., 44.),
+            &["All selected", "Ready only"],
+            usize::from(self.settings.ready_only),
+        ) {
+            self.settings.ready_only = i == 1;
+        }
+        for (x, title) in [
+            (42., "Account"),
+            (372., "Plan"),
+            (558., "Lowest left"),
+            (684., "Window reset"),
+            (844., "Sidebar"),
+        ] {
+            text(&p, x, 263., title, 13., GRAY);
+        }
+        p.rect_filled(area(25., 282., 934., 342.), 22, SURFACE);
+        for (pos, i) in self.settings.order(&self.states).into_iter().enumerate() {
+            let y = 311. + pos as f32 * 56.;
+            let state = self.states[i];
+            let color = if state.ready(RESERVES[self.settings.reserve]) {
+                MINT
+            } else {
+                GRAY
+            };
+            if pos > 0 {
+                p.hline(45.0..=939., y - 28., Stroke::new(1.0_f32, LINE));
+            }
+            fit(&p, 42., y, 317., &names[i], 14., WHITE);
+            fit(
+                &p,
+                372.,
+                y,
+                169.,
+                self.override_plan(&names[i])
+                    .or(plans[i].as_deref())
+                    .unwrap_or("Unknown"),
+                14.,
+                GRAY,
+            );
+            let left = match state.left {
+                None => "Unknown".into(),
+                Some(v) if !state.live => format!("{v}% cached"),
+                Some(v) if !state.complete => format!("{v}% partial"),
+                Some(v) => format!("{v}%"),
+            };
+            text(&p, 558., y, left, 14., color);
+            text(
+                &p,
+                684.,
+                y,
+                state
+                    .reset
+                    .map(|r| super::super::format::countdown(r - chrono::Utc::now().timestamp()))
+                    .unwrap_or_else(|| "—".into()),
+                14.,
+                GRAY,
+            );
+            if button(
+                ui,
+                area(819., y - 22., 120., 44.),
+                if self.settings.hidden[i] {
+                    "Hidden"
+                } else {
+                    "Visible"
+                },
+                FIELD,
+                if self.settings.hidden[i] { GRAY } else { MINT },
+            ) {
+                self.settings.hidden[i] ^= true;
+            }
+        }
+        if old != self.settings {
+            self.settings_failed = !demo && self.settings.save().is_err();
+            ui.ctx().request_repaint();
+        }
+        text(
+            &p,
+            36.,
+            660.,
+            if self.settings_failed {
+                "Could not save settings. Check your Windows profile permissions."
+            } else {
+                "Reserve filters the sidebar only. It does not block requests or change provider limits."
+            },
+            13.,
+            if self.settings_failed { RED } else { GRAY },
+        );
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn available_before_exhausted_and_unknown() {
+        let mut s = [State::default(); 6];
+        for (i, tier, left, live) in [
+            (0, 6, 0, true),
+            (1, 3, 90, true),
+            (2, 5, 45, true),
+            (3, 6, 100, false),
+            (4, 5, 65, true),
+            (5, 5, 65, true),
+        ] {
+            s[i] = State {
+                left: Some(left),
+                tier,
+                live,
+                complete: true,
+                reset: None,
+            };
+        }
+        let mut cfg = Settings::default();
+        assert_eq!(cfg.order(&s), [4, 5, 2, 1, 3, 0]);
+        cfg.sort = 1;
+        assert_eq!(cfg.order(&s)[0], 1);
+        cfg.ready_only = true;
+        cfg.reserve = 2;
+        s[2].complete = false;
+        assert!(!cfg.visible(2, s[2]));
+        assert!(!cfg.visible(0, s[0]));
+        assert!(!cfg.visible(3, s[3]));
+        cfg.hidden[1] = true;
+        assert!(!cfg.visible(1, s[1]));
+    }
+}

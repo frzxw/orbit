@@ -7,23 +7,51 @@ fn hit(ui: &mut Ui, r: Rect, id: usize) -> Response {
 impl Island {
     pub(super) fn view(&mut self, ui: &mut Ui, t: f32) {
         let p = ui.painter().clone();
-        let rect = notch::paint(&p, t);
+        let mut slots = [0; 6];
+        let mut count = 0;
+        for i in self.manager.sidebar() {
+            slots[count] = i;
+            count += 1;
+        }
+        let visible = &slots[..count];
+        if self.detail.is_some_and(|i| !visible.contains(&i)) {
+            self.detail = None;
+        }
+        let rect = notch::paint(&p, t, count.max(1));
         let mut text = p.with_clip_rect(rect.shrink(1.));
         let reveal = smoothstep(0.81, 1., t);
         text.set_opacity(reveal);
         if reveal > 0. {
-            self.header(ui, &text);
-            self.footer(&text);
+            self.header(ui, &text, visible);
+            self.footer(&text, visible);
         }
         if !self.open && hit(ui, rect, 20).clicked() {
             self.open = true;
             ui.ctx().request_repaint();
         }
-        for i in 0..6 {
-            let y = rect.center().y + (i as f32 - 2.5) * (40. + 22. * t) + 15. * t;
+        if count == 0 {
+            if reveal > 0. {
+                label(
+                    &text,
+                    260.,
+                    280.,
+                    Align2::CENTER_CENTER,
+                    "No visible accounts. Open Manage, then Sidebar.",
+                    15.,
+                    GRAY,
+                );
+            }
+            if t < 0.5 {
+                self.logos.orbit(&p, rect.center(), 23.);
+            }
+        }
+        for (pos, &i) in visible.iter().enumerate() {
+            let y = rect.center().y
+                + (pos as f32 - (count as f32 - 1.) * 0.5) * (40. + 22. * t)
+                + 15. * t;
             let center = pos2(rect.left() + 21. + 16. * t, y);
             if reveal > 0. {
-                self.row(ui, &text, i, y);
+                self.row(ui, &text, i, y, pos > 0);
             }
             self.logos.paint(&p, i, center, 20. + 7. * t);
             let mut mini = p.clone();
@@ -63,7 +91,7 @@ impl Island {
         }
     }
 
-    fn header(&mut self, ui: &mut Ui, p: &Painter) {
+    fn header(&mut self, ui: &mut Ui, p: &Painter, visible: &[usize]) {
         let dx = p.clip_rect().left() - 1.;
         self.logos.orbit(p, pos2(37. + dx, 56. + dx * 0.25), 27.);
         if dx < 10. {
@@ -113,9 +141,9 @@ impl Island {
             GRAY,
         );
         for (k, x) in COLUMNS.into_iter().enumerate() {
-            let mut durations = self
-                .rows
+            let mut durations = visible
                 .iter()
+                .map(|&i| &self.rows[i])
                 .filter_map(|row| row.as_ref().ok()?[k].map(|v| v.minutes));
             let first = durations.next().flatten();
             let duration = first.filter(|_| durations.all(|d| d == first));
@@ -135,7 +163,7 @@ impl Island {
         }
     }
 
-    fn row(&mut self, ui: &mut Ui, p: &Painter, i: usize, y: f32) {
+    fn row(&mut self, ui: &mut Ui, p: &Painter, i: usize, y: f32, divider: bool) {
         let dx = p.clip_rect().left() - 1.;
         let area = Rect::from_center_size(pos2(260. + dx / 2., y), vec2(498. - dx, 58.));
         let response = hit(ui, area, i);
@@ -157,7 +185,7 @@ impl Island {
             },
         );
         p.rect_filled(area, 14, Color32::from_gray((hover * 24.) as u8));
-        if i > 0 {
+        if divider {
             p.hline((64. + dx)..=495., y - 31., Stroke::new(1.0_f32, FIELD));
         }
         let name = &self.names[i];
@@ -220,20 +248,26 @@ impl Island {
         }
     }
 
-    fn footer(&self, p: &Painter) {
-        let online = if self.passive || self.demo {
-            self.rows.iter().filter(|row| row.is_ok()).count()
-        } else {
-            self.live.iter().filter(|v| **v).count()
-        };
+    fn footer(&self, p: &Painter, visible: &[usize]) {
+        let count = visible.len();
+        let online = visible
+            .iter()
+            .filter(|&&i| {
+                if self.passive || self.demo {
+                    self.rows[i].is_ok()
+                } else {
+                    self.live[i]
+                }
+            })
+            .count();
         let status = if self.demo {
             "Demo mode".into()
         } else if self.rx.is_some() {
             "Refreshing…".into()
         } else if self.passive {
-            format!("{online} of 6 cached")
+            format!("{online} of {count} cached")
         } else {
-            format!("{online} of 6 connected")
+            format!("{online} of {count} connected")
         };
         p.circle_filled(
             pos2(27. + p.clip_rect().left() - 1., 507.),

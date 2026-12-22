@@ -41,8 +41,8 @@ fn bounds(t: f32) -> Rect {
     Rect::from_center_size(pos2(OPEN.x - size.x / 2., OPEN.y / 2.), size)
 }
 
-pub(super) fn paint(p: &Painter, t: f32) -> Rect {
-    let rect = bounds(t);
+pub(super) fn paint(p: &Painter, t: f32, count: usize) -> Rect {
+    let rect = bounds(t).shrink2(vec2(0., (6 - count) as f32 * 20. * (1. - t)));
     let r = 6. + 13. * t;
     let w = rect.right();
 
