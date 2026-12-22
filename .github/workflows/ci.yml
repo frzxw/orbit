@@ -23,7 +23,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: ./scripts/package.ps1
       - if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Orbit-Windows-x64
           path: dist/Orbit-Windows-x64.zip*
