@@ -29,10 +29,15 @@ impl Grid {
             rows: PAGE + rows,
         }
     }
-    pub fn for_count(mut self, count: usize, pitch: f32) -> Self {
+    pub fn for_count(self, count: usize, pitch: f32) -> Self {
         if self.x > 0. || self.top < 0. {
-            self.bottom -= (self.rows.saturating_sub(count.max(3))) as f32 * pitch;
+            self.fit_rows(count.max(3), pitch)
+        } else {
+            self
         }
+    }
+    pub fn fit_rows(mut self, count: usize, pitch: f32) -> Self {
+        self.bottom -= self.rows.saturating_sub(count) as f32 * pitch;
         self
     }
     pub fn height(self) -> f32 {
@@ -56,6 +61,15 @@ impl Grid {
 mod tests {
     use super::*;
     use egui::vec2;
+    #[test]
+    fn short_table_footer_stays_in_place_on_resize() {
+        for width in [0., 1., 400.] {
+            for count in [1, 3, 5, 6, 20] {
+                let g = Grid::new(SIZE + vec2(width, 0.), 52.).fit_rows(count, 52.);
+                assert_eq!(314. + g.height(), 2. + 52. * count.min(PAGE) as f32);
+            }
+        }
+    }
     #[test]
     fn bounded_type_and_whole_rows() {
         for dpi in [1., 1.25, 1.5, 2.] {

@@ -413,7 +413,11 @@ impl Manager {
         ] {
             text(&p, x, 309. + g.top, s, 13., GRAY);
         }
-        let g = g.for_count(entries.len(), 52.);
+        let g = if entries.is_empty() {
+            g
+        } else {
+            g.fit_rows(entries.len(), 52.)
+        };
         let pages = entries.len().div_ceil(g.rows).max(1);
         self.page = self.page.min(pages - 1);
         if entries.is_empty() {
@@ -464,10 +468,11 @@ impl Manager {
             ) {
                 self.page = self.page.saturating_sub(1);
             }
-            text(
+            label(
                 &p,
-                817. + g.x,
+                855.5 + g.x,
                 671. + g.bottom,
+                Align2::CENTER_CENTER,
                 format!("{} / {}", self.page + 1, pages),
                 13.,
                 WHITE,
@@ -481,11 +486,12 @@ impl Manager {
             ) {
                 self.page = (self.page + 1).min(pages - 1);
             }
-        } else {
-            text(
+        } else if !entries.is_empty() {
+            label(
                 &p,
-                745. + g.x,
+                SIZE.x - (36. - g.x),
                 671. + g.bottom,
+                Align2::RIGHT_CENTER,
                 "Select a row to edit details",
                 13.,
                 GRAY,
