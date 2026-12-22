@@ -17,7 +17,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
@@ -45,10 +45,25 @@ jobs:
           ./scripts/installer.ps1
           ./tests/windows-installer.ps1 -Executable ./target/x86_64-pc-windows-msvc/release/orbit.exe
       - if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Orbit-Windows-x64
           path: |
             dist/Orbit-Windows-x64.zip*
             dist/Orbit-Setup-x64.exe*
           if-no-files-found: error
+  portable:
+    name: Portable dashboard (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable build --locked --features portable-ui --bins
+      - run: cargo +stable test --locked --features portable-ui
+      - run: ./target/debug/orbit-cli catalog coding
