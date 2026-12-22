@@ -32,7 +32,8 @@ pub(crate) struct Connections {
     detected: Vec<&'static str>,
     profiles: bool,
     destination: usize,
-    host: String,
+    #[cfg(windows)]
+    remote: super::remote_profiles::RemoteProfiles,
     kind: usize,
     profile: String,
     available: Vec<String>,
@@ -208,8 +209,17 @@ impl Connections {
         self.kind = kind;
         self.destination = destination;
         self.profiles = true;
-        self.host.clear();
-        self.load_profiles();
+        self.load_destination();
+    }
+    fn load_destination(&mut self) {
+        self.note = None;
+        if self.destination == 0 {
+            self.load_profiles();
+        } else {
+            #[cfg(windows)]
+            self.remote
+                .select(if self.destination == 2 { "ssh" } else { "wsl" });
+        }
     }
     fn load_profiles(&mut self) {
         self.page = 0;
@@ -232,6 +242,12 @@ impl Connections {
     fn profile_view(&mut self, ui: &mut Ui, logos: &Logos) {
         let p = ui.painter().clone();
         text(&p, 148., 110., "Open a profile", 27., WHITE);
+        #[cfg(windows)]
+        if self.destination != 0 && self.remote.busy() {
+            self.remote
+                .show(ui, logos, if self.destination == 2 { "ssh" } else { "wsl" });
+            return;
+        }
         if self.selected.is_none()
             && let Some(i) = segments(
                 ui,
@@ -242,8 +258,7 @@ impl Connections {
             && i != self.destination
         {
             self.destination = i;
-            self.host.clear();
-            self.note = None;
+            self.load_destination();
         }
         if self.selected.is_some() {
             let provider = crate::catalog::MONITORED[self.kind];
@@ -251,36 +266,12 @@ impl Connections {
             text(&p, 193., 174., provider, 18., WHITE);
         }
         if self.destination != 0 {
-            let ssh = self.destination == 2;
-            field(
-                ui,
-                148.,
-                226.,
-                688.,
-                if ssh { "SSH host" } else { "WSL distribution" },
-                &mut self.host,
-                if ssh { "user@server" } else { "default" },
-            );
-            text(
-                &p,
-                148.,
-                320.,
-                "Use the account already signed in on the destination.",
-                14.,
-                GRAY,
-            );
-            if button(ui, area(148., 572., 110., 44.), "Back", FIELD, WHITE)
-                || ui.input(|i| i.key_pressed(Key::Escape))
+            #[cfg(windows)]
+            if self
+                .remote
+                .show(ui, logos, if self.destination == 2 { "ssh" } else { "wsl" })
             {
                 self.profiles = false;
-                self.note = None;
-            } else if button(ui, area(638., 572., 198., 44.), "Open terminal", MINT, BG) {
-                self.note = Some(
-                    match crate::terminal::launch(if ssh { "ssh" } else { "wsl" }, &self.host) {
-                        Ok(()) => ("Terminal started.", false),
-                        Err(e) => (e, true),
-                    },
-                );
             }
             return;
         }
@@ -540,6 +531,21 @@ impl Connections {
             {
                 self.adding = false;
                 self.more_tools = true;
+            }
+            #[cfg(windows)]
+            if !demo
+                && !self.passive
+                && button(
+                    ui,
+                    area(346., 592., 211., 44.),
+                    "Remote profile",
+                    FIELD,
+                    MINT,
+                )
+            {
+                self.adding = false;
+                self.open_profiles(0, 2);
+                return;
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))

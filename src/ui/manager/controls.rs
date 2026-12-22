@@ -126,9 +126,17 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
     }
     response.changed()
 }
-pub(super) fn field(ui: &mut Ui, x: f32, y: f32, w: f32, title: &str, s: &mut String, hint: &str) {
+pub(super) fn field(
+    ui: &mut Ui,
+    x: f32,
+    y: f32,
+    w: f32,
+    title: &str,
+    s: &mut String,
+    hint: &str,
+) -> bool {
     text(ui.painter(), x, y, title, 13., GRAY);
-    input(ui, area(x, y + 15., w, 44.), title, s, hint);
+    input(ui, area(x, y + 15., w, 44.), title, s, hint)
 }
 pub(super) fn brand(p: &Painter, logos: &Logos, x: f32, y: f32) {
     logos.orbit(p, pos2(x + 48., y + 39.), 32.);

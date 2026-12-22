@@ -188,7 +188,7 @@ impl Manager {
             GRAY,
         );
         if !blocked {
-            text(&p, start + 6., y + 68., "Open terminal", 17., WHITE);
+            text(&p, start + 6., y + 68., "Remote profiles", 17., WHITE);
             for (i, name) in ["WSL2", "SSH"].iter().enumerate() {
                 if button(
                     ui,
@@ -205,7 +205,7 @@ impl Manager {
                 &p,
                 start + 6.,
                 y + 112.,
-                "Use the account already signed in on the destination.",
+                "Set up a provider on a Linux VM, VPS or WSL distribution.",
                 14.,
                 GRAY,
             );
