@@ -15,7 +15,12 @@ pub(crate) struct Connections {
     pub active: bool,
     pub passive: bool,
     pub refreshing: bool,
-    pub status: [Option<&'static str>; 6],
+    pub status: Vec<Option<&'static str>>,
+    adding: bool,
+    provider: String,
+    accounts_page: usize,
+    detected: Vec<&'static str>,
+    pub manual: Option<String>,
     profiles: bool,
     kind: usize,
     profile: String,
@@ -31,19 +36,15 @@ pub(crate) struct Connections {
 impl Connections {
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.busy() || (self.active && (self.selected.is_some() || self.profiles))
+        self.busy() || (self.active && (self.adding || self.selected.is_some() || self.profiles))
     }
     pub fn busy(&self) -> bool {
         self.job.is_some()
     }
-    pub fn update(
-        &mut self,
-        rows: &[Reading; 6],
-        live: &[bool; 6],
-        refreshing: bool,
-    ) -> Option<Update> {
+    pub fn update(&mut self, rows: &[Reading], live: &[bool], refreshing: bool) -> Option<Update> {
         self.refreshing = refreshing;
-        self.status = std::array::from_fn(|i| {
+        self.status.clear();
+        self.status.extend((0..rows.len()).map(|i| {
             Some(if live[i] {
                 "Connected"
             } else if refreshing {
@@ -51,7 +52,7 @@ impl Connections {
             } else {
                 rows[i].err().unwrap_or("Cached")
             })
-        });
+        }));
         let outcome = match self.job.as_ref()?.try_recv() {
             Ok(v) => v,
             Err(mpsc::TryRecvError::Empty) => return None,
@@ -102,7 +103,12 @@ impl Connections {
         };
         #[cfg(windows)]
         {
-            let folder = self.folder.clone();
+            let folder = self.folder.trim().to_owned();
+            let provider = name
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_string();
             let expected = name
                 .split_once(' ')
                 .map(|v| v.1)
@@ -112,11 +118,11 @@ impl Connections {
             self.job = Some(rx);
             std::thread::spawn(move || {
                 let result = match action {
-                    Action::Open | Action::Login => {
-                        crate::cli::open(i, matches!(action, Action::Login), false).map(|_| None)
-                    }
+                    Action::Open => crate::cli::open(i, false).map(|_| None),
+                    Action::Login => crate::cli::login(&folder).map(|_| None),
                     Action::Link | Action::Unlink => crate::accounts::change(
                         i,
+                        &provider,
                         &folder,
                         matches!(action, Action::Unlink),
                         &expected,
@@ -258,7 +264,7 @@ impl Connections {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, names: &[String; 6], logos: &Logos, demo: bool) {
+    pub fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
         if self.busy() {
             text(&p, 42., 657., self.progress, 14., GRAY);
@@ -286,13 +292,87 @@ impl Connections {
             self.profile_view(ui);
             return;
         }
+        if self.adding {
+            text(&p, 148., 113., "Add account", 28., WHITE);
+            text(
+                &p,
+                148.,
+                160.,
+                "Select a provider to verify its local session. Detection checks files only.",
+                14.,
+                GRAY,
+            );
+            for (k, name) in ["Codex", "Claude", "Antigravity"].into_iter().enumerate() {
+                let y = 198. + k as f32 * 66.;
+                logos.paint(&p, crate::ui::logos::index(name), pos2(173., y + 22.), 27.);
+                text(&p, 206., y + 22., name, 16., WHITE);
+                text(
+                    &p,
+                    427.,
+                    y + 22.,
+                    if self.detected.contains(&name) {
+                        "Detected"
+                    } else {
+                        "Set up manually"
+                    },
+                    14.,
+                    GRAY,
+                );
+                if button(ui, area(683., y, 151., 44.), "Link account", FIELD, MINT) {
+                    self.adding = false;
+                    self.selected = Some(names.len());
+                    self.provider = name.into();
+                    self.folder.clear();
+                    self.confirm = false;
+                    self.note = None;
+                }
+            }
+            text(
+                &p,
+                148.,
+                420.,
+                "Track billing without a live quota connection",
+                15.,
+                GRAY,
+            );
+            for (i, name) in self
+                .detected
+                .iter()
+                .filter(|n| !matches!(**n, "Codex" | "Claude" | "Antigravity"))
+                .chain(std::iter::once(&"Other provider"))
+                .enumerate()
+            {
+                let r = area(
+                    148. + 231. * (i % 3) as f32,
+                    450. + 53. * (i / 3) as f32,
+                    222.,
+                    44.,
+                );
+                if button(ui, r, name, FIELD, WHITE) {
+                    self.manual = Some(if *name == "Other provider" {
+                        String::new()
+                    } else {
+                        name.to_string()
+                    });
+                    self.adding = false;
+                }
+            }
+            if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
+                || ui.input(|i| i.key_pressed(Key::Escape))
+            {
+                self.adding = false;
+            }
+            return;
+        }
         if let Some(i) = self.selected {
-            let linked = names[i].contains(' ');
-            let name = &names[i];
-            logos.paint(&p, i, pos2(172., 147.), 34.);
+            let linked = i < names.len();
+            let name = names.get(i).unwrap_or(&self.provider).clone();
+            let name = &name;
+            let codex = name.split_whitespace().next() == Some("Codex");
+            logos.paint(&p, crate::ui::logos::index(name), pos2(172., 147.), 34.);
             fit(&p, 203., 147., 632., name, 22., WHITE);
             text(&p, 148., 205., "Link a Windows session", 18., WHITE);
-            if i < 4 {
+            if codex {
                 field(
                     ui,
                     148.,
@@ -314,7 +394,7 @@ impl Connections {
                     if let Some(base) = std::env::var_os("LOCALAPPDATA") {
                         self.folder = std::path::PathBuf::from(base)
                             .join("Orbit")
-                            .join(format!("codex-{}", i + 1))
+                            .join(format!("codex-{}", chrono::Utc::now().timestamp_micros()))
                             .display()
                             .to_string();
                     }
@@ -329,16 +409,21 @@ impl Connections {
                     GRAY,
                 );
             } else {
+                field(
+                    ui,
+                    148.,
+                    256.,
+                    688.,
+                    "Orbit CLI profile",
+                    &mut self.folder,
+                    "default",
+                );
                 text(
                     &p,
                     148.,
-                    267.,
-                    if i == 4 {
-                        "Sign in to Claude Code on Windows, then verify the current user."
-                    } else {
-                        "Sign in to the Antigravity CLI on Windows, then verify the current user."
-                    },
-                    15.,
+                    351.,
+                    "Leave blank for your Windows login or enter a name from Open a profile.",
+                    14.,
                     GRAY,
                 );
             }
@@ -396,6 +481,16 @@ impl Connections {
         if !demo
             && !self.passive
             && !self.busy()
+            && button(ui, area(555., 101., 184., 44.), "Add account", MINT, BG)
+        {
+            self.adding = true;
+            self.detected = crate::providers::detect();
+            self.note = None;
+            return;
+        }
+        if !demo
+            && !self.passive
+            && !self.busy()
             && button(
                 ui,
                 area(755., 101., 184., 44.),
@@ -418,18 +513,35 @@ impl Connections {
             GRAY,
         );
         p.rect_filled(area(24., 187., 936., 432.), 22, SURFACE);
-        for (i, name) in names.iter().enumerate() {
-            let y = 223. + 72. * i as f32;
+        if names.is_empty() {
+            text(
+                &p,
+                260.,
+                398.,
+                "No accounts linked. Select Add account to get started.",
+                16.,
+                GRAY,
+            );
+        }
+        pager(ui, &mut self.accounts_page, names.len());
+        for (pos, (i, name)) in names
+            .iter()
+            .enumerate()
+            .skip(self.accounts_page * PAGE)
+            .take(PAGE)
+            .enumerate()
+        {
+            let y = 223. + 72. * pos as f32;
             let linked = name.contains(' ');
-            if i > 0 {
+            if pos > 0 {
                 p.hline(94.0..=939., y - 36., Stroke::new(1.0_f32, LINE));
             }
-            logos.paint(&p, i, pos2(61., y), 27.);
+            logos.paint(&p, crate::ui::logos::index(name), pos2(61., y), 27.);
             fit(&p, 93., y, 337., name, 15., WHITE);
             let status = if demo {
                 "Demo"
             } else if linked {
-                self.status[i].unwrap_or("Checking…")
+                self.status.get(i).copied().flatten().unwrap_or("Checking…")
             } else {
                 "Not linked"
             };
@@ -442,7 +554,7 @@ impl Connections {
                 14.,
                 if status == "Connected" { MINT } else { GRAY },
             );
-            if i < 4
+            if name.starts_with("Codex ")
                 && linked
                 && button(ui, area(658., y - 22., 128., 44.), "Open CLI", FIELD, MINT)
             {
@@ -459,10 +571,9 @@ impl Connections {
                 self.selected = Some(i);
                 self.folder.clear();
                 #[cfg(windows)]
-                if i < 4
-                    && !demo
+                if !demo
                     && let Some(p) = crate::native::profiles()
-                    && let Some(path) = p[i]["home"].as_str()
+                    && let Some(path) = p.get(i).and_then(|v| v["home"].as_str())
                 {
                     self.folder = path.into();
                 }

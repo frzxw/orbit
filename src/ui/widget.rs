@@ -7,13 +7,11 @@ fn hit(ui: &mut Ui, r: Rect, id: usize) -> Response {
 impl Island {
     pub(super) fn view(&mut self, ui: &mut Ui, t: f32) {
         let p = ui.painter().clone();
-        let mut slots = [0; 6];
-        let mut count = 0;
-        for i in self.manager.sidebar() {
-            slots[count] = i;
-            count += 1;
-        }
-        let visible = &slots[..count];
+        let slots: Vec<_> = self.manager.sidebar().collect();
+        let pages = slots.len().div_ceil(6).max(1);
+        self.widget_page = self.widget_page.min(pages - 1);
+        let visible = &slots[self.widget_page * 6..slots.len().min((self.widget_page + 1) * 6)];
+        let count = visible.len();
         if self.detail.is_some_and(|i| !visible.contains(&i)) {
             self.detail = None;
         }
@@ -24,6 +22,24 @@ impl Island {
         if reveal > 0. {
             self.header(ui, &text, visible);
             self.footer(&text, visible);
+            if pages > 1 {
+                let r = Rect::from_center_size(pos2(258., 507.), vec2(106., 38.));
+                text.rect_filled(r, 18, FIELD);
+                label(
+                    &text,
+                    258.,
+                    507.,
+                    Align2::CENTER_CENTER,
+                    format!("{} / {pages}   ›", self.widget_page + 1),
+                    13.,
+                    MINT,
+                );
+                if hit(ui, r, 42_000).clicked() {
+                    self.widget_page = (self.widget_page + 1) % pages;
+                    self.detail = None;
+                    ui.ctx().request_repaint();
+                }
+            }
         }
         if !self.open && hit(ui, rect, 20).clicked() {
             self.open = true;
@@ -36,7 +52,11 @@ impl Island {
                     260.,
                     280.,
                     Align2::CENTER_CENTER,
-                    "No visible accounts. Open Manage, then Sidebar.",
+                    if self.names.is_empty() {
+                        "Open Manage, then Accounts to link a provider."
+                    } else {
+                        "No visible accounts. Open Manage, then Sidebar."
+                    },
                     15.,
                     GRAY,
                 );
@@ -49,11 +69,18 @@ impl Island {
             let y = rect.center().y
                 + (pos as f32 - (count as f32 - 1.) * 0.5) * (40. + 22. * t)
                 + 15. * t;
+            let y = if t == 1. && ui.style().animation_time > 0. {
+                ui.ctx()
+                    .animate_value_with_time(Id::new(("quota-row", i)), y, 0.18)
+            } else {
+                y
+            };
             let center = pos2(rect.left() + 21. + 16. * t, y);
             if reveal > 0. {
                 self.row(ui, &text, i, y, pos > 0);
             }
-            self.logos.paint(&p, i, center, 20. + 7. * t);
+            self.logos
+                .paint(&p, logos::index(&self.names[i]), center, 20. + 7. * t);
             let mut mini = p.clone();
             mini.set_opacity(1. - smoothstep(0.12, 0.34, t));
             let pair = self.rows[i].unwrap_or_default();
@@ -166,7 +193,7 @@ impl Island {
     fn row(&mut self, ui: &mut Ui, p: &Painter, i: usize, y: f32, divider: bool) {
         let dx = p.clip_rect().left() - 1.;
         let area = Rect::from_center_size(pos2(260. + dx / 2., y), vec2(498. - dx, 58.));
-        let response = hit(ui, area, i);
+        let response = hit(ui, area, i + 100_000);
         if response.clicked() {
             self.detail = if self.detail == Some(i) {
                 None
@@ -260,7 +287,9 @@ impl Island {
                 }
             })
             .count();
-        let status = if self.demo {
+        let status = if self.names.is_empty() {
+            "No accounts linked".into()
+        } else if self.demo {
             "Demo mode".into()
         } else if self.rx.is_some() {
             "Refreshing…".into()
@@ -296,7 +325,7 @@ impl Island {
         } else {
             if let Some(cache) = &self.cache {
                 let latest = if let Some(index) = self.detail {
-                    cache.updated[index]
+                    cache.updated.get(index).copied().flatten()
                 } else {
                     cache.updated.iter().flatten().max().copied()
                 };

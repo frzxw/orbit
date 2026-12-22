@@ -46,7 +46,7 @@ impl Picker {
         field: Field,
         s: &Subscription,
         store: &Store,
-        names: &[String; 6],
+        names: &[String],
         detected: Option<&str>,
     ) -> Self {
         let mut options = Vec::new();

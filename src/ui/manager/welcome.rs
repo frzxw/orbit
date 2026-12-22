@@ -5,7 +5,7 @@ fn marker() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Orbit/welcome-seen"))
 }
 impl Manager {
-    pub(super) fn first_launch(demo: bool, store: &Store, names: &[String; 6]) -> bool {
+    pub(super) fn first_launch(demo: bool, store: &Store, names: &[String]) -> bool {
         !demo
             && store.error.is_none()
             && store.items.is_empty()

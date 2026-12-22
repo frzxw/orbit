@@ -20,7 +20,7 @@ try {
     $bytes = [IO.File]::ReadAllBytes("$root\QuotaIsland\profiles.dpapi")
     $text = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes,$null,'CurrentUser'))
     $data = $text | ConvertFrom-Json
-    if ($data.Count -ne 6 -or $text.Contains('omit') -or $data[0].account -ne 'work' -or $data[4].access -ne 'sample' -or $data[5].email -ne 'test@example.com') { throw 'Unexpected profiles' }
+    if ($data.Count -ne 3 -or $text.Contains('omit') -or $data[0].account -ne 'work' -or $data[1].access -ne 'sample' -or $data[2].email -ne 'test@example.com') { throw 'Unexpected profiles' }
     'Profile setup passed'
 } finally {
     $env:USERPROFILE = $originalHome

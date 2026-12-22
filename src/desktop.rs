@@ -548,7 +548,10 @@ pub fn run() {
                     }
                     continue;
                 }
-                if compact || (pos.x < 56. && pos.y < 85.) || pos.y > 485. {
+                if compact
+                    || (pos.x < 56. && pos.y < 85.)
+                    || (pos.y > 485. && !(200.0..=316.).contains(&pos.x))
+                {
                     SetCursor(LoadCursorW(null_mut(), IDC_SIZENS));
                     if message.message == WM_LBUTTONDOWN {
                         SetCapture(hwnd);

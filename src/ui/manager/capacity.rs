@@ -3,10 +3,10 @@ use crate::data::Reading;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
 
-#[derive(Default, Serialize, Deserialize, PartialEq, Clone, Copy)]
+#[derive(Default, Serialize, Deserialize, PartialEq, Clone)]
 #[serde(default)]
 pub(crate) struct Settings {
-    hidden: [bool; 6],
+    hidden: Vec<bool>,
     sort: usize,
     reserve: usize,
     ready_only: bool,
@@ -78,8 +78,8 @@ impl Settings {
         fs::write(&temp, serde_json::to_vec(self)?)?;
         fs::rename(temp, file)
     }
-    fn order(&self, states: &[State; 6]) -> [usize; 6] {
-        let mut order = [0, 1, 2, 3, 4, 5];
+    fn order(&self, states: &[State]) -> Vec<usize> {
+        let mut order: Vec<_> = (0..states.len()).collect();
         if self.sort != 2 {
             order.sort_unstable_by_key(|&i| {
                 let s = states[i];
@@ -106,26 +106,44 @@ impl Settings {
         order
     }
     fn visible(&self, i: usize, s: State) -> bool {
-        !self.hidden[i] && (!self.ready_only || s.ready(RESERVES[self.reserve]))
+        !self.hidden.get(i).copied().unwrap_or(false)
+            && (!self.ready_only || s.ready(RESERVES[self.reserve]))
     }
 }
 impl Manager {
     pub(crate) fn readings(
         &mut self,
-        names: &[String; 6],
-        plans: &[Option<String>; 6],
-        rows: &[Reading; 6],
-        live: [bool; 6],
+        names: &[String],
+        plans: &[Option<String>],
+        rows: &[Reading],
+        live: &[bool],
     ) {
-        self.states = std::array::from_fn(|i| {
-            State::from(
+        self.states.clear();
+        self.states.reserve(names.len());
+        let overrides: std::collections::HashMap<_, _> = self
+            .store
+            .items
+            .iter()
+            .filter(|s| !s.plan.is_empty())
+            .map(|s| (s.name().to_ascii_lowercase(), s.plan.as_str()))
+            .collect();
+        for i in 0..names.len() {
+            self.states.push(State::from(
                 rows[i],
                 live[i],
-                self.override_plan(&names[i])
+                overrides
+                    .get(&names[i].to_ascii_lowercase())
+                    .copied()
                     .or(plans[i].as_deref())
                     .unwrap_or_default(),
-            )
-        });
+            ));
+        }
+    }
+    pub(crate) fn removed(&mut self, index: usize, demo: bool) {
+        if index < self.settings.hidden.len() {
+            self.settings.hidden.remove(index);
+            self.settings_failed = !demo && self.settings.save().is_err();
+        }
     }
     pub(crate) fn sidebar(&self) -> impl Iterator<Item = usize> + '_ {
         self.settings
@@ -136,12 +154,13 @@ impl Manager {
     pub(super) fn capacity_view(
         &mut self,
         ui: &mut Ui,
-        names: &[String; 6],
-        plans: &[Option<String>; 6],
+        names: &[String],
+        plans: &[Option<String>],
         demo: bool,
     ) {
         let p = ui.painter().clone();
-        let old = self.settings;
+        self.settings.hidden.resize(names.len(), false);
+        let old = self.settings.clone();
         let ready = self
             .states
             .iter()
@@ -152,14 +171,14 @@ impl Manager {
             &p,
             36.,
             151.,
-            format!("{ready} ready across all slots. Both windows must exceed your reserve."),
+            format!("{ready} ready across all accounts. Both windows must exceed your reserve."),
             14.,
             GRAY,
         );
         if let Some(i) = segments(
             ui,
             area(551., 100., 398., 44.),
-            &["Plan first", "Most quota", "Slot order"],
+            &["Plan first", "Most quota", "Link order"],
             self.settings.sort,
         ) {
             self.settings.sort = i;
@@ -191,7 +210,25 @@ impl Manager {
             text(&p, x, 263., title, 13., GRAY);
         }
         p.rect_filled(area(25., 282., 934., 342.), 22, SURFACE);
-        for (pos, i) in self.settings.order(&self.states).into_iter().enumerate() {
+        if names.is_empty() {
+            text(
+                &p,
+                238.,
+                448.,
+                "Link an account in Accounts to see its quota here.",
+                16.,
+                GRAY,
+            );
+        }
+        pager(ui, &mut self.capacity_page, names.len());
+        for (pos, i) in self
+            .settings
+            .order(&self.states)
+            .into_iter()
+            .skip(self.capacity_page * PAGE)
+            .take(PAGE)
+            .enumerate()
+        {
             let y = 311. + pos as f32 * 56.;
             let state = self.states[i];
             let color = if state.ready(RESERVES[self.settings.reserve]) {
@@ -296,7 +333,7 @@ mod tests {
         assert!(!cfg.visible(2, s[2]));
         assert!(!cfg.visible(0, s[0]));
         assert!(!cfg.visible(3, s[3]));
-        cfg.hidden[1] = true;
+        cfg.hidden = vec![false, true];
         assert!(!cfg.visible(1, s[1]));
     }
 }

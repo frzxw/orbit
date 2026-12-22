@@ -50,3 +50,11 @@ impl Logos {
         );
     }
 }
+
+pub(super) fn index(name: &str) -> usize {
+    match name.split_whitespace().next() {
+        Some("Claude") => 4,
+        Some("Antigravity") => 5,
+        _ => 0,
+    }
+}
