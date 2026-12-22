@@ -161,6 +161,22 @@ impl Manager {
         let p = ui.painter().clone();
         let rect = ui.ctx().content_rect();
         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or_default());
+        // Win32 layered windows pass clicks through zero-alpha pixels.
+        // Only the four rounded corners need a nearly transparent hit surface.
+        if !maximized {
+            for center in [
+                rect.left_top(),
+                rect.right_top(),
+                rect.left_bottom(),
+                rect.right_bottom(),
+            ] {
+                p.rect_filled(
+                    Rect::from_center_size(center, Vec2::splat(60.)).intersect(rect),
+                    0,
+                    Color32::from_black_alpha(1),
+                );
+            }
+        }
         p.rect_filled(rect, if maximized { 0 } else { 30 }, BG);
         let x = rect.left();
         let y = rect.top();

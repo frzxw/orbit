@@ -249,6 +249,7 @@ pub fn run() {
             let (origin, available) = layout::work();
             let dpi = GetDpiForSystem() as f32 / 96.;
             let window = layout.size(available, dpi);
+            let position = layout.position(window, available);
             let zoom = ui::zoom(window, dpi);
             let manager = window / zoom;
             let widget = app.widget_size(false);
@@ -285,6 +286,7 @@ pub fn run() {
                 dpi,
                 layout.maximized,
                 logical,
+                position,
             );
             if dimensions != Some(bounds) {
                 let mut allocation = logical * scale;
@@ -452,7 +454,13 @@ pub fn run() {
                     out.pixels_per_point,
                 );
                 if !iconic && !hidden {
-                    surface.present(hwnd, size, dock, origin + available * 0.5, rail.center);
+                    surface.present(
+                        hwnd,
+                        size,
+                        dock,
+                        origin + position + window * 0.5,
+                        rail.center,
+                    );
                 }
                 for command in out.platform_output.commands {
                     if let egui::OutputCommand::CopyText(text) = command {
@@ -589,19 +597,14 @@ pub fn run() {
                     WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP
                 )
             {
-                let edges = layout.edges(point, window, dpi);
+                let edges = layout
+                    .drag
+                    .map_or_else(|| layout.edges(point, window, dpi), |d| d.edges);
                 let mut rect = RECT::default();
                 GetWindowRect(hwnd, &mut rect);
                 let cursor = point + egui::vec2(rect.left as f32, rect.top as f32);
-                if layout.drag.is_some() {
-                    layout.resize(cursor, available, dpi);
-                    if message.message == WM_LBUTTONUP {
-                        layout.drag = None;
-                        ReleaseCapture();
-                    }
-                    continue;
-                }
-                if edges != Vec2::ZERO && message.message != WM_LBUTTONUP {
+                if edges != Vec2::ZERO && (layout.drag.is_some() || message.message != WM_LBUTTONUP)
+                {
                     let kind = if edges.x == 0. {
                         IDC_SIZENS
                     } else if edges.y == 0. {
@@ -612,9 +615,16 @@ pub fn run() {
                         IDC_SIZENESW
                     };
                     SetCursor(LoadCursorW(null_mut(), kind));
-                    if message.message == WM_LBUTTONDOWN {
+                    if layout.drag.is_some() {
+                        layout.resize(cursor, available, dpi);
+                        if message.message == WM_LBUTTONUP {
+                            layout.drag = None;
+                            ReleaseCapture();
+                        }
+                    } else if message.message == WM_LBUTTONDOWN {
                         SetCapture(hwnd);
-                        layout.drag = Some((cursor, window, edges));
+                        layout.begin(cursor, window, position, edges);
+                        input.events.push(Event::PointerGone);
                     }
                     continue;
                 }

@@ -8,6 +8,9 @@ mod cli;
 mod data;
 #[cfg(windows)]
 mod desktop;
+#[cfg(all(test, not(windows)))]
+#[path = "desktop/layout.rs"]
+mod layout;
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
