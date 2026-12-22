@@ -3,7 +3,7 @@ pub(super) const CURRENCIES: [&str; 10] = [
 ];
 use super::*;
 
-use crate::catalog::{CATALOG, CODING};
+use crate::catalog::{CATALOG, MONITORED};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Field {
     Provider,
@@ -45,7 +45,6 @@ pub(super) struct Picker {
     prices: Vec<Option<u64>>,
     annual: bool,
     page: usize,
-    all: bool,
 }
 impl Picker {
     pub fn new(
@@ -71,13 +70,7 @@ impl Picker {
         };
         match field {
             Field::Provider => {
-                for name in CODING {
-                    add(name)
-                }
-                for item in &store.items {
-                    add(crate::catalog::canonical(&item.provider))
-                }
-                for (name, _) in CATALOG {
+                for name in MONITORED {
                     add(name)
                 }
             }
@@ -118,7 +111,6 @@ impl Picker {
         }
         for item in store.items.iter().rev() {
             match field {
-                Field::Provider => add(crate::catalog::canonical(&item.provider)),
                 Field::Email => add(&item.email),
                 Field::Currency => add(&item.currency),
                 Field::Plan if s.provider.trim().eq_ignore_ascii_case(&item.provider) => {
@@ -151,7 +143,6 @@ impl Picker {
             field,
             options,
             page: 0,
-            all: false,
         }
     }
     pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
@@ -175,22 +166,7 @@ impl Picker {
             14.,
             GRAY,
         );
-        if self.field == Field::Provider
-            && let Some(i) = segments(
-                ui,
-                area(525., 89., 311., 44.),
-                &["Coding", "All providers"],
-                usize::from(self.all),
-            )
-        {
-            self.all = i == 1;
-            self.page = 0;
-        }
-        let total = if self.field == Field::Provider && !self.all {
-            CODING.len()
-        } else {
-            self.options.len()
-        };
+        let total = self.options.len();
         for (i, value) in self.options[..total]
             .iter()
             .skip(self.page * 12)

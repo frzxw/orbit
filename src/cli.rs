@@ -16,7 +16,7 @@ fn env(name: &str) -> Result<PathBuf> {
 }
 fn codex_exe() -> Result<PathBuf> {
     let err = "Install Codex for Windows or the Codex CLI.";
-    if let Some(path) = crate::tools::executable("codex") {
+    if let Some(path) = crate::executable::executable("codex") {
         return Ok(path);
     }
     let output=Command::new(env("SystemRoot")?.join("System32/WindowsPowerShell/v1.0/powershell.exe"))

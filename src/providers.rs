@@ -76,23 +76,9 @@ pub fn detect() -> Vec<&'static str> {
             ".gemini/antigravity-cli/antigravity-oauth-token",
             "Antigravity",
         ),
-        ("LOCALAPPDATA", "Programs/cursor/Cursor.exe", "Grok Build"),
-        ("LOCALAPPDATA", "Programs/Windsurf/Windsurf.exe", "Windsurf"),
-        ("USERPROFILE", ".copilot", "GitHub Copilot"),
-        ("USERPROFILE", ".gemini/oauth_creds.json", "Gemini"),
-        (
-            "LOCALAPPDATA",
-            "Programs/Perplexity/Perplexity.exe",
-            "Perplexity",
-        ),
     ] {
         if std::env::var_os(env).is_some_and(|d| std::path::PathBuf::from(d).join(path).exists()) {
             found.push(name);
-        }
-    }
-    for t in crate::tools::TOOLS {
-        if !found.contains(&t.name) && crate::tools::executable(t.bin).is_some() {
-            found.push(t.name);
         }
     }
     found

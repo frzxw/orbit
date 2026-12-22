@@ -8,6 +8,8 @@ mod cli;
 mod data;
 #[cfg(windows)]
 mod desktop;
+#[cfg(windows)]
+mod executable;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
@@ -20,7 +22,6 @@ mod providers;
 #[cfg(windows)]
 mod sign_in;
 mod terminal;
-mod tools;
 mod ui;
 mod usage_cache;
 

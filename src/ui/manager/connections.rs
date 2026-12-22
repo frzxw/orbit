@@ -24,11 +24,9 @@ pub(crate) struct Connections {
     pub refreshing: bool,
     pub status: Vec<Option<&'static str>>,
     adding: bool,
-    directory: Option<directory::Directory>,
     provider: String,
     accounts_page: usize,
     detected: Vec<&'static str>,
-    pub manual: Option<String>,
     profiles: bool,
     destination: usize,
     host: String,
@@ -424,13 +422,6 @@ impl Connections {
             self.profile_view(ui);
             return;
         }
-        if let Some(dir) = &mut self.directory {
-            if dir.show(ui, &self.detected, &mut self.manual, logos) {
-                self.directory = None;
-                self.adding = self.manual.is_none();
-            }
-            return;
-        }
         if self.adding {
             text(&p, 148., 113., "Add account", 28., WHITE);
             text(
@@ -441,7 +432,7 @@ impl Connections {
                 14.,
                 GRAY,
             );
-            for (k, name) in ["Codex", "Claude", "Antigravity"].into_iter().enumerate() {
+            for (k, name) in crate::catalog::MONITORED.iter().copied().enumerate() {
                 let y = 198. + k as f32 * 66.;
                 logos.paint(&p, name, pos2(173., y + 22.), 27.);
                 text(&p, 206., y + 22., name, 16., WHITE);
@@ -466,25 +457,6 @@ impl Connections {
                     self.confirm = false;
                     self.note = None;
                 }
-            }
-            p.hline(148.0..=836., 406., Stroke::new(1.0_f32, LINE));
-            text(&p, 148., 449., "Other providers", 18., WHITE);
-            text(
-                &p,
-                148.,
-                483.,
-                "Search for a CLI or track billing without live quota.",
-                14.,
-                GRAY,
-            );
-            if button(
-                ui,
-                area(647., 436., 189., 44.),
-                "Browse providers",
-                FIELD,
-                MINT,
-            ) {
-                self.directory = Some(Default::default());
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))

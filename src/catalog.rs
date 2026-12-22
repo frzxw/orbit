@@ -25,21 +25,7 @@ const GOOGLE: &[&str] = &[
     "Gemini Enterprise",
     "Pay as you go",
 ];
-// A product shortlist, not a ranking by adoption. See docs/requirements.md.
-pub const CODING: &[&str] = &[
-    "Codex",
-    "Claude",
-    "Antigravity",
-    "OpenCode",
-    "Grok Build",
-    "Kimi",
-    "GitHub Copilot",
-    "Gemini",
-    "Kiro",
-    "Pi",
-    "Muse Code",
-    "Hermes Agent",
-];
+pub const MONITORED: &[&str] = &["Codex", "Claude", "Antigravity"];
 pub const CATALOG: &[(&str, &[&str])] = &[
     ("Codex", OPENAI),
     (
@@ -236,14 +222,14 @@ mod tests {
     #[test]
     fn curated_catalog() {
         let mut seen = std::collections::HashSet::new();
-        assert_eq!(CODING.len(), 12);
+        assert_eq!(MONITORED.len(), 3);
         assert_eq!(canonical(" cursor "), "Grok Build");
         assert_eq!(canonical("Grok"), "Grok Build");
         assert_eq!(usd("Grok Build", "Premium", false), Some(3000));
         assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
         assert_eq!(usd("Cursor", "Pro", false), Some(2000));
         assert_eq!(usd("Cursor", "Ultra", true), None);
-        for name in CODING {
+        for name in MONITORED {
             assert!(seen.insert(*name));
             assert!(CATALOG.iter().any(|(n, _)| n == name));
         }
