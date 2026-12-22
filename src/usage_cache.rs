@@ -1,4 +1,4 @@
-//! Read-only adapter for Orca's local usage series. Never opens account credentials.
+//! Read-only adapter for local usage series. Never opens account credentials.
 use crate::data::{Limit, Reading};
 use serde_json::Value;
 use std::{fs, path::PathBuf, time::SystemTime};
@@ -12,9 +12,18 @@ pub struct Cache {
 
 impl Cache {
     pub fn load() -> Option<Self> {
-        let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("QuotaIsland");
-        let keys: [String; 6] =
-            serde_json::from_slice(&fs::read(dir.join("orca.json")).ok()?).ok()?;
+        let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+        let mapping = root.join("Orbit/cache-slots.json");
+        let (mapping, source) = if mapping.exists() {
+            (mapping, root.join("Orbit/usage-readings.json"))
+        } else {
+            // Older installations may still have an external read-only cache.
+            (
+                root.join("QuotaIsland/orca.json"),
+                PathBuf::from(std::env::var_os("APPDATA")?).join("orca/orca-usage-readings.json"),
+            )
+        };
+        let keys: [String; 6] = serde_json::from_slice(&fs::read(mapping).ok()?).ok()?;
         #[cfg(windows)]
         let keys = {
             let profiles = crate::native::profiles()?;
@@ -26,8 +35,7 @@ impl Cache {
                 }
             })
         };
-        let source =
-            PathBuf::from(std::env::var_os("APPDATA")?).join("orca/orca-usage-readings.json");
+
         Some(Self {
             source,
             keys,
@@ -45,7 +53,7 @@ impl Cache {
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         else {
             self.stamp = None;
-            return [Err("Orca unavailable"); 6];
+            return [Err("Cache unavailable"); 6];
         };
         if raw["version"] != 1 {
             return [Err("Unknown format"); 6];
