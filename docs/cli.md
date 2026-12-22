@@ -75,3 +75,14 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
 Use `orbit-cli catalog coding` for the short list of coding tools. The existing `catalog` command still returns all billing suggestions.
+
+## WSL and SSH terminals
+
+In **Accounts → Open a profile**, select Windows, WSL2 or SSH. For WSL, enter a distribution name or leave it blank for the default. For SSH, enter a configured OpenSSH alias or a destination such as `user@server`. Use Windows OpenSSH configuration for custom ports. The terminal handles host verification and authentication.
+
+```powershell
+.\orbit-cli.exe terminal wsl Ubuntu
+.\orbit-cli.exe terminal ssh dev-server
+```
+
+These commands open interactive terminals. Launch your preferred AI tool there with its own account. Orbit does not copy Windows credentials, link remote quota or send an AI request. A successful launch only confirms that the local terminal process started. Use **Open CLI** beside a linked Windows account to launch a matching local session. Use **Manage → Use profile** to inspect an existing named profile before confirming the link.
