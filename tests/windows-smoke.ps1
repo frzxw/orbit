@@ -94,8 +94,13 @@ try{
  Send-OrbitClick 864 378
  Send-OrbitClick 865 210
  Send-OrbitClick 740 294
- Send-OrbitClick 125 297
- Send-OrbitClick 860 294
+ Send-OrbitClick 125 353
+ Send-OrbitClick 730 210
+ Send-OrbitClick 694 282
+ Send-OrbitClick 790 354
+ Send-OrbitClick 814 426
+ Send-OrbitClick 853 498
+ Send-OrbitClick 860 210
  Send-OrbitClick 125 241
  Send-OrbitClick 857 378
  Send-OrbitClick 705 462
@@ -103,6 +108,8 @@ try{
  Send-OrbitClick 750 117
  Send-OrbitClick 315 204
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
+ $prefs=$sidebar.preferences
+ if (!$prefs.silent -or $prefs.quota_events -ne 1 -or $prefs.low -ne 2 -or $prefs.renewal_notice -ne 3 -or !$prefs.connection_notifications){throw "Notification options failed"}
  if ($sidebar.preferences.language -ne "Indonesian" -or $sidebar.preferences.alerts -ne 2 -or $sidebar.preferences.scale -ne 2){throw "Language, alerts or zoom did not persist"}
  if (!$sidebar.preferences.reduce_motion -or !$sidebar.preferences.private_widget -or $sidebar.preferences.rows -ne 3){throw "Settings persistence failed"}
  if ($sidebar.hidden.Count -ne 0 -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}

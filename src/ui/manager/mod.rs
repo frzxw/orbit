@@ -53,6 +53,10 @@ pub struct Manager {
     pub connections: connections::Connections,
     #[cfg(windows)]
     directory: Option<tool_directory::Directory>,
+    #[cfg(windows)]
+    pub(crate) request_test: bool,
+    #[cfg(windows)]
+    pub(crate) delivery: Option<&'static str>,
     settings_open: bool,
     section: preferences::Section,
     cli_status: profile_settings::CliStatus,
@@ -109,13 +113,15 @@ impl Manager {
         if !self.receipts.refresh() {
             return None;
         }
+        let days = self.preferences().renewal_days();
         let mut due = 0;
         for s in &mut self.store.items {
             s.paid_until = None;
             s.paid_until = self.receipts.paid_until(s, today);
-            if s.cents.is_some_and(|c| c > 0)
+            if s.status == Status::Active
+                && s.cents.is_some_and(|c| c > 0)
                 && s.renewal(today)
-                    .is_some_and(|date| (date - today).num_days() <= 1)
+                    .is_some_and(|date| (0..=days).contains(&(date - today).num_days()))
             {
                 due += 1;
             }

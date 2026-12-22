@@ -219,6 +219,8 @@ pub fn run() {
         if !std::env::args().any(|arg| arg == "--no-tray") {
             tray::install(hwnd);
         }
+        let mut testing: Option<Instant> = None;
+        let mut retry_at = Instant::now();
         let mut hidden = false;
         let mut rail = rail::Rail::new(hwnd);
         let grab = grab::Grab::new();
@@ -409,7 +411,29 @@ pub fn run() {
             let now = Instant::now();
             let changed = if last_check.elapsed() >= Duration::from_secs(1) {
                 last_check = now;
-                app.tick()
+                let changed = app.tick();
+                if testing.is_some_and(|until| now >= until) {
+                    testing = None;
+                }
+                if tray::SHOWN.replace(false) && testing.take().is_some() {
+                    app.manager.delivery = Some("Windows displayed the test notification.");
+                    next = now;
+                }
+                if testing.is_none()
+                    && now >= retry_at
+                    && let Some(message) = app.alerts.take()
+                {
+                    let prefs = app.manager.preferences();
+                    if prefs.alerts < 2 && tray::READY.get() {
+                        if tray::notify(hwnd, &message, prefs.silent) {
+                            app.alerts.accepted();
+                        } else {
+                            app.alerts.retry(message);
+                            retry_at = now + Duration::from_secs(30);
+                        }
+                    }
+                }
+                changed
             } else {
                 false
             };
@@ -485,10 +509,21 @@ pub fn run() {
                     input.events.push(Event::PointerGone);
                 }
                 let mut out = ctx.run_ui(input.take(), |ui| app.update(ui));
-                if let Some(message) = app.alerts.take()
-                    && tray::READY.get()
-                {
-                    tray::notify(hwnd, &message);
+                if std::mem::take(&mut app.manager.request_test) {
+                    let message = ui::alerts::Notification::test();
+                    tray::SHOWN.set(false);
+                    testing = None;
+                    app.manager.delivery = Some(
+                        if tray::READY.get()
+                            && tray::notify(hwnd, &message, app.manager.preferences().silent)
+                        {
+                            testing = Some(now + Duration::from_secs(10));
+                            "Sent to Windows. Check Notification Center."
+                        } else {
+                            "Delivery failed. Check the Orbit tray icon and try again."
+                        },
+                    );
+                    ctx.request_repaint();
                 }
                 if margin != Vec2::ZERO {
                     for item in &mut out.shapes {

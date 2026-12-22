@@ -4,6 +4,7 @@ pub const CALLBACK: u32 = WM_APP + 2;
 pub const RESTORE: u32 = WM_APP + 3;
 pub const HIDE: u32 = WM_APP + 4;
 thread_local! {
+    pub static SHOWN:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
     pub static READY:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
     pub static RESTART:std::cell::Cell<u32>=const{std::cell::Cell::new(u32::MAX)};
 }
@@ -44,7 +45,8 @@ pub fn click(hwnd: HWND, event: u32) {
     // SAFETY: all menu resources are local and released after tracking.
     unsafe {
         match event {
-            WM_LBUTTONUP => {
+            NIN_BALLOONSHOW => SHOWN.set(true),
+            WM_LBUTTONUP | NIN_BALLOONUSERCLICK => {
                 PostMessageW(hwnd, RESTORE, 0, 0);
             }
             WM_RBUTTONUP => {
@@ -109,18 +111,32 @@ pub fn click(hwnd: HWND, event: u32) {
     }
 }
 
-pub fn notify(hwnd: HWND, message: &str) {
+pub fn notify(hwnd: HWND, message: &ui::alerts::Notification, silent: bool) -> bool {
     let mut info = data(hwnd);
     info.uFlags = NIF_INFO;
-    info.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
-    for (dst, c) in info.szInfoTitle.iter_mut().zip("Orbit".encode_utf16()) {
+    // Borrow the same shared application icon used by the taskbar.
+    info.hBalloonIcon = unsafe { SendMessageW(hwnd, WM_GETICON, ICON_BIG as usize, 0) as HICON };
+    let icon = if info.hBalloonIcon.is_null() {
+        NIIF_INFO
+    } else {
+        NIIF_USER | NIIF_LARGE_ICON
+    };
+    info.dwInfoFlags = icon | NIIF_RESPECT_QUIET_TIME | if silent { NIIF_NOSOUND } else { 0 };
+    let title = format!("Orbit  ·  {}", ui::locale::tr(message.title));
+    for (dst, c) in info
+        .szInfoTitle
+        .iter_mut()
+        .zip(title.encode_utf16().take(63))
+    {
         *dst = c;
     }
-    for (dst, c) in info.szInfo.iter_mut().zip(message.encode_utf16().take(255)) {
+    for (dst, c) in info
+        .szInfo
+        .iter_mut()
+        .zip(ui::locale::tr(&message.body).encode_utf16().take(255))
+    {
         *dst = c;
     }
     // SAFETY: same live icon ID and HWND as install. Both strings are terminated.
-    unsafe {
-        Shell_NotifyIconW(NIM_MODIFY, &info);
-    }
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &info) != 0 }
 }
