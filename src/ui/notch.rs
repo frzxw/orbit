@@ -21,7 +21,9 @@ impl Motion {
         let dt = (now - self.previous.replace(now).unwrap_or(now)).clamp(0., 0.032) as f32;
         self.progress = (self.progress + if open { dt / 0.255 } else { -dt / 0.215 }).clamp(0., 1.);
         let t = self.progress;
-        t * t * (3. - 2. * t)
+        // Symmetric easing keeps the same outline on direction changes.
+        let smooth = t * t * (3. - 2. * t);
+        smooth * 0.65 + t * t * t * (10. - 15. * t + 6. * t * t) * 0.35
     }
 
     pub fn update(&mut self, ctx: &Context, open: bool) -> f32 {

@@ -39,6 +39,9 @@ impl Transition {
     ) -> Frame {
         let progress =
             (self.start.elapsed().as_secs_f32() / if manager { 0.29 } else { 0.255 }).min(1.);
+        // A gentle lead followed by a longer deceleration. Preserve both
+        // endpoint velocities when reversing the direction of travel.
+        let progress = progress * (1.35 - 0.35 * progress);
         let phase = if manager { 1. - progress } else { progress };
         let t = ease(phase);
         let (ms, ws) = if manager {
