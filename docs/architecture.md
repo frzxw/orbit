@@ -1,0 +1,17 @@
+# Architecture
+
+Orbit uses one Win32 layered window, egui and a software renderer. The event loop waits for input or a frame deadline. It reads the primary display rate at startup and on display changes, targets 60–144 Hz, and uses a high-resolution waitable timer for short deadlines when available. A short transition keeps the outgoing shapes while the incoming layout appears. Position, width, height and the two right corners change together. The larger surface is released after docking.
+
+## Boundaries
+
+- `desktop` owns Windows messages, clipboard, scale, presentation and the transition. `ui` owns screen state and rendering. Both screens share type, icons, color and interaction styles.
+- `billing` owns validation, recurring dates, integer amounts and versioned JSON. The store locks the write, compares the version it read, saves the previous bytes and replaces the file. Invalid input blocks edits.
+- `accounts` reads the selected CLI session and checks identity before a quota probe. A failed probe leaves the saved profile unchanged. A new slot skips the previous Orca cache mapping.
+- `native` handles Windows DPAPI and fixed-host WinHTTP. `providers` maps usage responses to two optional windows. `orca` is a read-only cache adapter used only in passive mode. Workers send readings or short errors to the main loop.
+- `cli` opens a separate console with a per-process Codex profile. It never rewrites the global CLI login. The Codex CLI manages its own credentials.
+
+## Interface guidelines
+
+The design adapts Apple's [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons), [segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls), [motion](https://developer.apple.com/design/human-interface-guidelines/motion) and [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) guidance to Windows. Controls target 44 logical pixels. Labels accompany status colors. The app reads Windows animation preferences at startup. Tab moves focus and Escape dismisses the calendar or editor.
+
+The window scales to the primary display. Large-text reflow, Windows UI Automation and screen-reader compatibility remain open work. Test changes at multiple DPI settings and with animations disabled.

@@ -1,0 +1,108 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/orbit-light-lockup.svg">
+    <img src="assets/brand/orbit-lockup.svg" alt="Orbit" width="240">
+  </picture>
+</h1>
+
+<p align="center">Track AI subscriptions and see how much quota you have left, right on your Windows desktop.</p>
+<p align="center">
+  <a href="https://github.com/frzxw/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/frzxw/orbit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-77e2c7"></a>
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-a5bfff">
+</p>
+
+[Getting started](#start-here) · [Link accounts](#connect-accounts) · [Quota views](#widget) · [Privacy](#privacy-and-recovery) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
+
+Orbit runs locally in Rust. Track any provider manually, monitor four Codex accounts, one Claude account and one Antigravity account, and launch Codex in a separate terminal for each profile. A subscription manager, an expanded side panel and a compact pill share one window.
+
+![Subscriptions, spending and renewals with fictional accounts](docs/orbit.png)
+
+## Start here
+
+Download [Orbit for Windows x64](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) and its [SHA-256 checksum](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256) or [build from source](#build-from-source). Extract the portable ZIP and run `orbit.exe`. Use `Demo.cmd` for fictional accounts or `Widget.cmd` to start at the right edge of the primary screen. Demo changes stay in memory.
+
+The portable build is unsigned. Compare the hash from `Get-FileHash .\Orbit-Windows-x64.zip -Algorithm SHA256` with the downloaded checksum before opening it.
+
+Choose **Add subscription** to enter a provider and account email. Select a row to edit it. Use **Pick** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
+
+Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to cycle through separate totals. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
+
+![Subscription form](docs/editor.png)
+
+## Connect accounts
+
+Open **Accounts**. Use **Link account** for an empty slot or **Manage** for an existing one. **Verify & link** makes a usage request before saving. Use only your own trusted local CLI profiles.
+
+- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in once** starts Codex login in a separate folder for that slot. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex slot per email. A Team workspace appears as Business. The seat tier may differ.
+- **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
+- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it.
+
+Choose **Open CLI** beside the desired Codex account to start a new Windows terminal. Orbit checks the identity and login status in the linked folder, the slot folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
+
+A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
+
+![Account management in demo mode](docs/accounts.png)
+
+## Widget
+
+Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks immediately. Windows taskbar minimize and restore remain available.
+
+After two seconds with the pointer outside, the widget contracts into a pill. Hover over the pill for 110 ms or click it to expand. After a manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
+
+Select **Quota widget** from the manager. Click a row to reveal its plan and quota windows. Select **Remaining** or **Used** at the top of the widget. Each time window has its own denominator. If a provider reports 12% used for five hours and 60% used for the week, Orbit shows 88% and 40% remaining. The pill follows the selected view for the most constrained window. Amber warns when less than 20% remains in either view. Changing the view makes no network requests.
+
+Escape collapses the widget. Click the strip to expand it. Choose **Manage** to return to the app.
+
+<p align="center">
+  <img src="docs/open.png" width="49%" alt="Expanded quota widget with demo readings">
+  <img src="docs/compact.png" width="49%" alt="Compact pill anchored to the screen edge">
+</p>
+
+Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Only passive mode reads the optional Windows Orca cache. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+
+| Option | Behavior |
+| --- | --- |
+| `--no-auto` | Disable automatic docking, collapse and hover expansion. The minus button minimizes to the taskbar |
+| `--widget` | Open the quota panel |
+| `--demo` | Use sample data without provider calls |
+| `--passive` | Read local quota cache only, disable linking and CLI launch |
+| `--check` | Query all six slots and print status and available plans |
+| `--check-cli` | Check matching Codex CLI logins without starting interactive terminals |
+
+Run diagnostics separately. They take precedence over UI options.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A percentage looks reversed | Check the selected view and the time window. Compare the provider and account email, then refresh. |
+| Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify & link**. |
+| A CLI account cannot open | Confirm the email and workspace match the file-backed Codex profile. |
+| A pinned icon is out of date | Exit the earlier build. Reopen the new executable and repin it if Explorer still shows the old icon. |
+
+## Privacy and recovery
+
+- `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
+
+- `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
+- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` retains compatibility with existing installations. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots. No WSL process is required.
+- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in once**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
+
+## Build from source
+
+Install stable Rust 1.95 or newer and Visual Studio C++ Build Tools on Windows x64.
+
+```powershell
+cargo run --locked -- --demo
+cargo test --locked
+.\scripts\package.ps1
+```
+
+The package script writes the ZIP and SHA-256 checksum under `dist`. See the [architecture](docs/architecture.md), [contribution guide](CONTRIBUTING.md) and [license notices](THIRD_PARTY_NOTICES.md).
+
+## Project
+
+See the [changelog](CHANGELOG.md), [code of conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md) and [visual identity](https://github.com/frzxw/orbit/tree/main/docs/brand). Use fictional accounts in bug reports and screenshots.
+
+Orbit is independent of the providers it displays. Source code is available under the [MIT license](LICENSE).

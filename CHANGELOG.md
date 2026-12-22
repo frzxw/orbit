@@ -1,0 +1,24 @@
+# Changelog
+
+## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
+
+- Added a saved choice between remaining and used quota in the widget and pill.
+- Limited Orca readings to passive mode to keep older samples separate from live provider data.
+- Added a monochrome Orbit mark, Windows icons, executable metadata and a shared interface palette.
+- Reduced the focus delay to 180 ms and hover delay to 110 ms. The animation timer targets 60–144 Hz based on the primary display.
+
+## 0.2.1
+
+- Added automatic docking on focus loss, idle collapse and hover expansion.
+- Protected editing and account setup from automatic navigation and added a manual mode with `--no-auto`.
+- Added deterministic timer tests and Windows navigation checks.
+
+## 0.2.0
+
+- Renamed Quota Island to Orbit and preserved Windows profile compatibility.
+- Added local subscriptions, recurring dates, currency summaries and a renewal calendar.
+- Added account verification, unlinking, Codex terminal selection and a transition between the manager and widget.
+
+## 0.1.0
+
+- Introduced the six-account Windows quota widget.
