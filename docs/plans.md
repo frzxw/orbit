@@ -4,7 +4,7 @@ Orbit keeps provider names, plan suggestions and billing estimates in [the catal
 
 ## Provider selection
 
-The first 12 suggestions fit on one page. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
+The first page keeps 12 coding and chat suggestions together. The next 12 cover design, collaboration, media, app development and hosting. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
 
 ## Price sources
 
@@ -21,6 +21,13 @@ Reviewed on 22 December 2026. Estimates use US web pricing for one user before t
 | GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | [Business and Enterprise](https://docs.github.com/en/copilot/concepts/billing-and-usage/organizations-and-enterprises/seats-and-billing-cycles) use per-seat rates. |
 | Perplexity | [Pro](https://www.perplexity.ai/hub), [Max](https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max) | Annual billing depends on the purchase channel. |
 | Midjourney | [Plan comparison](https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans) | Annual prices use the discounted yearly invoice. |
+| Higgsfield | [Plan guide](https://higgsfield.ai/blog/higgsfield-pricing-explained) | Starter and Plus have monthly estimates. Enter the actual Ultra price for your credit allowance. |
+| InstaBox | [Pricing](https://instabox.sh/pricing) | Monthly base fees exclude metered compute and storage. Use the invoice for total expenses. |
+| Figma | [Seat prices](https://www.figma.com/pricing/) | Choose Full, Dev or Collab for one seat. Annual totals use twelve months of the annual rate. |
+| Notion | [Plans](https://www.notion.com/pricing) | Per member. Older Notion AI records remain searchable. |
+| Canva | [Plans](https://www.canva.com/pricing/) | Monthly US estimates for one user. |
+| Runway | [Plans](https://runwayml.com/pricing) | Standard and Pro have distinct annual rates. |
+| Adobe Firefly | [Plans](https://www.adobe.com/products/firefly/plans.html) | Individual monthly plans with no temporary discounts. |
 | Suno | [Plans](https://suno.com/pricing) | Pro, Premier and Platinum have separate monthly and annual prices. |
 | ElevenLabs | [Subscription pricing](https://elevenlabs.io/pricing) | Recurring prices exclude first-month promotions. |
 | OpenCode | [Go and Go Plus](https://opencode.ai/go) | Monthly individual prices before tax. |
