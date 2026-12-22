@@ -136,6 +136,23 @@ impl Directory {
             {
                 self.result = Some(t.launch());
             }
+            if !blocked
+                && button(
+                    ui,
+                    area(
+                        if self.installed[i] { 470. } else { 682. },
+                        y + 364.,
+                        196.,
+                        48.,
+                    ),
+                    "Setup guide",
+                    FIELD,
+                    PERIWINKLE,
+                )
+                && !super::profile_settings::setup_guide(t.guide)
+            {
+                self.result = Some(Err("Could not open the setup guide."));
+            }
             if let Some(result) = self.result {
                 let (msg, color) = match result {
                     Ok(()) => (

@@ -26,22 +26,15 @@ impl CliStatus {
 }
 
 #[cfg(windows)]
-fn setup_guide(index: usize) -> bool {
+pub(super) fn setup_guide(url: &'static str) -> bool {
     use windows_sys::{Win32::UI::Shell::ShellExecuteW, core::w};
-    let urls = [
-        w!("https://developers.openai.com/codex/cli/"),
-        w!("https://code.claude.com/docs/en/setup"),
-        w!("https://antigravity.google/docs/cli/installation"),
-    ];
-    let Some(&url) = urls.get(index) else {
-        return false;
-    };
-    // SAFETY: the verb and destination are static, null-terminated UTF-16 strings.
+    let url: Vec<u16> = url.encode_utf16().chain([0]).collect();
+    // SAFETY: the fixed HTTPS URL and verb are null-terminated and live through the call.
     unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
             w!("open"),
-            url,
+            url.as_ptr(),
             std::ptr::null(),
             std::ptr::null(),
             1,
@@ -151,7 +144,13 @@ impl Manager {
                     PERIWINKLE,
                 )
             {
-                self.cli_status.guide_failed = !setup_guide(i);
+                self.cli_status.guide_failed = !setup_guide(
+                    [
+                        "https://developers.openai.com/codex/cli/",
+                        "https://code.claude.com/docs/en/setup",
+                        "https://antigravity.google/docs/cli/installation",
+                    ][i],
+                );
             }
             if installed
                 && !blocked
