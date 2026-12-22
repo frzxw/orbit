@@ -48,6 +48,7 @@ pub(super) struct Picker {
     page: usize,
     query: String,
     metered: bool,
+    selected_currency: String,
 }
 impl Picker {
     pub fn new(
@@ -97,9 +98,10 @@ impl Picker {
                 }
             }
             Field::Currency => {
-                for c in CURRENCIES {
+                for c in CURRENCIES.into_iter().chain(rates.codes()) {
                     add(c)
                 }
+                add(&s.currency);
             }
             Field::Email => {
                 for (_, email) in names.iter().filter_map(|n| n.split_once(' ')) {
@@ -160,6 +162,7 @@ impl Picker {
             options,
             page: 0,
             query: String::new(),
+            selected_currency: s.currency.clone(),
             metered: s.provider.trim().eq_ignore_ascii_case("InstaBox"),
         }
     }
@@ -185,6 +188,7 @@ impl Picker {
                 Field::Plan | Field::Price if self.metered => {
                     "Base fees only. Enter the invoice total to include usage."
                 }
+                Field::Currency => "Select a currency or search by code.",
                 Field::Price => "Choose a price for this plan or type the amount on your invoice.",
                 Field::Plan if self.annual => {
                     "US prices for a full year before tax. You can edit the amount."
@@ -198,13 +202,18 @@ impl Picker {
             14.,
             GRAY,
         );
-        if self.field == Field::Provider
+        let currency = self.field == Field::Currency;
+        if (self.field == Field::Provider || currency)
             && input(
                 ui,
                 area(486., 88., 350., 44.),
                 "Find provider",
                 &mut self.query,
-                "Find provider",
+                if currency {
+                    "Find currency"
+                } else {
+                    "Find provider"
+                },
             )
         {
             self.page = 0;
@@ -221,7 +230,28 @@ impl Picker {
                 WHITE,
             );
         }
-        for (i, value) in matches.skip(self.page * 12).take(12).enumerate() {
+        if currency && total == 0 {
+            text(&p, 148., 218., "No matching currency", 15., GRAY);
+        }
+        let size = if currency { 35 } else { 12 };
+        for (i, value) in matches.skip(self.page * size).take(size).enumerate() {
+            if currency {
+                let r = area(
+                    148. + 140. * (i % 5) as f32,
+                    190. + 55. * (i / 5) as f32,
+                    128.,
+                    46.,
+                );
+                let (bg, fg) = if value.eq_ignore_ascii_case(&self.selected_currency) {
+                    (MINT, BG)
+                } else {
+                    (FIELD, WHITE)
+                };
+                if button(ui, r, value, bg, fg) {
+                    return Some(Some(value.clone()));
+                }
+                continue;
+            }
             let r = area(
                 148. + 350. * (i % 2) as f32,
                 190. + 61. * (i / 2) as f32,
@@ -273,13 +303,13 @@ impl Picker {
                 WHITE,
             );
         }
-        if total > 12 {
+        if total > size {
             label(
                 &p,
                 492.,
                 612.,
                 Align2::CENTER_CENTER,
-                format!("{} / {}", self.page + 1, total.div_ceil(12)),
+                format!("{} / {}", self.page + 1, total.div_ceil(size)),
                 14.,
                 GRAY,
             );
@@ -287,7 +317,7 @@ impl Picker {
         if self.page > 0 && button(ui, area(148., 590., 110., 44.), "Previous", FIELD, WHITE) {
             self.page -= 1
         }
-        if (self.page + 1) * 12 < total
+        if (self.page + 1) * size < total
             && button(ui, area(270., 590., 100., 44.), "Next", FIELD, WHITE)
         {
             self.page += 1
@@ -295,7 +325,7 @@ impl Picker {
         if button(
             ui,
             area(710., 590., 126., 44.),
-            "Back to form",
+            if currency { "Back" } else { "Back to form" },
             FIELD,
             WHITE,
         ) || ui.input(|i| i.key_pressed(Key::Escape))
@@ -341,6 +371,26 @@ mod tests {
             assert!(picker.options.iter().any(|option| option == name));
         }
         assert!(!MONITORED.contains(&"Midjourney"));
+    }
+    #[test]
+    fn currency_picker_covers_quotes_and_custom_invoices() {
+        let rates = billing::fx::Rates::current();
+        let mut store = Store::default();
+        store.items.push(Subscription {
+            currency: "XYZ".into(),
+            ..Default::default()
+        });
+        let mut picker = Picker::new(
+            Field::Currency,
+            &Subscription::default(),
+            &store,
+            &[],
+            None,
+            &rates,
+        );
+        assert_eq!(picker.matches().count(), rates.codes().count() + 1);
+        picker.query = "iDr".into();
+        assert_eq!(picker.matches().collect::<Vec<_>>(), ["IDR"]);
     }
     #[test]
     fn list_price_precedes_saved_discounts_and_excludes_other_plans() {

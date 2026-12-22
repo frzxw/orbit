@@ -9,29 +9,19 @@ impl Manager {
     ) {
         let g = Grid::subscriptions(ui.ctx().content_rect().size());
         let p = ui.painter().clone();
-        let mut currencies: Vec<_> = entries
-            .iter()
-            .filter(|e| e.record.cents.is_some())
-            .map(|e| e.record.currency.clone())
-            .collect();
-        currencies.sort();
-        currencies.dedup();
         if self.currency.is_empty() {
-            self.currency = currencies.first().cloned().unwrap_or("USD".into());
+            self.currency = entries
+                .iter()
+                .filter(|e| e.record.cents.is_some())
+                .map(|e| e.record.currency.as_str())
+                .min()
+                .unwrap_or("USD")
+                .into();
         }
-        for code in super::picker::CURRENCIES {
-            if !currencies.iter().any(|v| v == code) {
-                currencies.push(code.to_string());
-            }
-        }
-        let index = currencies
-            .iter()
-            .position(|v| v == &self.currency)
-            .unwrap_or_default();
         let rates = billing::fx::Rates::current();
         let mut count = 0;
         let mut skipped = 0;
-        let mut converted = false;
+
         let mut annual = 0u128;
         for e in entries {
             let s = &e.record;
@@ -39,7 +29,6 @@ impl Manager {
                 if let Some(value) = rates.convert(cost, &s.currency, &self.currency) {
                     annual += u128::from(value);
                     count += 1;
-                    converted |= s.currency != self.currency;
                 } else {
                     skipped += 1;
                 }
@@ -77,32 +66,28 @@ impl Manager {
                 WHITE,
             );
         }
-        if count + skipped > 0 {
-            if button(
-                ui,
-                area(48. - g.x, 169. + g.top, 82., 30.),
-                &format!("{}  ›", self.currency),
-                FIELD,
-                MINT,
-            ) {
-                #[cfg(windows)]
-                if _online {
-                    billing::fx::Rates::refresh();
-                }
-                self.currency = currencies[(index + 1) % currencies.len()].clone();
+        if button(
+            ui,
+            area(48. - g.x, 169. + g.top, 92., 30.),
+            &format!("{}  ▾", self.currency),
+            FIELD,
+            MINT,
+        ) {
+            #[cfg(windows)]
+            if _online {
+                billing::fx::Rates::refresh();
             }
-        } else {
-            text(&p, 48. - g.x, 183. + g.top, &self.currency, 14., MINT);
-        }
-        if converted {
-            text(
-                &p,
-                140. - g.x,
-                183. + g.top,
-                format!("ECB · {}", rates.date),
-                12.,
-                GRAY,
-            );
+            self.currency_picker = Some(picker::Picker::new(
+                picker::Field::Currency,
+                &Subscription {
+                    currency: self.currency.clone(),
+                    ..Default::default()
+                },
+                &self.store,
+                &[],
+                None,
+                &rates,
+            ));
         }
         text(
             &p,

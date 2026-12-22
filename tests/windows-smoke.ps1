@@ -68,7 +68,7 @@ try{
  Send-OrbitClick 480 558
  # Exercise the currency picker and convert back before saving.
  Send-OrbitClick 460 431
- Send-OrbitClick 593 214
+ Send-OrbitClick 350 214
  Send-OrbitClick 460 431
  Send-OrbitClick 239 214
  Send-OrbitClick 746 427
@@ -81,6 +81,7 @@ try{
  if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
  $invoiceHash=(Get-FileHash $path).Hash
  Send-OrbitClick 88 183
+ Send-OrbitClick 350 214
  if((Get-FileHash $path).Hash -ne $invoiceHash){throw 'Display currency changed a saved invoice'}
  Send-OrbitClick 48 39
  Send-OrbitClick 599 39
