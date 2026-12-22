@@ -60,9 +60,10 @@ impl Store {
         if let Some(e) = &self.error {
             return Err(e.clone());
         }
-        for (i, item) in items.iter().enumerate() {
+        let mut seen = std::collections::HashSet::with_capacity(items.len());
+        for item in &items {
             item.validate()?;
-            if items[..i].iter().any(|s| s.matches(&item.name())) {
+            if !seen.insert(item.name().to_ascii_lowercase()) {
                 return Err("That provider and email already exist.".into());
             }
         }

@@ -16,7 +16,9 @@
 
 Orbit runs locally in Rust. Track any provider manually, monitor four Codex accounts, one Claude account and one Antigravity account, and launch Codex in a separate terminal for each profile. A subscription manager, an expanded side panel and a compact pill share one window.
 
-![Subscriptions, spending and renewals with fictional accounts](docs/orbit.png)
+![Subscriptions, spending and renewals on Windows](docs/orbit.png)
+
+Windows captures use a separate profile with fictional addresses and billing details. The widget shows cached readings in passive mode.
 
 ## Start here
 
@@ -24,7 +26,11 @@ Download [Orbit for Windows x64](https://github.com/frzxw/orbit/releases/latest/
 
 The portable build is unsigned. Compare the hash from `Get-FileHash .\Orbit-Windows-x64.zip -Algorithm SHA256` with the downloaded checksum before opening it.
 
-Choose **Add subscription** to enter a provider and account email. Select a row to edit it. Use **Pick** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
+On first launch, choose **Link an account** or **Add a subscription**. Select the Orbit logo to return to [the welcome screen](docs/welcome.png). Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. Text, icons and click targets scale together.
+
+Choose **Add subscription** and use the arrows to select a provider, account email, [plan](docs/plans.png), price or currency. You can also type a custom value. When a new subscription matches a saved provider and plan, Orbit suggests the last matching price, currency and billing cycle in the list. Check these before saving. Orbit leaves manually entered billing values in place.
+
+Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
 Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to cycle through separate totals. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
 
@@ -32,9 +38,9 @@ Orbit shows monthly averages and annual estimates for active, priced subscriptio
 
 ## Connect accounts
 
-Open **Accounts**. Use **Link account** for an empty slot or **Manage** for an existing one. **Verify & link** makes a usage request before saving. Use only your own trusted local CLI profiles.
+Open **Accounts**. Use **Link account** for an empty slot or **Manage** for an existing one. **Verify and link** makes a usage request before saving. Use only your own trusted local CLI profiles.
 
-- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in once** starts Codex login in a separate folder for that slot. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex slot per email. A Team workspace appears as Business. The seat tier may differ.
+- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in to Codex** starts Codex login in a separate folder for that slot. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex slot per email. A Team workspace appears as Business. The seat tier may differ.
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
 - **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it.
 
@@ -42,20 +48,20 @@ Choose **Open CLI** beside the desired Codex account to start a new Windows term
 
 A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
 
-![Account management in demo mode](docs/accounts.png)
+![Windows account management in passive mode](docs/accounts.png)
 
 ## Widget
 
-Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks immediately. Windows taskbar minimize and restore remain available.
+Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 
 After two seconds with the pointer outside, the widget contracts into a pill. Hover over the pill for 110 ms or click it to expand. After a manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
 
-Select **Quota widget** from the manager. Click a row to reveal its plan and quota windows. Select **Remaining** or **Used** at the top of the widget. Each time window has its own denominator. If a provider reports 12% used for five hours and 60% used for the week, Orbit shows 88% and 40% remaining. The pill follows the selected view for the most constrained window. Amber warns when less than 20% remains in either view. Changing the view makes no network requests.
+Select **Open widget** from the manager. Click a row to reveal its plan and quota windows. Select **Remaining** or **Used** at the top of the widget. Each time window has its own denominator. If a provider reports 12% used for five hours and 60% used for the week, Orbit shows 88% and 40% remaining. The pill follows the selected view for the most constrained window. Amber warns when less than 20% remains in either view. Changing the view makes no network requests.
 
 Escape collapses the widget. Click the strip to expand it. Choose **Manage** to return to the app.
 
 <p align="center">
-  <img src="docs/open.png" width="49%" alt="Expanded quota widget with demo readings">
+  <img src="docs/open.png" width="49%" alt="Expanded quota widget with cached readings">
   <img src="docs/compact.png" width="49%" alt="Compact pill anchored to the screen edge">
 </p>
 
@@ -77,7 +83,7 @@ Run diagnostics separately. They take precedence over UI options.
 | Symptom | What to check |
 | --- | --- |
 | A percentage looks reversed | Check the selected view and the time window. Compare the provider and account email, then refresh. |
-| Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify & link**. |
+| Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify and link**. |
 | A CLI account cannot open | Confirm the email and workspace match the file-backed Codex profile. |
 | A pinned icon is out of date | Exit the earlier build. Reopen the new executable and repin it if Explorer still shows the old icon. |
 
@@ -87,7 +93,7 @@ Run diagnostics separately. They take precedence over UI options.
 
 - `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
 - `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` retains compatibility with existing installations. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots. No WSL process is required.
-- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in once**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
+- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in to Codex**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source
 
