@@ -7,6 +7,7 @@ mod editor;
 pub(crate) mod grid;
 mod picker;
 use grid::Grid;
+mod preferences;
 mod rows;
 mod summary;
 mod welcome;
@@ -40,7 +41,8 @@ impl Entry {
 #[derive(Default)]
 pub struct Manager {
     pub connections: connections::Connections,
-    capacity: bool,
+    settings_open: bool,
+    widget_settings: bool,
     settings: capacity::Settings,
     states: Vec<capacity::State>,
     capacity_page: usize,
@@ -57,7 +59,7 @@ pub struct Manager {
 impl Manager {
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.capacity || self.welcome || self.editor.is_some() || self.connections.editing()
+        self.settings_open || self.welcome || self.editor.is_some() || self.connections.editing()
     }
     pub fn new(demo: bool, names: &[String]) -> Self {
         let mut store = Store::open(demo);
@@ -147,13 +149,14 @@ impl Manager {
             detected: None,
         }));
     }
-    pub fn show(
+    pub(super) fn show(
         &mut self,
         ui: &mut Ui,
         names: &[String],
         plans: &[Option<String>],
         logos: &Logos,
         demo: bool,
+        quota: &mut super::quota::Preference,
     ) -> bool {
         let p = ui.painter().clone();
         let rect = ui.ctx().content_rect();
@@ -166,7 +169,7 @@ impl Manager {
         for (i, title) in [
             "Minimize",
             if maximized { "Restore" } else { "Maximize" },
-            "Close to tray",
+            self.preferences().close_title(),
         ]
         .iter()
         .enumerate()
@@ -234,17 +237,18 @@ impl Manager {
         if let Some(index) = segments(
             ui,
             area(213. + (-rect.left()).clamp(0., 56.), y + 17., 446., 44.),
-            &["Plans", "Renewals", "Sidebar", "Accounts"],
+            &["Plans", "Renewals", "Accounts", "Settings"],
             if self.connections.active {
-                3
-            } else if self.capacity {
                 2
+            } else if self.settings_open {
+                3
             } else {
                 usize::from(self.renewals)
             },
         ) {
-            self.connections.active = index == 3;
-            self.capacity = index == 2;
+            self.connections.active = index == 2;
+            self.settings_open = index == 3;
+            self.widget_settings = false;
             self.renewals = index == 1;
             self.filter = None;
             self.page = 0;
@@ -258,8 +262,12 @@ impl Manager {
         ) {
             return true;
         }
-        if self.capacity {
-            self.capacity_view(ui, names, plans, demo);
+        if self.settings_open {
+            if self.widget_settings {
+                self.capacity_view(ui, names, plans, demo);
+            } else {
+                self.preferences_view(ui, quota, demo);
+            }
             return false;
         }
         if self.connections.active {

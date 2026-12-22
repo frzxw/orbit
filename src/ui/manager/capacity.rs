@@ -6,6 +6,7 @@ use std::{fs, path::PathBuf};
 #[derive(Default, Serialize, Deserialize, PartialEq, Clone)]
 #[serde(default)]
 pub(crate) struct Settings {
+    pub(super) preferences: preferences::Preferences,
     hidden: Vec<bool>,
     sort: usize,
     reserve: usize,
@@ -69,7 +70,7 @@ impl Settings {
         s.reserve = s.reserve.min(3);
         s
     }
-    fn save(&self) -> std::io::Result<()> {
+    pub(super) fn save(&self) -> std::io::Result<()> {
         let file = path().ok_or(std::io::ErrorKind::NotFound)?;
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
@@ -145,6 +146,13 @@ impl Manager {
             self.settings_failed = !demo && self.settings.save().is_err();
         }
     }
+    pub(crate) fn visible_count(&self) -> usize {
+        self.states
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| self.settings.visible(*i, **s))
+            .count()
+    }
     pub(crate) fn sidebar(&self) -> impl Iterator<Item = usize> + '_ {
         self.settings
             .order(&self.states)
@@ -167,7 +175,17 @@ impl Manager {
             .iter()
             .filter(|s| s.ready(RESERVES[self.settings.reserve]))
             .count();
-        text(&p, 36. - g.x, 112. + g.top, "Sidebar", 28., WHITE);
+        if button(
+            ui,
+            area(36. - g.x, 88. + g.top, 114., 44.),
+            "‹ Settings",
+            FIELD,
+            WHITE,
+        ) || ui.input(|i| i.key_pressed(Key::Escape))
+        {
+            self.widget_settings = false;
+        }
+        text(&p, 169. - g.x, 110. + g.top, "Widget accounts", 23., WHITE);
         text(
             &p,
             36. - g.x,
@@ -206,7 +224,7 @@ impl Manager {
             (372. - g.x * 0.15, "Plan"),
             (558. + g.x * 0.4, "Lowest left"),
             (684. + g.x * 0.7, "Window reset"),
-            (844. + g.x, "Sidebar"),
+            (844. + g.x, "Widget"),
         ] {
             text(&p, x, 263. + g.top, title, 13., GRAY);
         }
@@ -303,7 +321,7 @@ impl Manager {
             if self.settings_failed {
                 "Could not save settings. Check your Windows profile permissions."
             } else {
-                "Reserve filters the sidebar only. It does not block requests or change provider limits."
+                "Reserve filters the widget only. It does not block requests or change provider limits."
             },
             13.,
             if self.settings_failed { RED } else { GRAY },
