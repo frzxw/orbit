@@ -37,3 +37,13 @@ Orbit stores named profiles in `%LOCALAPPDATA%\Orbit\profiles`. Codex uses CODEX
 `plan MODEL COUNT` checks at most four profiles concurrently, deduplicates signed-in email addresses and selects profiles that list the exact Antigravity model ID. It returns the selected aliases, remaining shortfall and unreadable profiles. Only inspected profiles are reported. Counts range from 1 to 100. No sessions are launched, no prompt is sent and no capacity is reserved. Review the result before starting sessions. Respect workspace authorization and provider limits.
 
 `models codex ID` reports visible cached models and the fetch timestamp, when available. Claude and desktop model availability must be checked in the provider UI. See [plan sources](plans.md).
+
+## Estimate metered costs
+
+Pipe one JSON object to `estimate`. Enter token counts **per attempt per agent**. Exclude cached tokens from `uncached_input`. Rates are microdollars per million tokens. One US dollar is 1,000,000 microdollars. The budget is in microdollars for the entire batch. Include the first attempt in `attempts`.
+
+```powershell
+'{"agents":20,"attempts":2,"uncached_input":1000,"cached_input":500,"output":100,"input_rate":1000000,"cached_rate":200000,"output_rate":3000000,"budget":55000}' | .\orbit-cli.exe estimate
+```
+
+These illustrative rates yield 40 runs and $0.056, above the $0.055 budget. Use your own rate card. The estimate excludes tools, tier changes, taxes and subscription fees. It cannot enforce a provider budget. The command reads at most 8 KiB and makes no network requests.
