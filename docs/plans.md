@@ -12,12 +12,14 @@ We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.
 
 ## Price sources
 
-Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Currency conversion uses [ECB daily reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml). Orbit calculates the cross rate through EUR and rounds the result to two decimals. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
+Reviewed on 23 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Currency conversion uses [ECB daily reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml). Orbit calculates the cross rate through EUR and rounds the result to two decimals. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
 
 | Provider | Public reference | Interpretation |
 | --- | --- | --- |
 | ChatGPT and Codex | [Individual plans](https://openai.com/chatgpt/pricing/), [Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), [Business seats](https://help.openai.com/en/articles/8792536-managing-billing-and-seats-in-chatgpt-business) | Standard and Premium have different monthly and annual rates. A generic Business response does not establish the seat. A single subscription can cover both products. Record it once. |
-| Claude | [Pro](https://claude.com/pricing), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Max 5x and 20x are different monthly tiers. API charges are separate. |
+| [Kilo Pass](https://kilo.ai/pricing/kilo-pass/) and [Manus](https://help.manus.im/en/articles/11711111-what-is-the-current-membership-pricing-for-manus) | Membership tiers | Choose the credit allowance. The Manus Team estimate covers one seat. |
+| [Replit](https://replit.com/pricing), [Windsurf](https://windsurf.com/pricing) and [v0](https://v0.app/docs/pricing) | Web subscriptions | Annual estimates use the annual rate. Windsurf and Devin can share a bill. Avoid entering both. |
+| Claude | [Pro](https://claude.com/pricing), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Team Standard and Premium estimates cover one seat. Max 5x and 20x are different monthly tiers. API charges are separate. |
 | Google AI | [Google One plans](https://one.google.com/about/google-ai-plans/) | Plus, Pro and Ultra variants are separate. Trials have no assumed renewal price or guaranteed model access. |
 | Cursor | [Plan comparison](https://prod.cursor.com/help/account-and-billing/pricing) | Monthly prices apply to the selected tier. Check region and included usage. |
 | Grok Build | [X subscription](https://docs.x.ai/x-subscription/pricing) | Individual monthly and annual prices. Existing Cursor and SuperGrok subscriptions may have different terms. |
@@ -35,7 +37,7 @@ Reviewed on 22 December 2026. Estimates use US web pricing for one user before t
 | Figma | [Seat prices](https://www.figma.com/pricing/) | Choose Full, Dev or Collab for one seat. Annual totals use twelve months of the annual rate. |
 | Notion | [Plans](https://www.notion.com/pricing) | Per member. Older Notion AI records remain searchable. |
 | Canva | [Plans](https://www.canva.com/pricing/) | Monthly US estimates for one user. |
-| Runway | [Plans](https://runwayml.com/pricing) | Standard and Pro have distinct annual rates. |
+| Runway | [Plans](https://runwayml.com/pricing) | Standard, Pro and Max have distinct annual rates. |
 | Adobe Firefly | [Plans](https://www.adobe.com/products/firefly/plans.html) | Individual monthly plans with no temporary discounts. |
 | Suno | [Plans](https://suno.com/pricing) | Pro, Premier and Platinum have separate monthly and annual prices. |
 | ElevenLabs | [Subscription pricing](https://elevenlabs.io/pricing) | Recurring prices exclude first-month promotions. |

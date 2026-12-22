@@ -85,7 +85,7 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Grok Build via cursor-agent | [Browser login](https://forum.cursor.com/t/new-permission-based-user-api-keys-cant-run-cli-sdk-agents-service-unavailable-http-503-older-key-works/174583) |
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
-Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all three curated pages. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.
+Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all four curated pages. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.
 
 ## WSL and SSH terminals
 

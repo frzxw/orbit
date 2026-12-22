@@ -6,6 +6,8 @@ Windows Settings now groups preferences under General, Widget, Usage and alerts,
 
 Search 65 providers or browse 48 suggestions. The new CLI directory lists 23 commands for 22 additional providers, including Auggie, LM Studio, DeepSeek Harness and the legacy Cursor command for Grok Build. Check the command before signing in. These tools manage their own accounts. Live quota remains available for Codex, Claude and Antigravity.
 
+Selecting a detected provider opens a local identity review. Confirm before linking. The new 30-second refresh option is the default unless five-minute polling is saved. Temporary failures slow checks for that account. Additional monthly and annual estimates fill in when you select a plan. Review estimates against your invoice.
+
 Search results have a clear button. Account and profile screens explain the next action. Linux and macOS previews show billing preferences without Windows connection controls.
 
 The Windows installer and ZIP are unsigned. Verify the SHA-256 checksum and save open forms before updating. Existing subscriptions and preferences use the same files.
