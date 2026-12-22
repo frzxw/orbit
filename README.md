@@ -5,23 +5,32 @@
   </picture>
 </h1>
 
-<p align="center">Track AI subscriptions and see how much quota you have left, right on your Windows desktop.</p>
+<p align="center">Track AI subscriptions, expenses and renewals on your desktop.</p>
 <p align="center">
   <a href="https://github.com/frzxw/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/frzxw/orbit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-77e2c7"></a>
   <a href="https://github.com/frzxw/orbit/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/frzxw/orbit"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-a5bfff">
+  <img alt="Linux and macOS preview" src="https://img.shields.io/badge/Linux_and_macOS-preview-77e2c7">
 </p>
 
-[Getting started](#start-here) · [Link accounts](#connect-accounts) · [Quota views](#widget) · [Privacy](#privacy-and-recovery) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
+[Choose a platform](#start-here) · [Track expenses](#subscriptions-and-renewals) · [Connect accounts](#connect-accounts) · [Widget](#widget) · [Privacy](#privacy-and-recovery) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
 
-Orbit brings recurring AI costs, renewal dates and account limits into one Windows app. Track subscriptions manually or link supported command-line tools to check usage. Keep the dashboard open, dock the widget at the screen edge or collapse it to a narrow strip.
+Orbit keeps a local record of what you pay for AI services and when each plan renews. Track a single invoice or organize several accounts across providers. On Windows, a dockable widget also shows remaining limits for supported accounts.
 
-**[Install for Windows x64](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe)** · [Portable ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) · [All versions and checksums](https://github.com/frzxw/orbit/releases)
-
-![Subscription dashboard with example billing records](docs/orbit.png)
+![Orbit dashboard on Windows with fictional billing records](docs/orbit.png)
 
 ## Start here
+
+| Platform | Get Orbit | Features |
+| --- | --- | --- |
+| Windows x64 | [Installer](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe) or [portable ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) | Billing dashboard, live quota, profiles, widget, tray and notifications |
+| Linux | [Build the preview](#linux-and-macos) | Billing dashboard and CLI. Desktop tested on X11. |
+| macOS | [Build the preview](#linux-and-macos) | Billing dashboard and CLI. Interactive desktop validation pending. |
+
+See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP runs without installation. Linux and macOS use the Rust feature named `portable-ui` and require a source build.
+
+### Windows
 
 1. Download the installer and its [SHA-256 checksum](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe.sha256). Releases are unsigned. Compare the checksum with `Get-FileHash .\Orbit-Setup-x64.exe -Algorithm SHA256` in PowerShell before running it.
 2. Save open forms and close Orbit CLI. For Orbit 0.3.0 or earlier, choose **Quit Orbit** in the tray first. Setup asks newer versions to exit and reuses the registered folder. Setup installs for your Windows account in %LOCALAPPDATA%\Programs\Orbit and adds **Orbit** to Start. Clear **Desktop shortcut** to skip the desktop icon. Updates remember this choice.
@@ -31,7 +40,28 @@ To remove the installed edition, quit Orbit and open **Windows Settings → Apps
 
 On first launch, choose **Link an account** or **Add a subscription**. The [welcome screen](docs/welcome.png) appears once on a new profile. Drag an edge or any of the four corners to resize the manager. The opposite edge or corner stays in place. The middle window control switches between the available desktop area and the previous size. The [maximized view](docs/wide.png) widens columns and fits more rows while limiting text enlargement.
 
-Choose **Add subscription** and use the arrows to select a provider, account email, [plan](docs/plans.png), price or currency. You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
+### Linux and macOS
+
+Install stable Rust with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, use a graphical session with OpenGL and the X11 or Wayland client libraries.
+
+```sh
+git clone https://github.com/frzxw/orbit.git
+cd orbit
+cargo build --release --locked --features portable-ui --bins
+./target/release/orbit
+```
+
+Choose **Add a subscription** on first launch. The operating system manages the window. Close the app before moving your local records. To update a clean checkout, run `git pull --ff-only` and repeat the build command. To remove the build, delete the compiled executables. The [data directory](#privacy-and-recovery) stays in place.
+
+For JSON output, run `./target/release/orbit-cli catalog` for plan suggestions or `./target/release/orbit-cli subscriptions` for saved billing records.
+
+## Subscriptions and renewals
+
+Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. Orbit includes 63 providers. The first page includes Grok Build, GitHub Copilot, Gemini, Kiro and Perplexity. Search for services such as Midjourney, ElevenLabs, Notion AI, Runway or OpenRouter. A custom provider becomes a suggestion after you save it.
+
+**Billing** tracks expenses and renewal dates. **Live quota** indicates a supported Windows integration. Adding a subscription never creates a live connection. Manual entries stay out of the widget and capacity ranking. If one invoice covers several tools, record it once.
+
+Use the arrows to select an account email, [plan](docs/plans.png), price or currency. You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
 
 Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
@@ -41,9 +71,17 @@ In the editor, changing currency converts the original price, including any disc
 
 ![Subscription form](docs/editor.png)
 
+Orbit calculates renewal dates automatically. It can also read an optional local [payment feed](docs/payments.md). A plan label or available quota alone cannot prove that an invoice was paid.
+
+### Language and zoom
+
+Orbit uses the Windows display language or the locale environment on Linux and macOS. Indonesian and English are available. Switch immediately in **Settings → Language** or **Pengaturan → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.
+
 ## Connect accounts
 
-**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. For Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe and v0, select a billing preset to track cost and renewal dates. **Plans → Add subscription** labels each provider **Live quota** or **Billing**. Type a custom name for another service. Manual records never appear as live quota.
+The following connection, profile and widget instructions apply to Windows.
+
+**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. To record a bill without signing in, select **Add subscription**.
 
 Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
 
@@ -51,25 +89,25 @@ Use **Link account** for a new connection or **Manage** for an existing one. Sel
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
 - **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. For [code pairing](docs/pair.png), select **Pair with code**, open the URL printed by the [official CLI](https://antigravity.google/docs/cli/reference/), approve Google access and paste the code into the same terminal. Return to Orbit to confirm the email. Cancelling stops the pending sign-in. A timeout after ten minutes requires a fresh attempt.
 
-
-
 Choose **Open CLI** beside a linked account to start a new Windows terminal. For Codex, Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
 
 A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
 
 ![Windows account linking options](docs/accounts.png)
 
-## Profiles and CLI
+### Profiles and CLI
 
 Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity CLI or the Antigravity app. Sign in to each named profile once and verify the identity in the provider window. The desktop profile option is experimental. These launches leave existing quota links unchanged.
 
 The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) provides JSON for local tools. Use `orbit-cli.exe models agy default` to list models or `orbit-cli.exe plan gemini-4-hydrogen-high 20` to check availability across distinct profiles. Planning sends no prompts.
 
-## Settings
+### Windows preferences
 
 Settings is the last tab. Choose how Orbit behaves on focus loss and close, reduce motion, switch between remaining and used quota, change the refresh interval and show one to six accounts per widget page. **Private** hides emails in the widget. The manager still displays full account names.
 
 ![Orbit preferences](docs/settings.png)
+
+On Windows, **Settings → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
 
 ## Widget
 
@@ -97,6 +135,8 @@ The Windows screenshots use fictional accounts. The widget runs in passive mode 
 
 Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
+### Windows launch options
+
 | Option | Behavior |
 | --- | --- |
 | `--no-tray` | Exit when the window closes |
@@ -113,6 +153,8 @@ Run diagnostics separately. They take precedence over UI options.
 
 | Symptom | What to check |
 | --- | --- |
+| Linux or macOS produces an image and exits | Rebuild with `--features portable-ui` and run the resulting executable without `--preview`. |
+| A billing entry has no quota | Only a verified Windows connection supplies quota. Check **Accounts**. |
 | A quota value differs from the provider | Check the selected view and the time window. Compare the provider and account email, then refresh. |
 | Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify and link**. |
 | A CLI account cannot open | Confirm the email and workspace match the file-backed Codex profile. |
@@ -120,16 +162,26 @@ Run diagnostics separately. They take precedence over UI options.
 
 ## Privacy and recovery
 
+| Platform | Local data directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Orbit` |
+| Linux | `$XDG_DATA_HOME/Orbit` or `~/.local/share/Orbit` |
+| macOS | `~/Library/Application Support/Orbit` |
+
+`subscriptions.json` contains emails, notes and billing records in plain text. Keep secrets out of notes. Close Orbit and back up the folder before restoring `subscriptions.json.bak`. Keep any local payment feed private.
+
+### Windows profiles
+
 - `%LOCALAPPDATA%\Orbit\profiles` can contain provider credentials. Uninstalling preserves these directories, the rail position and the welcome preference.
 - `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
-
-- `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
 - `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` imports older installations automatically. Orbit drops empty placeholders and stores the provider with each link on the next edit. Back up the file before editing if you plan to downgrade. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
 - Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Browser sign-in**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source
 
-Install stable Rust 1.95 or newer and Visual Studio C++ Build Tools on Windows x64.
+Use stable Rust 1.95 or newer. For the [Linux and macOS dashboard](#linux-and-macos), enable `portable-ui`. Without this feature the non-Windows executable renders a development preview. Run `cargo test --locked --features portable-ui` for the dashboard tests.
+
+For Windows x64, install Visual Studio C++ Build Tools and run these commands in PowerShell.
 
 ```powershell
 cargo run --locked
@@ -146,19 +198,3 @@ The package script writes the ZIP and SHA-256 checksum under `dist`. See the [ar
 See the [changelog](CHANGELOG.md), [code of conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md) and [visual identity](https://github.com/frzxw/orbit/tree/main/docs/brand). Use fictional accounts in bug reports and screenshots.
 
 Orbit is independent of the providers it displays. Source code is available under the [MIT license](LICENSE).
-
-### Language and zoom
-
-Orbit follows the Windows display language, using Indonesian for Bahasa Indonesia and English otherwise. Switch immediately in **Settings → Language** or **Pengaturan → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.
-
-## Experimental Linux and macOS dashboard
-
-Run `cargo run --locked --features portable-ui --bin orbit` to manage local subscriptions, prices, settings and renewals. This optional desktop uses the OS window manager. The Windows installer, live links, account switching, tray notifications and edge widget require Windows. The Linux dashboard has been launched on X11. The macOS target still needs native validation.
-
-Data lives under `$XDG_DATA_HOME/Orbit` (normally `~/.local/share/Orbit`) or `~/Library/Application Support/Orbit` on macOS. The development preview still runs with `--preview`.
-
-## Notifications and receipts
-
-On Windows, **Settings → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
-
-Orbit calculates renewal dates automatically. It can also read an optional local [payment feed](docs/payments.md). A plan label or available quota alone cannot prove that an invoice was paid.
