@@ -1,0 +1,58 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+#[cfg(any(windows, test))]
+mod accounts;
+mod billing;
+#[cfg(windows)]
+mod cli;
+mod data;
+#[cfg(windows)]
+mod desktop;
+#[cfg(windows)]
+mod native;
+mod orca;
+mod providers;
+mod ui;
+
+#[cfg(windows)]
+fn main() {
+    if std::env::args().any(|a| a == "--check-cli") {
+        for i in 0..4 {
+            println!(
+                "Profile {} {}",
+                i + 1,
+                crate::cli::open(i, false, true).err().unwrap_or("Ready")
+            );
+        }
+        return;
+    }
+    if std::env::args().any(|a| a == "--check") {
+        let (tx, rx) = std::sync::mpsc::channel();
+        providers::refresh_native(tx);
+        let mut ok = true;
+        for (index, result, plan) in rx {
+            let status = match result {
+                Ok(pair) if pair.iter().all(Option::is_some) => "OK",
+                Ok(_) => "Partial",
+                Err(e) => e,
+            };
+            println!(
+                "Profile {} {status} {}",
+                index + 1,
+                plan.as_deref().unwrap_or("Unavailable")
+            );
+            ok &= status == "OK";
+        }
+        if !ok {
+            std::process::exit(1);
+        }
+    } else {
+        desktop::run()
+    }
+}
+
+#[cfg(not(windows))]
+mod preview;
+#[cfg(not(windows))]
+fn main() {
+    preview::run()
+}

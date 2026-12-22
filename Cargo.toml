@@ -1,0 +1,30 @@
+[package]
+name = "orbit"
+version = "0.2.2"
+edition = "2024"
+license = "MIT"
+rust-version = "1.95"
+description = "Local AI subscription manager and quota widget for Windows"
+readme = "README.md"
+repository = "https://github.com/frzxw/orbit"
+keywords = ["windows", "subscriptions", "quota", "egui"]
+
+[dependencies]
+egui = "0.34"
+egui_software_backend = {version="0.0.3",default-features=false,features=["std"]}
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5"
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinHttp","Win32_Security_Cryptography","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_HiDpi","Win32_System_Threading","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Controls"] }
+
+[profile.release]
+strip = true
+opt-level = 3
+
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }

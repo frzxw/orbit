@@ -1,0 +1,306 @@
+use super::*;
+fn hit(ui: &mut Ui, r: Rect, id: usize) -> Response {
+    ui.interact(r, Id::new(id), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand)
+}
+
+impl Island {
+    pub(super) fn view(&mut self, ui: &mut Ui, t: f32) {
+        let p = ui.painter().clone();
+        let rect = notch::paint(&p, t);
+        let mut text = p.with_clip_rect(rect.shrink(1.));
+        let reveal = smoothstep(0.81, 1., t);
+        text.set_opacity(reveal);
+        if reveal > 0. {
+            self.header(ui, &text);
+            self.footer(&text);
+        }
+        if !self.open && hit(ui, rect, 20).clicked() {
+            self.open = true;
+            ui.ctx().request_repaint();
+        }
+        for i in 0..6 {
+            let y = rect.center().y + (i as f32 - 2.5) * (40. + 22. * t) + 15. * t;
+            let center = pos2(rect.left() + 21. + 16. * t, y);
+            if reveal > 0. {
+                self.row(ui, &text, i, y);
+            }
+            self.logos.paint(&p, i, center, 20. + 7. * t);
+            let mut mini = p.clone();
+            mini.set_opacity(1. - smoothstep(0.12, 0.34, t));
+            let pair = self.rows[i].unwrap_or_default();
+            if self.rows[i].is_ok() && t > 0.28 {
+                let mut values = p.clone();
+                values.set_opacity(smoothstep(0.28, 0.56, t));
+                let spread = smoothstep(0.28, 0.75, t);
+                for (k, quota) in pair.iter().enumerate() {
+                    let x = lerp([445., 492.][k]..=COLUMNS[k], spread);
+                    let txt = quota.map_or("—".into(), |limit| format!("{}%", limit.left));
+                    label(
+                        &values,
+                        x,
+                        y - 9. * reveal,
+                        Align2::CENTER_CENTER,
+                        txt,
+                        16.,
+                        [MINT, PERIWINKLE][k],
+                    );
+                }
+            }
+            let remaining = pair.iter().flatten().map(|q| q.left).min();
+            let track = Rect::from_center_size(center + vec2(17., 0.), vec2(2.5, 17.));
+            mini.rect_filled(track, 2, Color32::from_gray(57));
+            if let Some(v) = remaining.filter(|v| *v > 0) {
+                let mut fill = track;
+                fill.min.y = fill.max.y - fill.height() * (v as f32 / 100.);
+                mini.rect_filled(fill, 2, if v < 20 { GOLD } else { MINT });
+            }
+        }
+    }
+
+    fn header(&mut self, ui: &mut Ui, p: &Painter) {
+        let dx = p.clip_rect().left() - 1.;
+        self.logos.orbit(p, pos2(37. + dx, 56. + dx * 0.25), 27.);
+        label(
+            p,
+            60. + dx,
+            56. + dx * 0.25,
+            Align2::LEFT_CENTER,
+            "Remaining quota",
+            21.,
+            WHITE,
+        );
+        if manager_button(ui, p, dx) {
+            self.managing = true;
+            ui.ctx().request_repaint();
+        }
+        for (id, s) in ["Refresh", "Collapse", "Quit"].iter().enumerate() {
+            let center = pos2(400. + 44. * id as f32, 56. + dx * 0.25);
+            let b = hit(
+                ui,
+                Rect::from_center_size(center, Vec2::splat(44.)),
+                10 + id,
+            );
+            icon(p, center, id, b.hovered() || b.has_focus());
+            if b.clicked() {
+                match id {
+                    0 => self.refresh(),
+                    1 => {
+                        self.open = false;
+                        ui.ctx().request_repaint();
+                    }
+                    _ => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
+                }
+            }
+            b.on_hover_text(*s);
+        }
+        label(
+            p,
+            24. + dx,
+            93. + dx * 0.20,
+            Align2::LEFT_CENTER,
+            "Account",
+            12.,
+            GRAY,
+        );
+        for (k, x) in COLUMNS.into_iter().enumerate() {
+            let mut durations = self
+                .rows
+                .iter()
+                .filter_map(|row| row.as_ref().ok()?[k].map(|v| v.minutes));
+            let first = durations.next().flatten();
+            let duration = first.filter(|_| durations.all(|d| d == first));
+            let title = match duration {
+                Some(300) => "5 hours".into(),
+                _ => period(duration, k),
+            };
+            label(
+                p,
+                x,
+                93. + dx * 0.20,
+                Align2::CENTER_CENTER,
+                title,
+                12.,
+                GRAY,
+            );
+        }
+    }
+
+    fn row(&mut self, ui: &mut Ui, p: &Painter, i: usize, y: f32) {
+        let dx = p.clip_rect().left() - 1.;
+        let area = Rect::from_center_size(pos2(260. + dx / 2., y), vec2(498. - dx, 58.));
+        let response = hit(ui, area, i);
+        if response.clicked() {
+            self.detail = if self.detail == Some(i) {
+                None
+            } else {
+                Some(i)
+            }
+        }
+        let detail = self.detail == Some(i);
+        let hover = ui.ctx().animate_bool_with_time(
+            response.id.with("highlight"),
+            response.hovered() || response.has_focus() || detail,
+            if ui.style().animation_time == 0. {
+                0.
+            } else {
+                0.15
+            },
+        );
+        p.rect_filled(area, 14, Color32::from_gray((hover * 24.) as u8));
+        if i > 0 {
+            p.hline((64. + dx)..=495., y - 31., Stroke::new(1., FIELD));
+        }
+        let name = &self.names[i];
+        let font = FontId::new(14., FontFamily::Name("medium".into()));
+        let width = p.layout_no_wrap(name.clone(), font.clone(), WHITE).size().x;
+        let size = 14. * ((274. - dx) / width).min(1.);
+        p.text(
+            pos2(64. + dx, y - 9.),
+            Align2::LEFT_CENTER,
+            name,
+            FontId::new(size, font.family),
+            WHITE,
+        );
+        let pair = match self.rows[i] {
+            Err(e) => {
+                label(p, 64. + dx, y + 12., Align2::LEFT_CENTER, e, 12., GRAY);
+                return;
+            }
+            Ok(pair) => pair,
+        };
+        let detail_painter = p.with_clip_rect(
+            p.clip_rect()
+                .intersect(Rect::from_min_max(pos2(64. + dx, y), pos2(337., y + 26.))),
+        );
+        label(
+            &detail_painter,
+            64. + dx,
+            y + 12.,
+            Align2::LEFT_CENTER,
+            if detail {
+                self.manager
+                    .override_plan(&self.names[i])
+                    .or(self.plans[i].as_deref())
+                    .unwrap_or("Plan unavailable")
+            } else if self.cache.is_some() && !self.live[i] {
+                "Cached"
+            } else {
+                "Resets in"
+            },
+            12.,
+            GRAY,
+        );
+        for (k, v) in pair.iter().enumerate() {
+            let x = COLUMNS[k];
+            let desc = if detail {
+                v.map(|l| period(l.minutes, k))
+            } else {
+                v.and_then(|l| l.reset)
+                    .map(|s| countdown(s.saturating_sub(Utc::now().timestamp())))
+            };
+            label(
+                p,
+                x,
+                y + 12.,
+                Align2::CENTER_CENTER,
+                desc.unwrap_or("—".into()),
+                12.,
+                GRAY,
+            );
+        }
+    }
+
+    fn footer(&self, p: &Painter) {
+        let online = self.rows.iter().filter(|row| row.is_ok()).count();
+        let status = if self.demo {
+            "Demo mode".into()
+        } else if self.rx.is_some() {
+            "Refreshing…".into()
+        } else {
+            if self.cache.is_some() {
+                if self.passive {
+                    format!("{online} of 6 cached")
+                } else {
+                    let live = self.live.iter().filter(|v| **v).count();
+                    format!("{live} of 6 updated")
+                }
+            } else {
+                format!("{online} of 6 connected")
+            }
+        };
+        p.circle_filled(
+            pos2(27. + p.clip_rect().left() - 1., 507.),
+            3.5,
+            if self.demo {
+                PERIWINKLE
+            } else if online > 0 {
+                MINT
+            } else {
+                GRAY
+            },
+        );
+        label(
+            p,
+            39. + p.clip_rect().left() - 1.,
+            507.,
+            Align2::LEFT_CENTER,
+            status,
+            12.,
+            GRAY,
+        );
+        let info = if self.demo {
+            "Sample data".into()
+        } else {
+            if let Some(cache) = &self.cache {
+                let latest = if let Some(index) = self.detail {
+                    cache.updated[index]
+                } else {
+                    cache.updated.iter().flatten().max().copied()
+                };
+                latest
+                    .map(|ts| {
+                        format!(
+                            "Updated {} ago",
+                            countdown((Utc::now().timestamp() - ts).max(1))
+                        )
+                    })
+                    .unwrap_or_default()
+            } else {
+                format!("Checked {}s ago", self.last.elapsed().as_secs())
+            }
+        };
+        label(p, 495., 507., Align2::RIGHT_CENTER, info, 12., GRAY);
+    }
+}
+
+const COLUMNS: [f32; 2] = [374., 462.];
+
+fn smoothstep(a: f32, b: f32, value: f32) -> f32 {
+    let x = ((value - a) / (b - a)).clamp(0., 1.);
+    x * x * (3. - 2. * x)
+}
+
+fn manager_button(ui: &mut Ui, p: &Painter, dx: f32) -> bool {
+    let r = Rect::from_center_size(pos2(313. + dx * 0.5, 56. + dx * 0.25), vec2(104., 44.));
+    let b = hit(ui, r, 42);
+    p.rect_filled(
+        r,
+        22,
+        if b.hovered() || b.has_focus() {
+            Color32::from_gray(44)
+        } else {
+            FIELD
+        },
+    );
+    label(
+        p,
+        r.center().x,
+        r.center().y,
+        Align2::CENTER_CENTER,
+        "Manage",
+        13.,
+        MINT,
+    );
+    b.clicked()
+}
