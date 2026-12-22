@@ -10,7 +10,7 @@ repository = "https://github.com/frzxw/orbit"
 keywords = ["windows", "subscriptions", "quota", "egui"]
 
 [dependencies]
-egui = "0.34"
+egui = "0.38"
 egui_software_backend = {version="0.0.3",default-features=false,features=["std"]}
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
