@@ -4,6 +4,7 @@ mod connections;
 mod controls;
 mod editor;
 pub(crate) mod grid;
+mod models;
 mod picker;
 use grid::Grid;
 mod preferences;

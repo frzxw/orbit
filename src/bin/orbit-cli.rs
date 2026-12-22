@@ -5,6 +5,8 @@ mod catalog;
 mod estimate;
 #[path = "../executable.rs"]
 mod executable;
+#[path = "../inventory.rs"]
+mod inventory;
 #[path = "../local.rs"]
 mod local;
 #[path = "../profiles.rs"]
@@ -15,94 +17,11 @@ mod remote;
 mod terminal;
 #[path = "../tools.rs"]
 mod tools;
+use inventory::models;
 use serde_json::{Value, json};
-use std::{
-    collections::HashSet,
-    env, fs,
-    io::Read,
-    path::PathBuf,
-    process::Stdio,
-    time::{Duration, Instant},
-};
+use std::{collections::HashSet, env, fs, io::Read};
 type Result<T> = std::result::Result<T, &'static str>;
 
-fn identity(id: &str) -> Result<String> {
-    let dir = profiles::folder("agy", id)?
-        .or_else(|| {
-            env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
-        })
-        .ok_or("No home.")?;
-    let data = fs::read(dir.join(".gemini/antigravity-cli/antigravity-oauth-token"))
-        .map_err(|_| "Sign in to this agy profile.")?;
-    let value: Value = serde_json::from_slice(&data).map_err(|_| "Unreadable login.")?;
-    value["id_token_email"]
-        .as_str()
-        .filter(|s| s.contains('@'))
-        .map(str::to_ascii_lowercase)
-        .ok_or("Account identity unknown.")
-}
-fn models(id: &str) -> Result<(String, Vec<String>)> {
-    let who = identity(id)?;
-    let mut cmd = profiles::command("agy", id, false)?;
-    let mut child = cmd
-        .arg("models")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| "Could not start agy.")?;
-    let stdout = child.stdout.take().ok_or("Missing output.")?;
-    let reader = std::thread::spawn(move || {
-        let mut data = Vec::new();
-        stdout
-            .take(1024 * 1024)
-            .read_to_end(&mut data)
-            .map(|_| data)
-    });
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(s)) if s.success() => break,
-            Ok(None) if start.elapsed() < Duration::from_secs(30) => {
-                std::thread::sleep(Duration::from_millis(60))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Model discovery failed or timed out.");
-            }
-        }
-    }
-    let output = reader
-        .join()
-        .ok()
-        .and_then(|r| r.ok())
-        .ok_or("No model response.")?;
-    if identity(id)? != who {
-        return Err("Account changed during discovery.");
-    }
-    let ids = parse_models(&String::from_utf8_lossy(&output));
-    if ids.is_empty() {
-        return Err("No supported model list returned.");
-    }
-    Ok((who, ids))
-}
-fn parse_models(text: &str) -> Vec<String> {
-    let mut ids: Vec<_> = text
-        .lines()
-        .filter_map(|l| l.split_once('\t').map(|p| p.0))
-        .filter(|s| {
-            !s.is_empty()
-                && s.len() <= 128
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        })
-        .map(str::to_string)
-        .collect();
-    ids.sort_unstable();
-    ids.dedup();
-    ids
-}
 fn plan(model: &str, n: usize) -> Result<Value> {
     if !(1..=100).contains(&n) {
         return Err("Choose between 1 and 100 profiles.");
@@ -139,32 +58,15 @@ fn plan(model: &str, n: usize) -> Result<Value> {
         json!({"model":model,"requested":n,"shortfall":n-chosen.len(),"profiles":chosen,"unverified":unknown,"executed":false}),
     )
 }
-fn codex_models(id: &str) -> Result<Value> {
-    let dir = profiles::folder("codex", id)?
-        .or_else(|| {
-            env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(|v| PathBuf::from(v).join(".codex"))
-        })
-        .ok_or("No home.")?;
-    let bytes = fs::read(dir.join("models_cache.json"))
-        .map_err(|_| "Open Codex in this profile to populate its cache.")?;
-    let data: Value = serde_json::from_slice(&bytes).map_err(|_| "Unreadable model cache.")?;
-    let entries = data["models"].as_array().ok_or("Unsupported cache.")?;
-    let models: Vec<_> = entries
-        .iter()
-        .filter(|m| m["visibility"] == "list")
-        .filter_map(|m| m["slug"].as_str())
-        .collect();
-    Ok(
-        json!({"profile":id,"source":"Codex cache","verified":false,"as_of":data["fetched_at"].as_str(),"models":models}),
-    )
-}
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","remote list","remote check|setup|open|forget ssh|wsl HOST codex|claude|agy PROFILE","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","remote list","remote check|setup|open|models|forget ssh|wsl HOST codex|claude|agy PROFILE","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","models claude ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
         ["remote","list"]=>Ok(json!(remote::saved()?)),
         ["remote",action,target,host,provider,id]=>{
             let profile=remote::Profile::new(target,host,provider,id)?;
+            if *action=="models"{
+                return Ok(json!({"profile":profile,"models":profile.models()?,"verified":false,"source":match *provider{"codex"=>"Codex cache","claude"=>"Claude settings",_=>"agy models"}}));
+            }
             profile.apply(action)?;
             Ok(json!({"profile":profile,"action":action,"verified":matches!(*action,"check"|"setup"),"live_quota":false}))
         }
@@ -183,7 +85,10 @@ fn run(args: &[&str]) -> Result<Value> {
         ["--version"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
         ["profiles",kind]=>Ok(json!({"provider":kind,"profiles":profiles::list(kind)?})),
         [action @ ("login"|"open"),kind,id]=>{profiles::launch(kind,id,*action=="login")?;Ok(json!({"started":true,"profile":id,"provider":kind}))},
-        ["models","codex",id]=>codex_models(id),
+        ["models",kind@("codex"|"claude"),id]=>{
+            let (models,date)=inventory::local_list(kind,id)?;
+            Ok(json!({"source":if *kind=="codex"{"Codex cache"}else{"Claude settings"},"profile":id,"models":models,"as_of":date,"verified":false}))
+        },
         ["open","agy",id,model]=>{
             if !models(id)?.1.iter().any(|v|v==model){return Err("Model not listed for this profile.")}
             let mut cmd=profiles::command("agy",id,false)?;
@@ -209,7 +114,7 @@ fn run(args: &[&str]) -> Result<Value> {
                 _=>return Err("Could not read billing file.")
             };
             let rows=value["subscriptions"].as_array().ok_or("Unknown billing format.")?;
-            Ok(Value::Array(rows.iter().map(|r|json!({"provider":r["provider"],"plan":r["plan"],"cycle":r["cycle"],"status":r["status"],"currency":r["currency"],"cents":r["cents"]})).collect()))
+            Ok(Value::Array(rows.iter().map(|r|json!({"provider":r["provider"],"plan":r["plan"],"cycle":r["cycle"],"status":r["status"],"currency":r["currency"],"cents":r["cents"],"models":r["models"].as_array().cloned().unwrap_or_default()})).collect()))
         }
         _=>Err("Unknown command. Run orbit-cli --help.")
     }
@@ -230,7 +135,7 @@ mod tests {
     #[test]
     fn model_lines() {
         assert_eq!(
-            parse_models("Banner\nabc\tName\r\nabc\tName\nx y\tbad"),
+            inventory::parse_models("Banner\nabc\tName\r\nabc\tName\nx y\tbad"),
             ["abc"]
         );
     }

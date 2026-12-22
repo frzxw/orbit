@@ -6,6 +6,7 @@ use std::sync::Arc;
 pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
+    models: Option<super::models::Models>,
     // Keep the original input through repeated currency switches.
     custom: Option<(String, String)>,
     rates: Arc<Rates>,
@@ -35,6 +36,7 @@ impl Editor {
             renew: s.anchor.map(|v| v.to_string()).unwrap_or_default(),
             price: s.cents.or(list).map(price_text).unwrap_or_default(),
             picker: None,
+            models: None,
             custom: s
                 .cents
                 .filter(|_| s.cents != list || s.currency != "USD")
@@ -53,6 +55,7 @@ impl Editor {
             Field::Provider => {
                 if !s.provider.eq_ignore_ascii_case(&value) {
                     s.plan.clear();
+                    s.models.clear();
                     self.custom = None;
                 }
                 s.provider = value;
@@ -169,6 +172,12 @@ impl Editor {
         logos: &Logos,
         _online: bool,
     ) -> bool {
+        if let Some(panel) = &mut self.models {
+            if panel.show(ui, &mut self.entry, logos) {
+                self.models = None;
+            }
+            return false;
+        }
         if self.rates.date < Rates::current().date && !self.unavailable {
             self.autofill();
         }
@@ -197,6 +206,12 @@ impl Editor {
             return false;
         }
         let p = ui.painter().clone();
+        if !self.entry.record.provider.trim().is_empty()
+            && button(ui, area(656., 81., 180., 44.), "Models", FIELD, MINT)
+        {
+            self.models = Some(super::models::Models::new(&self.entry, _online, ui.ctx()));
+            return false;
+        }
         let linked = self.entry.slot.is_some();
         let s = &mut self.entry.record;
         text(
@@ -223,6 +238,7 @@ impl Editor {
             );
             if typed {
                 s.plan.clear();
+                s.models.clear();
                 self.custom = None;
             }
             changed = typed;

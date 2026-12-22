@@ -42,15 +42,18 @@ impl Profile {
         })
     }
 
+    pub fn models(&self) -> Result<Vec<String>> {
+        crate::inventory::command_models(&mut self.command("models")?)
+    }
     fn command(&self, action: &str) -> Result<Command> {
-        if !matches!(action, "setup" | "check" | "open") {
+        if !matches!(action, "setup" | "check" | "open" | "models") {
             return Err("Unknown remote action.");
         }
         if &Self::new(&self.target, &self.host, &self.provider, &self.name)? != self {
             return Err("Invalid profile");
         }
         let (exe, mut args) = terminal::arguments(&self.target, &self.host)?;
-        let interactive = action != "check";
+        let interactive = matches!(action, "setup" | "open");
         let script = SCRIPT.replace("\r\n", "\n");
         if self.target == "ssh" {
             // SSH joins command arguments before the server shell parses them.
