@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.2](https://github.com/frzxw/orbit/releases/tag/v0.4.2)
+
+Windows Settings now groups preferences under General, Widget, Usage and alerts, and CLI profiles. Open a setup guide, link an account or choose a profile from the CLI section. The desktop and CLI share Microsoft Store Codex discovery. Run `orbit-cli connections` to check local installations.
+
+Search 65 providers or browse 48 suggestions. The new CLI directory lists 23 commands for 22 additional providers, including Auggie, LM Studio, DeepSeek Harness and the legacy Cursor command for Grok Build. Check the command before signing in. These tools manage their own accounts. Live quota remains available for Codex, Claude and Antigravity.
+
+Search results have a clear button. Account and profile screens explain the next action. Linux and macOS previews show billing preferences without Windows connection controls.
+
+The Windows installer and ZIP are unsigned. Verify the SHA-256 checksum and save open forms before updating. Existing subscriptions and preferences use the same files.
+
 ## [0.4.1](https://github.com/frzxw/orbit/releases/tag/v0.4.1)
 
 Orbit now offers 36 subscription providers across three searchable pages. The first two pages keep their existing order. New choices include JetBrains AI, Devin, Bolt, Factory, Augment Code, Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe and OpenRouter.
