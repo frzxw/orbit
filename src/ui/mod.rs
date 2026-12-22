@@ -6,6 +6,8 @@ mod quota;
 pub(crate) mod rail;
 mod widget;
 pub use manager::SIZE;
+#[cfg(windows)]
+pub use manager::grid::zoom;
 mod format;
 mod logos;
 mod notch;

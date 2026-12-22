@@ -238,7 +238,7 @@ pub fn run() {
             let (origin, available) = layout::work();
             let dpi = GetDpiForSystem() as f32 / 96.;
             let window = layout.size(available, dpi);
-            let zoom = (window.x / ui::SIZE.x).min(window.y / ui::SIZE.y);
+            let zoom = ui::zoom(window, dpi);
             let manager = window / zoom;
             let logical = if app.managing { manager } else { ui::OPEN };
             let margin = if app.managing {

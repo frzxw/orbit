@@ -1,6 +1,7 @@
 use super::*;
 impl Manager {
     pub(super) fn summary(&mut self, ui: &mut Ui, entries: &[Entry], today: NaiveDate) {
+        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
         let p = ui.painter().clone();
         let mut currencies: Vec<_> = entries
             .iter()
@@ -20,15 +21,23 @@ impl Manager {
             .filter_map(|e| e.record.yearly(today))
             .collect();
         let annual = prices.iter().map(|v| *v as u128).sum::<u128>();
-        p.rect_filled(area(24., 78., 936., 132.), 22, SURFACE);
-        for x in [313., 599.] {
-            p.vline(x, 99.0..=189., Stroke::new(1.0_f32, LINE));
+        p.rect_filled(
+            area(24. - g.x, 78. + g.top, 936. + 2. * g.x, 132.),
+            22,
+            SURFACE,
+        );
+        for x in [313. - g.x / 3., 599. + g.x / 3.] {
+            p.vline(
+                x,
+                (99. + g.top)..=(189. + g.top),
+                Stroke::new(1.0_f32, LINE),
+            );
         }
         for (x, title, total) in [
-            (48., "Monthly average", (annual + 6) / 12),
-            (337., "Annual cost", annual),
+            (48. - g.x, "Monthly average", (annual + 6) / 12),
+            (337. - g.x / 3., "Annual cost", annual),
         ] {
-            text(&p, x, 105., title, 14., GRAY);
+            text(&p, x, 105. + g.top, title, 14., GRAY);
             let val = if prices.is_empty() {
                 "—".into()
             } else {
@@ -37,8 +46,8 @@ impl Manager {
             fit(
                 &p,
                 x,
-                144.,
-                244.,
+                144. + g.top,
+                244. + g.x * 2. / 3.,
                 &val,
                 if val.len() > 12 { 22. } else { 32. },
                 WHITE,
@@ -47,7 +56,7 @@ impl Manager {
         if currencies.len() > 1 {
             if button(
                 ui,
-                area(48., 169., 82., 30.),
+                area(48. - g.x, 169. + g.top, 82., 30.),
                 &format!("{}  ›", self.currency),
                 FIELD,
                 MINT,
@@ -55,12 +64,12 @@ impl Manager {
                 self.currency = currencies[(index + 1) % currencies.len()].clone();
             }
         } else {
-            text(&p, 48., 183., &self.currency, 14., MINT);
+            text(&p, 48. - g.x, 183. + g.top, &self.currency, 14., MINT);
         }
         text(
             &p,
-            337.,
-            183.,
+            337. - g.x / 3.,
+            183. + g.top,
             match prices.len() {
                 0 => "No active plans priced".into(),
                 1 => "1 active plan".into(),
@@ -76,11 +85,11 @@ impl Manager {
             }
         }
         let due = week.iter().sum::<usize>();
-        text(&p, 623., 105., "Next 7 days", 14., GRAY);
+        text(&p, 623. + g.x / 3., 105. + g.top, "Next 7 days", 14., GRAY);
         label(
             &p,
-            934.,
-            105.,
+            934. + g.x,
+            105. + g.top,
             Align2::RIGHT_CENTER,
             format!("{due} renewal{}", if due == 1 { "" } else { "s" }),
             13.,
@@ -88,17 +97,17 @@ impl Manager {
         );
         for (i, count) in week.iter().enumerate() {
             let d = today + chrono::Days::new(i as u64);
-            let x = 641. + 46. * i as f32;
+            let x = 641. + g.x / 3. + (46. + g.x / 9.) * i as f32;
             label(
                 &p,
                 x,
-                139.,
+                139. + g.top,
                 Align2::CENTER_CENTER,
                 d.format("%a"),
                 12.,
                 GRAY,
             );
-            let center = pos2(x, 174.);
+            let center = pos2(x, 174. + g.top);
             if *count > 0 {
                 p.circle_filled(center, 16., MINT);
             }
@@ -108,7 +117,7 @@ impl Manager {
             label(
                 &p,
                 x,
-                174.,
+                center.y,
                 Align2::CENTER_CENTER,
                 d.format("%-d"),
                 14.,

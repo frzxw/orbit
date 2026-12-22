@@ -8,11 +8,17 @@ impl Manager {
         today: NaiveDate,
     ) {
         let p = ui.painter().clone();
-        for (i, e) in entries.iter().skip(self.page * PAGE).take(PAGE).enumerate() {
-            let y = 355. + i as f32 * 52.;
+        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
+        for (i, e) in entries
+            .iter()
+            .skip(self.page * g.rows)
+            .take(g.rows)
+            .enumerate()
+        {
+            let y = 355. + g.top + i as f32 * 52.;
             let b = ui
                 .interact(
-                    area(29., y - 24., 926., 48.),
+                    area(29. - g.x, y - 24., 926. + 2. * g.x, 48.),
                     Id::new(("subscription", i)),
                     Sense::click(),
                 )
@@ -28,7 +34,7 @@ impl Manager {
             }
             if i > 0 {
                 p.hline(
-                    77.0..=937.,
+                    (77. - g.x)..=(937. + g.x),
                     y - 26.,
                     Stroke::new(1.0_f32, Color32::from_gray(42)),
                 );
@@ -41,11 +47,11 @@ impl Manager {
                 _ => None,
             };
             if let Some(index) = provider {
-                logos.paint(&p, index, pos2(53., y), 24.)
+                logos.paint(&p, index, pos2(53. - g.x, y), 24.)
             } else {
                 label(
                     &p,
-                    52.,
+                    52. - g.x,
                     y,
                     Align2::CENTER_CENTER,
                     s.provider.chars().next().unwrap_or('?').to_uppercase(),
@@ -53,12 +59,12 @@ impl Manager {
                     PERIWINKLE,
                 );
             }
-            fit(&p, 77., y, 296., &s.name(), 14., WHITE);
+            fit(&p, 77. - g.x, y, 296. + 0.8 * g.x, &s.name(), 14., WHITE);
             fit(
                 &p,
-                388.,
+                g.plan(),
                 y,
-                129.,
+                129. + 0.45 * g.x,
                 e.plan(),
                 14.,
                 if e.plan() == "Set plan" {
@@ -70,22 +76,22 @@ impl Manager {
             if let Some(price) = s.cents {
                 fit(
                     &p,
-                    535.,
+                    g.price(),
                     y - 8.,
-                    136.,
+                    136. + 0.4 * g.x,
                     &format!("{} {}", s.currency, billing::money(price.into())),
                     14.,
                     WHITE,
                 );
-                text(&p, 535., y + 10., format!("{:?}", s.cycle), 12., GRAY);
+                text(&p, g.price(), y + 10., format!("{:?}", s.cycle), 12., GRAY);
             } else {
-                text(&p, 535., y, "—", 14., GRAY);
+                text(&p, g.price(), y, "—", 14., GRAY);
             }
             if let Some(date) = s.renewal(today) {
                 let days = (date - today).num_days();
                 text(
                     &p,
-                    682.,
+                    g.renewal(),
                     y,
                     if days == 0 {
                         "Today".into()
@@ -98,7 +104,7 @@ impl Manager {
             } else {
                 text(
                     &p,
-                    682.,
+                    g.renewal(),
                     y,
                     if s.status == Status::Active {
                         "Set date"
@@ -111,7 +117,7 @@ impl Manager {
             }
             text(
                 &p,
-                835.,
+                g.status(),
                 y,
                 format!("{:?}", s.status),
                 13.,
@@ -121,7 +127,7 @@ impl Manager {
                     GRAY
                 },
             );
-            text(&p, 933., y, "›", 18., GRAY);
+            text(&p, 933. + g.x, y, "›", 18., GRAY);
         }
     }
 }
