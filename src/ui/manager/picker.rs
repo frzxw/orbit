@@ -45,6 +45,7 @@ pub(super) struct Picker {
     prices: Vec<Option<u64>>,
     annual: bool,
     page: usize,
+    query: String,
 }
 impl Picker {
     pub fn new(
@@ -72,6 +73,14 @@ impl Picker {
             Field::Provider => {
                 for name in MONITORED.iter().chain(crate::catalog::BILLING) {
                     add(name)
+                }
+                for item in &store.items {
+                    add(crate::catalog::canonical(&item.provider));
+                }
+                let mut names = CATALOG.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+                names.sort_unstable_by_key(|name| name.to_ascii_lowercase());
+                for name in names {
+                    add(name);
                 }
             }
             Field::Plan => {
@@ -143,6 +152,7 @@ impl Picker {
             field,
             options,
             page: 0,
+            query: String::new(),
         }
     }
     pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
@@ -166,13 +176,34 @@ impl Picker {
             14.,
             GRAY,
         );
-        let total = self.options.len();
-        for (i, value) in self.options[..total]
-            .iter()
-            .skip(self.page * 12)
-            .take(12)
-            .enumerate()
+        if self.field == Field::Provider
+            && input(
+                ui,
+                area(486., 88., 350., 44.),
+                "Find provider",
+                &mut self.query,
+                "Find provider",
+            )
         {
+            self.page = 0;
+        }
+        let query = crate::catalog::canonical(&self.query).to_lowercase();
+        let matches = self
+            .options
+            .iter()
+            .filter(|value| query.is_empty() || value.to_lowercase().contains(&query));
+        let total = matches.clone().count();
+        if self.field == Field::Provider && total == 0 {
+            text(
+                &p,
+                148.,
+                218.,
+                "No matches. Enter a custom provider in the form.",
+                15.,
+                WHITE,
+            );
+        }
+        for (i, value) in matches.skip(self.page * 12).take(12).enumerate() {
             let r = area(
                 148. + 350. * (i % 2) as f32,
                 190. + 61. * (i / 2) as f32,
@@ -190,7 +221,7 @@ impl Picker {
             };
             let mut width = 300. - offset;
             if self.field == Field::Provider {
-                let live = MONITORED.contains(&value.as_str());
+                let live = cfg!(windows) && MONITORED.contains(&value.as_str());
                 width -= 108.;
                 label(
                     &p,
@@ -224,6 +255,17 @@ impl Picker {
                 WHITE,
             );
         }
+        if total > 12 {
+            label(
+                &p,
+                492.,
+                612.,
+                Align2::CENTER_CENTER,
+                format!("{} / {}", self.page + 1, total.div_ceil(12)),
+                14.,
+                GRAY,
+            );
+        }
         if self.page > 0 && button(ui, area(148., 590., 110., 44.), "Previous", FIELD, WHITE) {
             self.page -= 1
         }
@@ -249,6 +291,30 @@ impl Picker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn billing_catalog_includes_custom_names_without_creating_quota_connections() {
+        let mut store = Store::default();
+        for name in ["Studio credits", "studio credits", "Cursor"] {
+            store.items.push(Subscription {
+                provider: name.into(),
+                ..Default::default()
+            });
+        }
+        let picker = Picker::new(
+            Field::Provider,
+            &Subscription::default(),
+            &store,
+            &[],
+            None,
+            &billing::fx::Rates::current(),
+        );
+        assert_eq!(picker.options.len(), CATALOG.len() + 1);
+        assert!(picker.options.contains(&"Studio credits".to_owned()));
+        for (name, _) in CATALOG {
+            assert!(picker.options.iter().any(|option| option == name));
+        }
+        assert!(!MONITORED.contains(&"Midjourney"));
+    }
     #[test]
     fn list_price_precedes_saved_discounts_and_excludes_other_plans() {
         let s = Subscription {
