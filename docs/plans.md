@@ -1,0 +1,30 @@
+# Plan catalog and model access
+
+Orbit keeps provider names, plan suggestions and billing estimates in [the catalog](../src/catalog.rs). It also accepts custom providers and plans. Selectors are editable shortcuts. A listed tier may be unavailable in your country or organization.
+
+## Price sources
+
+Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Orbit does not convert currencies. Saved billing details take priority over public estimates.
+
+| Provider | Public reference | Interpretation |
+| --- | --- | --- |
+| ChatGPT and Codex | [Individual plans](https://openai.com/chatgpt/pricing/), [Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), [Business seats](https://help.openai.com/en/articles/8792536-managing-billing-and-seats-in-chatgpt-business) | Standard and Premium have different monthly and annual rates. A generic Business response does not establish the seat. A single subscription can cover both products. Record it once. |
+| Claude | [Pro](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Max 5x and 20x are different monthly tiers. API charges are separate. |
+| Google AI | [Google One plans](https://one.google.com/about/google-ai-plans/) | Plus, Pro and Ultra variants are separate. Trials have no assumed renewal price or guaranteed model access. |
+| Cursor | [Plan comparison](https://prod.cursor.com/help/account-and-billing/pricing) | Monthly prices apply to the selected tier. Check region and included usage. |
+| GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | A monthly fee differs from the amount of included usage credits. |
+
+Use `orbit-cli catalog` to read the bundled snapshot. Unknown rates are JSON null. When changing a rate, verify the seller page and update the review date, cycle and unit tests. Check your invoice before saving. The catalog does not update over the network.
+
+## Where model information comes from
+
+Google documents [Antigravity authentication](https://antigravity.google/docs/install/) and [model selection](https://antigravity.google/docs/cheatsheet/). Ask each signed-in CLI for its list. A model listing cannot prove a request will succeed or that quota remains. A trial may report fewer models. The Codex cache can be stale. A Claude profile uses [the Claude Code configuration directory](https://code.claude.com/docs/en/env-vars). Use the provider's model selector to verify access when discovery is unavailable.
+
+## Product opportunities
+
+- **Shared subscription warnings.** ChatGPT and Codex can share limits, as can multiple tools on the same Google plan. Flag potential duplicate spending while allowing separate workspaces.
+- **Trial renewal reminders.** Track the end of a promotion separately from the recurring invoice. Require a confirmed post-trial price before forecasting the first full charge.
+- **Account readiness.** Show the last successful identity check, model discovery time and quota reset as separate signals. An administrator can disable a model without changing the subscription label.
+- **Agent scheduling.** Add expiring reservations for concurrent local tools and distinguish missing access, missing credentials and temporary limits. Never rotate accounts automatically after a provider refusal.
+
+These opportunities are proposals for future releases.
