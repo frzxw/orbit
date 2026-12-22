@@ -4,6 +4,7 @@ The installer places `orbit-cli.exe` beside Orbit in `%LOCALAPPDATA%\Programs\Or
 
 ```powershell
 .\orbit-cli.exe --help
+.\orbit-cli.exe connections
 .\orbit-cli.exe profiles agy
 .\orbit-cli.exe models agy default
 .\orbit-cli.exe models codex default
@@ -13,6 +14,10 @@ The installer places `orbit-cli.exe` beside Orbit in `%LOCALAPPDATA%\Programs\Or
 ```
 
 Commands return JSON on stdout. Failures return a nonzero exit status and a JSON error on stderr. Profile names may identify a person. Avoid sending output to public logs. The subscriptions command exports manual billing fields without account emails or notes.
+
+## Check local availability
+
+Run `orbit-cli connections` to see installation status and profile counts for the three native providers. Counts include the default profile slot even before login. This command never verifies a session. On Windows, `orbit.exe --check-cli` checks linked identities and CLI availability. Codex also checks local login status. Claude and Antigravity require matching local files. This check does not verify remote quota.
 
 ## Select a profile
 
@@ -50,6 +55,8 @@ These illustrative rates yield 40 runs and $0.056, above the $0.055 budget. Use 
 
 ## Additional provider CLIs
 
+On Windows, **Settings → CLI profiles → More CLIs** shows installed commands first. Select a tool to review the command and verification steps. **Track billing** opens a subscription form with the provider filled in. The directory includes 23 commands for 22 providers because Grok Build also supports the legacy Cursor command.
+
 Run `orbit-cli tools` to list supported launchers, local detection results and provider-specific verification instructions. For example, `orbit-cli signin copilot` starts the installed Copilot CLI login. The result reports `started: true` and `verified: false`. Confirm the account in the terminal. These launchers can change the CLI's current login. Orbit never treats their exit status as a quota reading.
 
 | Tool | Sign-in reference |
@@ -72,6 +79,10 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Muse Code | [Host sign-in](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-muse.md) |
 | Kilo Code | [Provider login](https://kilo.ai/docs/code-with-ai/platforms/cli-reference) |
 | Kimi | [Kimi CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command) |
+| Augment Code | [Auggie login](https://docs.augmentcode.com/cli/setup-auggie/authentication) |
+| LM Studio | [Hub login](https://lmstudio.ai/docs/cli/develop-and-publish/login) |
+| DeepSeek | [Harness interactive setup](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md) |
+| Grok Build via cursor-agent | [Browser login](https://forum.cursor.com/t/new-permission-based-user-api-keys-cant-run-cli-sdk-agents-service-unavailable-http-503-older-key-works/174583) |
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
 Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all three curated pages. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.

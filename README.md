@@ -57,7 +57,7 @@ For JSON output, run `./target/release/orbit-cli catalog` for plan suggestions o
 
 ## Subscriptions and renewals
 
-Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. The first page keeps 12 familiar coding and chat tools in place. Select **Next** for two more pages or search all 36 providers. Orbit remembers custom entries.
+Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. The first page keeps 12 familiar coding and chat tools in place. Browse 48 suggestions across four pages or search all 65 providers. Orbit remembers custom entries.
 
 | Use | Providers |
 | --- | --- |
@@ -66,8 +66,9 @@ Open **Plans → Add subscription**. Search the provider picker or type a custom
 | Design and productivity | Figma, Notion, Canva |
 | Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, ElevenLabs, Suno |
 | Development and hosting | InstaBox, Lovable, Replit |
-| Coding and automation | JetBrains AI, Devin, Bolt, Factory, Augment Code |
-| Models, chat and inference | Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe, OpenRouter |
+| Coding and automation | JetBrains AI, Devin, Bolt, Factory, Augment Code, Amp, Kilo Code, Qwen Code, Manus |
+| Models, chat and inference | Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe, OpenRouter, DeepSeek, LM Studio |
+| API expenses | OpenAI API, Anthropic API, Google AI Studio, xAI API, Groq, Replicate |
 
 The [selection criteria](docs/plans.md#provider-selection) reflect developer adoption and consumer use. Type another name to track a different subscription. Existing records keep their original prices and renewal dates.
 
@@ -87,7 +88,7 @@ Orbit calculates renewal dates automatically. It can also read an optional local
 
 ### Language and zoom
 
-Orbit uses the Windows display language or the locale environment on Linux and macOS. Indonesian and English are available. Switch immediately in **Settings → Language** or **Pengaturan → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.
+Orbit uses the Windows display language or the locale environment on Linux and macOS. Indonesian and English are available. Switch immediately in **Settings → General → Language** or **Pengaturan → Umum → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.
 
 ## Connect accounts
 
@@ -111,28 +112,41 @@ A quota connection alone cannot sign you into Codex. Each account needs a matchi
 
 Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity CLI or the Antigravity app. Sign in to each named profile once and verify the identity in the provider window. The desktop profile option is experimental. These launches leave existing quota links unchanged.
 
+On Windows, open **Settings → CLI profiles → More CLIs** to search by name or command. Check the command before opening the terminal. Signing in can change the active account in that tool. Choose **Track billing** to record a subscription even if the CLI is missing.
+
+![CLI directory on Windows](docs/directory.png)
+
 The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) provides JSON for local tools. Use `orbit-cli.exe models agy default` to list models or `orbit-cli.exe plan gemini-4-hydrogen-high 20` to check availability across distinct profiles. Planning sends no prompts.
 
 ### Windows preferences
 
-Settings is the last tab. Choose how Orbit behaves on focus loss and close, reduce motion, switch between remaining and used quota, change the refresh interval and show one to six accounts per widget page. **Private** hides emails in the widget. The manager still displays full account names.
+Open **Settings** in the last tab. See the [interface map](docs/interface.md) for individual screens.
+
+| Section | Controls |
+| --- | --- |
+| General | Language, zoom, motion, docking and close behavior |
+| Widget | Click or hover, remaining or used quota, email privacy, page size, visibility and order |
+| Usage and alerts | Refresh interval and Windows notifications |
+| CLI profiles | Detect Codex, Claude and Antigravity, open setup guides, link accounts, select profiles and launch WSL2 or SSH |
+
+The CLI scan recognizes Codex installed through the Microsoft Store. Choose **Link account** to review a session and verify quota. Choose **Open a profile** to use a CLI. After installation, select **Rescan**. Restart Orbit if Windows changed PATH.
 
 ![Orbit preferences](docs/settings.png)
 
-On Windows, **Settings → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
+On Windows, **Settings → Usage and alerts → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
 
 ## Widget
 
-Use [**Settings → Widget accounts**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
+Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
 
 Choose a 0%, 10%, 20% or 30% reserve. **Ready only** requires both windows to have current readings above the reserve. Cached and partial readings stay out of this view. The reserve does not limit provider usage. See [multi-agent workflows](https://github.com/frzxw/orbit/blob/main/docs/workflows.md) for model planning and a local cost estimate.
 
 
-Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Open forms stay in the tray. Launching Orbit again restores the existing window. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. As it leaves the edge, the black panel gradually rounds its right corners. When running a demo alongside Orbit, the demo moves aside first. Choose **Settings → Motion → Reduced** to skip the slide. Some transparent overlays and full-screen surfaces cannot be identified reliably.
+Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Open forms stay in the tray. Launching Orbit again restores the existing window. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. As it leaves the edge, the black panel gradually rounds its right corners. When running a demo alongside Orbit, the demo moves aside first. Choose **Settings → General → Motion → Reduced** to skip the slide. Some transparent overlays and full-screen surfaces cannot be identified reliably.
 
 With Auto dock enabled, Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 
-After two seconds with the pointer outside, the widget contracts into a pill. Drag anywhere on the pill to reposition it without expanding. Click to open. To expand after 400 ms instead, choose **Settings → Hover to open**. After a drag or manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
+After two seconds with the pointer outside, the widget contracts into a pill. Drag anywhere on the pill to reposition it without expanding. Click to open. To expand after 400 ms instead, choose **Settings → Widget → Hover to open**. After a drag or manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
 
 Select **Open widget** from the manager. Click a row to reveal its plan and quota windows. Select **Remaining** or **Used** at the top of the widget. Each time window has its own denominator. If a provider reports 12% used for five hours and 60% used for the week, Orbit shows 88% and 40% remaining. The pill follows the selected view for the most constrained window. Amber warns when less than 20% remains in either view. Changing the view makes no network requests.
 
@@ -157,7 +171,7 @@ Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no mode
 | `--demo` | Use sample data without provider calls |
 | `--passive` | Read local quota cache only, disable linking and CLI launch |
 | `--check` | Query linked accounts and print status and available plans |
-| `--check-cli` | Check matching Codex CLI logins without starting interactive terminals |
+| `--check-cli` | Check linked Windows sessions and CLI availability without launching interactive terminals |
 
 Run diagnostics separately. They take precedence over UI options.
 
