@@ -47,7 +47,7 @@ try{
  [void][UITest]::GetWindowRect($h,[ref]$r)
  $maxWidth=$r.right-$r.left
  if ($maxWidth -gt 984) {
-    Send-OrbitClick ($maxWidth-[math]::Round(94*[math]::Min($maxWidth/984,($r.bottom-$r.top)/704))) ([math]::Round(39*[math]::Min($maxWidth/984,($r.bottom-$r.top)/704)))
+    Send-OrbitClick ($maxWidth-[math]::Round(94*[math]::Min(1.125,[math]::Min($maxWidth/984,($r.bottom-$r.top)/704)))) ([math]::Round(39*[math]::Min(1.125,[math]::Min($maxWidth/984,($r.bottom-$r.top)/704))))
     Start-Sleep -Milliseconds 400
     [void][UITest]::GetWindowRect($h,[ref]$r)
     if ($r.right-$r.left -ne 984){throw "Restore failed"}

@@ -159,6 +159,7 @@ impl Manager {
         demo: bool,
     ) {
         let p = ui.painter().clone();
+        let g = Grid::new(ui.ctx().content_rect().size(), 56.).for_count(names.len(), 56.);
         self.settings.hidden.resize(names.len(), false);
         let old = self.settings.clone();
         let ready = self
@@ -166,27 +167,27 @@ impl Manager {
             .iter()
             .filter(|s| s.ready(RESERVES[self.settings.reserve]))
             .count();
-        text(&p, 36., 112., "Sidebar", 28., WHITE);
+        text(&p, 36. - g.x, 112. + g.top, "Sidebar", 28., WHITE);
         text(
             &p,
-            36.,
-            151.,
+            36. - g.x,
+            151. + g.top,
             format!("{ready} ready across all accounts. Both windows must exceed your reserve."),
             14.,
             GRAY,
         );
         if let Some(i) = segments(
             ui,
-            area(551., 100., 398., 44.),
+            area(551. + g.x, 100. + g.top, 398., 44.),
             &["Plan first", "Most quota", "Link order"],
             self.settings.sort,
         ) {
             self.settings.sort = i;
         }
-        text(&p, 36., 205., "Reserve", 14., GRAY);
+        text(&p, 36. - g.x, 205. + g.top, "Reserve", 14., GRAY);
         if let Some(i) = segments(
             ui,
-            area(110., 183., 330., 44.),
+            area(110. - g.x, 183. + g.top, 330., 44.),
             &["0%", "10%", "20%", "30%"],
             self.settings.reserve,
         ) {
@@ -194,42 +195,46 @@ impl Manager {
         }
         if let Some(i) = segments(
             ui,
-            area(551., 183., 398., 44.),
+            area(551. + g.x, 183. + g.top, 398., 44.),
             &["All selected", "Ready only"],
             usize::from(self.settings.ready_only),
         ) {
             self.settings.ready_only = i == 1;
         }
         for (x, title) in [
-            (42., "Account"),
-            (372., "Plan"),
-            (558., "Lowest left"),
-            (684., "Window reset"),
-            (844., "Sidebar"),
+            (42. - g.x, "Account"),
+            (372. - g.x * 0.15, "Plan"),
+            (558. + g.x * 0.4, "Lowest left"),
+            (684. + g.x * 0.7, "Window reset"),
+            (844. + g.x, "Sidebar"),
         ] {
-            text(&p, x, 263., title, 13., GRAY);
+            text(&p, x, 263. + g.top, title, 13., GRAY);
         }
-        p.rect_filled(area(25., 282., 934., 342.), 22, SURFACE);
+        p.rect_filled(
+            area(25. - g.x, 282. + g.top, 934. + 2. * g.x, 342. + g.height()),
+            22,
+            SURFACE,
+        );
         if names.is_empty() {
             text(
                 &p,
                 238.,
-                448.,
+                448. + (g.top + g.bottom) * 0.5,
                 "Link an account in Accounts to see its quota here.",
                 16.,
                 GRAY,
             );
         }
-        pager(ui, &mut self.capacity_page, names.len());
+        pager(ui, &mut self.capacity_page, names.len(), g);
         for (pos, i) in self
             .settings
             .order(&self.states)
             .into_iter()
-            .skip(self.capacity_page * PAGE)
-            .take(PAGE)
+            .skip(self.capacity_page * g.rows)
+            .take(g.rows)
             .enumerate()
         {
-            let y = 311. + pos as f32 * 56.;
+            let y = 311. + g.top + pos as f32 * 56.;
             let state = self.states[i];
             let color = if state.ready(RESERVES[self.settings.reserve]) {
                 MINT
@@ -237,14 +242,18 @@ impl Manager {
                 GRAY
             };
             if pos > 0 {
-                p.hline(45.0..=939., y - 28., Stroke::new(1.0_f32, LINE));
+                p.hline(
+                    (45. - g.x)..=(939. + g.x),
+                    y - 28.,
+                    Stroke::new(1.0_f32, LINE),
+                );
             }
-            fit(&p, 42., y, 317., &names[i], 14., WHITE);
+            fit(&p, 42. - g.x, y, 317. + g.x * 0.85, &names[i], 14., WHITE);
             fit(
                 &p,
-                372.,
+                372. - g.x * 0.15,
                 y,
-                169.,
+                169. + g.x * 0.55,
                 self.override_plan(&names[i])
                     .or(plans[i].as_deref())
                     .unwrap_or("Unknown"),
@@ -257,10 +266,10 @@ impl Manager {
                 Some(v) if !state.complete => format!("{v}% partial"),
                 Some(v) => format!("{v}%"),
             };
-            text(&p, 558., y, left, 14., color);
+            text(&p, 558. + g.x * 0.4, y, left, 14., color);
             text(
                 &p,
-                684.,
+                684. + g.x * 0.7,
                 y,
                 state
                     .reset
@@ -271,7 +280,7 @@ impl Manager {
             );
             if button(
                 ui,
-                area(819., y - 22., 120., 44.),
+                area(819. + g.x, y - 22., 120., 44.),
                 if self.settings.hidden[i] {
                     "Hidden"
                 } else {
@@ -289,8 +298,8 @@ impl Manager {
         }
         text(
             &p,
-            36.,
-            660.,
+            36. - g.x,
+            660. + g.bottom,
             if self.settings_failed {
                 "Could not save settings. Check your Windows profile permissions."
             } else {

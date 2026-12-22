@@ -266,14 +266,20 @@ impl Connections {
     }
     pub fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
+        let g = Grid::new(ui.ctx().content_rect().size(), 72.).for_count(names.len(), 72.);
+        let bottom = if self.profiles || self.adding || self.selected.is_some() {
+            0.
+        } else {
+            g.bottom
+        };
         if self.busy() {
-            text(&p, 42., 657., self.progress, 14., GRAY);
+            text(&p, 42., 657. + bottom, self.progress, 14., GRAY);
         } else if let Some((message, error)) = self.note {
             fit(
                 &p,
                 42.,
-                657.,
-                900.,
+                657. + bottom,
+                700.,
                 message,
                 14.,
                 if error { RED } else { MINT },
@@ -282,7 +288,7 @@ impl Connections {
             text(
                 &p,
                 42.,
-                657.,
+                657. + bottom,
                 "Connections are read-only in this mode.",
                 14.,
                 GRAY,
@@ -481,7 +487,13 @@ impl Connections {
         if !demo
             && !self.passive
             && !self.busy()
-            && button(ui, area(555., 101., 184., 44.), "Add account", MINT, BG)
+            && button(
+                ui,
+                area(555. + g.x, 101. + g.top, 184., 44.),
+                "Add account",
+                MINT,
+                BG,
+            )
         {
             self.adding = true;
             self.detected = crate::providers::detect();
@@ -493,7 +505,7 @@ impl Connections {
             && !self.busy()
             && button(
                 ui,
-                area(755., 101., 184., 44.),
+                area(755. + g.x, 101. + g.top, 184., 44.),
                 "Open a profile",
                 FIELD,
                 MINT,
@@ -503,41 +515,49 @@ impl Connections {
             self.load_profiles();
             return;
         }
-        text(&p, 40., 114., "Accounts", 27., WHITE);
+        text(&p, 40. - g.x, 114. + g.top, "Accounts", 27., WHITE);
         text(
             &p,
-            40.,
-            151.,
+            40. - g.x,
+            151. + g.top,
             "Link accounts to check quota. Open a profile to switch sessions.",
             15.,
             GRAY,
         );
-        p.rect_filled(area(24., 187., 936., 432.), 22, SURFACE);
+        p.rect_filled(
+            area(24. - g.x, 187. + g.top, 936. + 2. * g.x, 432. + g.height()),
+            22,
+            SURFACE,
+        );
         if names.is_empty() {
             text(
                 &p,
                 260.,
-                398.,
+                398. + (g.top + g.bottom) * 0.5,
                 "No accounts linked. Select Add account to get started.",
                 16.,
                 GRAY,
             );
         }
-        pager(ui, &mut self.accounts_page, names.len());
+        pager(ui, &mut self.accounts_page, names.len(), g);
         for (pos, (i, name)) in names
             .iter()
             .enumerate()
-            .skip(self.accounts_page * PAGE)
-            .take(PAGE)
+            .skip(self.accounts_page * g.rows)
+            .take(g.rows)
             .enumerate()
         {
-            let y = 223. + 72. * pos as f32;
+            let y = 223. + g.top + 72. * pos as f32;
             let linked = name.contains(' ');
             if pos > 0 {
-                p.hline(94.0..=939., y - 36., Stroke::new(1.0_f32, LINE));
+                p.hline(
+                    (94. - g.x)..=(939. + g.x),
+                    y - 36.,
+                    Stroke::new(1.0_f32, LINE),
+                );
             }
-            logos.paint(&p, crate::ui::logos::index(name), pos2(61., y), 27.);
-            fit(&p, 93., y, 337., name, 15., WHITE);
+            logos.paint(&p, crate::ui::logos::index(name), pos2(61. - g.x, y), 27.);
+            fit(&p, 93. - g.x, y, 337. + g.x, name, 15., WHITE);
             let status = if demo {
                 "Demo"
             } else if linked {
@@ -549,20 +569,26 @@ impl Connections {
                 &p,
                 440.,
                 y,
-                210.,
+                210. + g.x,
                 status,
                 14.,
                 if status == "Connected" { MINT } else { GRAY },
             );
             if name.starts_with("Codex ")
                 && linked
-                && button(ui, area(658., y - 22., 128., 44.), "Open CLI", FIELD, MINT)
+                && button(
+                    ui,
+                    area(658. + g.x, y - 22., 128., 44.),
+                    "Open CLI",
+                    FIELD,
+                    MINT,
+                )
             {
                 self.start(i, Action::Open, name, demo);
             }
             if button(
                 ui,
-                area(800., y - 22., 134., 44.),
+                area(800. + g.x, y - 22., 134., 44.),
                 if linked { "Manage" } else { "Link account" },
                 FIELD,
                 WHITE,

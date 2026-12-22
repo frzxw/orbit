@@ -175,22 +175,34 @@ pub(in crate::ui) fn segments(
     changed
 }
 
-pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize) {
-    let pages = total.div_ceil(PAGE).max(1);
+pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize, g: Grid) {
+    let pages = total.div_ceil(g.rows).max(1);
     *page = (*page).min(pages - 1);
     if pages > 1 {
-        if button(ui, area(762., 638., 44., 44.), "‹", FIELD, WHITE) {
+        if button(
+            ui,
+            area(762. + g.x, 638. + g.bottom, 44., 44.),
+            "‹",
+            FIELD,
+            WHITE,
+        ) {
             *page = page.saturating_sub(1);
         }
         text(
             ui.painter(),
-            819.,
-            660.,
+            819. + g.x,
+            660. + g.bottom,
             format!("{} / {pages}", *page + 1),
             13.,
             WHITE,
         );
-        if button(ui, area(905., 638., 44., 44.), "›", FIELD, WHITE) {
+        if button(
+            ui,
+            area(905. + g.x, 638. + g.bottom, 44., 44.),
+            "›",
+            FIELD,
+            WHITE,
+        ) {
             *page = (*page + 1).min(pages - 1);
         }
     }

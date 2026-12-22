@@ -3,7 +3,9 @@ mod capacity;
 mod connections;
 mod controls;
 mod editor;
+pub(crate) mod grid;
 mod picker;
+use grid::Grid;
 mod rows;
 mod summary;
 mod welcome;
@@ -230,7 +232,7 @@ impl Manager {
         }
         if let Some(index) = segments(
             ui,
-            area(213., y + 17., 446., 44.),
+            area(213. + (-rect.left()).clamp(0., 56.), y + 17., 446., 44.),
             &["Plans", "Renewals", "Sidebar", "Accounts"],
             if self.connections.active {
                 3
@@ -270,16 +272,25 @@ impl Manager {
             }
             return false;
         }
+        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
         let today = Local::now().date_naive();
         let mut entries = self.entries(names, plans);
         self.summary(ui, &entries, today);
         let p = ui.painter().clone();
         if let Some(error) = &self.store.error {
-            fit(&p, 34., 221., 900., error, 13., RED);
+            fit(
+                &p,
+                34. - g.x,
+                221. + g.top,
+                900. + 2. * g.x,
+                error,
+                13.,
+                RED,
+            );
         }
         if input(
             ui,
-            area(26., 237., 319., 44.),
+            area(26. - g.x, 237. + g.top, 319. + g.x, 44.),
             "Search",
             &mut self.search,
             "Search provider, email or plan",
@@ -296,7 +307,7 @@ impl Manager {
             let picked = statuses.iter().position(|v| *v == self.filter).unwrap_or(0);
             if let Some(i) = segments(
                 ui,
-                area(360., 237., 390., 44.),
+                area(360., 237. + g.top, 390. + g.x, 44.),
                 &["All", "Active", "Paused", "Cancelled"],
                 picked,
             ) {
@@ -304,11 +315,18 @@ impl Manager {
                 self.page = 0;
             }
         } else {
-            text(&p, 379., 262., "Upcoming charges by date", 14., GRAY);
+            text(
+                &p,
+                379.,
+                262. + g.top,
+                "Upcoming charges by date",
+                14.,
+                GRAY,
+            );
         }
         if button(
             ui,
-            area(765., 237., 193., 44.),
+            area(765. + g.x, 237. + g.top, 193., 44.),
             "Add subscription",
             MINT,
             BG,
@@ -328,21 +346,22 @@ impl Manager {
             entries.sort_by_key(|e| e.record.renewal(today));
         }
         for (x, s) in [
-            (38., "Account"),
-            (388., "Plan"),
-            (535., "Price"),
-            (682., "Next renewal"),
-            (835., "Status"),
+            (38. - g.x, "Account"),
+            (g.plan(), "Plan"),
+            (g.price(), "Price"),
+            (g.renewal(), "Next renewal"),
+            (g.status(), "Status"),
         ] {
-            text(&p, x, 309., s, 13., GRAY);
+            text(&p, x, 309. + g.top, s, 13., GRAY);
         }
-        let pages = entries.len().div_ceil(PAGE).max(1);
+        let g = g.for_count(entries.len(), 52.);
+        let pages = entries.len().div_ceil(g.rows).max(1);
         self.page = self.page.min(pages - 1);
         if entries.is_empty() {
             label(
                 &p,
                 492.,
-                470.,
+                470. + (g.top + g.bottom) * 0.5,
                 Align2::CENTER_CENTER,
                 if self.store.items.is_empty() && !names.iter().any(|name| name.contains(' ')) {
                     "Add a subscription or link an account to get started."
@@ -356,14 +375,18 @@ impl Manager {
             );
         }
         if !entries.is_empty() {
-            p.rect_filled(area(24., 328., 936., 314.), 22, SURFACE);
+            p.rect_filled(
+                area(24. - g.x, 328. + g.top, 936. + 2. * g.x, 314. + g.height()),
+                22,
+                SURFACE,
+            );
         }
         self.draw_rows(ui, &entries, logos, today);
 
         text(
             &p,
-            36.,
-            671.,
+            36. - g.x,
+            671. + g.bottom,
             format!(
                 "{} subscription{}",
                 entries.len(),
@@ -373,22 +396,41 @@ impl Manager {
             GRAY,
         );
         if pages > 1 {
-            if button(ui, area(759., 649., 44., 44.), "‹", FIELD, WHITE) {
+            if button(
+                ui,
+                area(759. + g.x, 649. + g.bottom, 44., 44.),
+                "‹",
+                FIELD,
+                WHITE,
+            ) {
                 self.page = self.page.saturating_sub(1);
             }
             text(
                 &p,
-                817.,
-                671.,
+                817. + g.x,
+                671. + g.bottom,
                 format!("{} / {}", self.page + 1, pages),
                 13.,
                 WHITE,
             );
-            if button(ui, area(908., 649., 44., 44.), "›", FIELD, WHITE) {
+            if button(
+                ui,
+                area(908. + g.x, 649. + g.bottom, 44., 44.),
+                "›",
+                FIELD,
+                WHITE,
+            ) {
                 self.page = (self.page + 1).min(pages - 1);
             }
         } else {
-            text(&p, 745., 671., "Select a row to edit details", 13., GRAY);
+            text(
+                &p,
+                745. + g.x,
+                671. + g.bottom,
+                "Select a row to edit details",
+                13.,
+                GRAY,
+            );
         }
         false
     }
