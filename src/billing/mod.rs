@@ -50,7 +50,9 @@ impl Subscription {
         format!("{} {}", self.provider, self.email)
     }
     pub fn matches(&self, name: &str) -> bool {
-        self.name().eq_ignore_ascii_case(name)
+        name.rsplit_once(' ').is_some_and(|(provider, email)| {
+            self.provider.eq_ignore_ascii_case(provider) && self.email.eq_ignore_ascii_case(email)
+        })
     }
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.provider.trim().is_empty() || self.provider.chars().count() > 48 {

@@ -72,6 +72,14 @@ try{
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
  if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
  Send-OrbitClick 48 39
+ Send-OrbitClick 488 39
+ Send-OrbitClick 750 117
+ Send-OrbitClick 315 204
+ Send-OrbitClick 860 313
+ $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
+ if (!$sidebar.hidden[0] -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}
+ Send-OrbitClick 860 313
+ Send-OrbitClick 261 39
  Send-OrbitClick 770 39
  $widths=@(foreach ($step in 1..18){[void][UITest]::GetWindowRect($h,[ref]$r);($r.right-$r.left); Start-Sleep -Milliseconds 24})
  Write-Output "Widths $widths"

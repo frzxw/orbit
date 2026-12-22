@@ -56,12 +56,15 @@ function Set-TestFocus([int]$Active){
     if(![AutoUI]::PostMessage($h,6,$Active,0)){throw 'WM_ACTIVATE failed'}
     Start-Sleep -Milliseconds 120
 }
-$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo --no-tray' -PassThru
+$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo --no-tray' -WindowStyle Minimized -PassThru
 try{
+    # Start in the background so desktop focus changes during launch do not
+    # race the synthetic activation sequence.
     Start-Sleep -Milliseconds 850
     $p.Refresh()
     $h=$p.MainWindowHandle
     if(!$h.ToInt64()){throw 'No Orbit window'}
+    [void][AutoUI]::ShowWindowAsync($h,9)
     Set-TestFocus 1
     Assert-OrbitView Manager
     Send-OrbitClick 844 262
@@ -90,7 +93,9 @@ try{
     [void][AutoUI]::ShowWindowAsync($h,6)
     Start-Sleep -Milliseconds 1400
     [void][AutoUI]::ShowWindowAsync($h,9)
-    Start-Sleep -Milliseconds 1100
+    Start-Sleep -Milliseconds 600
+    Set-TestFocus 1
+    Start-Sleep -Milliseconds 380
     Assert-OrbitView Manager
     Send-OrbitClick 842 39
     Start-Sleep -Milliseconds 450

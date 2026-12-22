@@ -1,4 +1,5 @@
 mod calendar;
+mod capacity;
 mod connections;
 mod controls;
 mod editor;
@@ -36,6 +37,10 @@ impl Entry {
 #[derive(Default)]
 pub struct Manager {
     pub connections: connections::Connections,
+    capacity: bool,
+    settings: capacity::Settings,
+    states: [capacity::State; 6],
+    settings_failed: bool,
     welcome: bool,
     store: Store,
     editor: Option<Editor>,
@@ -48,7 +53,7 @@ pub struct Manager {
 impl Manager {
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.welcome || self.editor.is_some() || self.connections.editing()
+        self.capacity || self.welcome || self.editor.is_some() || self.connections.editing()
     }
     pub fn new(demo: bool, names: &[String; 6]) -> Self {
         let mut store = Store::open(demo);
@@ -68,6 +73,7 @@ impl Manager {
             }
         }
         Self {
+            settings: capacity::Settings::load(demo),
             welcome: Self::first_launch(demo, &store, names),
             store,
             ..Default::default()
@@ -213,14 +219,17 @@ impl Manager {
         if let Some(index) = segments(
             ui,
             area(213., y + 17., 446., 44.),
-            &["Subscriptions", "Renewals", "Accounts"],
+            &["Plans", "Renewals", "Sidebar", "Accounts"],
             if self.connections.active {
+                3
+            } else if self.capacity {
                 2
             } else {
                 usize::from(self.renewals)
             },
         ) {
-            self.connections.active = index == 2;
+            self.connections.active = index == 3;
+            self.capacity = index == 2;
             self.renewals = index == 1;
             self.filter = None;
             self.page = 0;
@@ -233,6 +242,10 @@ impl Manager {
             WHITE,
         ) {
             return true;
+        }
+        if self.capacity {
+            self.capacity_view(ui, names, plans, demo);
+            return false;
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);

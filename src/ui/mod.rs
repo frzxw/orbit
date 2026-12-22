@@ -183,6 +183,12 @@ impl Island {
                 15000
             },
         ));
+        self.manager.readings(
+            &self.names,
+            &self.plans,
+            &self.rows,
+            if self.demo { [true; 6] } else { self.live },
+        );
         if self.managing {
             if self
                 .manager
