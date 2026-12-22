@@ -13,6 +13,8 @@ mod native;
 #[cfg(windows)]
 mod profiles;
 mod providers;
+#[cfg(windows)]
+mod sign_in;
 mod ui;
 mod usage_cache;
 

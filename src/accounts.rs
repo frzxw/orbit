@@ -164,6 +164,7 @@ mod windows {
         folder: &str,
         unlink: bool,
         expected: &str,
+        reviewed: Option<crate::sign_in::Identity>,
     ) -> Result<providers::Update> {
         let dir =
             PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows storage unavailable.")?)
@@ -194,6 +195,11 @@ mod windows {
             (slot, Err("Not linked"), None)
         } else {
             let mut candidate = session(provider, folder)?;
+            let (email, workspace) = reviewed.ok_or("Check the session before linking.")?;
+            if candidate["email"] != email || candidate["account"].as_str() != workspace.as_deref()
+            {
+                return Err("Session changed. Go back and check the account again.");
+            }
             candidate["provider"] = json!(provider);
             if provider != "Codex" {
                 candidate["home"] = json!(folder);
@@ -201,6 +207,9 @@ mod windows {
             validate(&all, slot, &candidate)?;
             let result = providers::probe(slot, &candidate);
             result.1?;
+            if current_session(&candidate).is_none() {
+                return Err("Session changed during verification. Check the account again.");
+            }
             if let Some(old) = all.get_mut(slot) {
                 candidate["cache_index"] = old["cache_index"].clone();
                 candidate["skip_cache"] = old["skip_cache"].clone();

@@ -7,9 +7,16 @@ enum Action {
     Link,
     Unlink,
     Open,
-    Login,
+    Login(bool),
+    Inspect,
 }
-type Outcome = Result<Option<Update>, &'static str>;
+#[cfg_attr(not(windows), allow(dead_code))]
+enum Completed {
+    Saved(Update),
+    Review(String, Option<String>),
+    Opened,
+}
+type Outcome = Result<Completed, &'static str>;
 #[derive(Default)]
 pub(crate) struct Connections {
     pub active: bool,
@@ -29,6 +36,9 @@ pub(crate) struct Connections {
     selected: Option<usize>,
     folder: String,
     confirm: bool,
+    review: Option<(String, Option<String>)>,
+    stop: Option<mpsc::Sender<()>>,
+    pairing: bool,
     note: Option<(&'static str, bool)>,
     progress: &'static str,
     job: Option<mpsc::Receiver<Outcome>>,
@@ -59,8 +69,9 @@ impl Connections {
             Err(_) => Err("The operation stopped. Try again."),
         };
         self.job = None;
+        self.stop = None;
         match outcome {
-            Ok(Some(change)) => {
+            Ok(Completed::Saved(change)) => {
                 self.selected = None;
                 self.note = Some((
                     if change.1.is_ok() {
@@ -72,7 +83,12 @@ impl Connections {
                 ));
                 Some(change)
             }
-            Ok(None) => {
+            Ok(Completed::Review(email, id)) => {
+                self.review = Some((email, id));
+                self.note = None;
+                None
+            }
+            Ok(Completed::Opened) => {
                 self.note = Some(("Codex opened in a separate terminal.", false));
                 None
             }
@@ -99,11 +115,36 @@ impl Connections {
             Action::Link => "Checking quota and linking the account…",
             Action::Unlink => "Unlinking the account…",
             Action::Open => "Opening Codex…",
-            Action::Login => "Starting Codex sign-in…",
+            Action::Login(pairing) => {
+                self.pairing = pairing;
+                "Waiting for sign-in in the provider terminal…"
+            }
+            Action::Inspect => "Checking the selected Windows session…",
         };
         #[cfg(windows)]
         {
+            if matches!(action, Action::Login(_)) {
+                let stamp = chrono::Utc::now().timestamp_micros();
+                self.folder = if name.starts_with("Codex") {
+                    let Some(root) = std::env::var_os("LOCALAPPDATA") else {
+                        self.note = Some(("Windows profile unavailable.", true));
+                        return;
+                    };
+                    std::path::PathBuf::from(root)
+                        .join("Orbit")
+                        .join(format!("codex-{stamp}"))
+                        .display()
+                        .to_string()
+                } else {
+                    format!("orbit-{stamp}")
+                };
+            }
             let folder = self.folder.trim().to_owned();
+            let reviewed = self.review.clone();
+            let (stop, stopped) = mpsc::channel();
+            if matches!(action, Action::Login(_)) {
+                self.stop = Some(stop);
+            }
             let provider = name
                 .split_whitespace()
                 .next()
@@ -118,16 +159,22 @@ impl Connections {
             self.job = Some(rx);
             std::thread::spawn(move || {
                 let result = match action {
-                    Action::Open => crate::cli::open(i, false).map(|_| None),
-                    Action::Login => crate::cli::login(&folder).map(|_| None),
+                    Action::Open => crate::cli::open(i, false).map(|_| Completed::Opened),
+                    Action::Login(pairing) => {
+                        crate::sign_in::login(&provider, &folder, pairing, stopped)
+                            .map(|(e, id)| Completed::Review(e, id))
+                    }
+                    Action::Inspect => crate::sign_in::inspect(&provider, &folder)
+                        .map(|(e, id)| Completed::Review(e, id)),
                     Action::Link | Action::Unlink => crate::accounts::change(
                         i,
                         &provider,
                         &folder,
                         matches!(action, Action::Unlink),
                         &expected,
+                        reviewed,
                     )
-                    .map(Some),
+                    .map(Completed::Saved),
                 };
                 let _ = tx.send(result);
             });
@@ -326,6 +373,7 @@ impl Connections {
                 );
                 if button(ui, area(683., y, 151., 44.), "Link account", FIELD, MINT) {
                     self.adding = false;
+                    self.review = None;
                     self.selected = Some(names.len());
                     self.provider = name.into();
                     self.folder.clear();
@@ -377,82 +425,161 @@ impl Connections {
             let codex = name.split_whitespace().next() == Some("Codex");
             logos.paint(&p, crate::ui::logos::index(name), pos2(172., 147.), 34.);
             fit(&p, 203., 147., 632., name, 22., WHITE);
-            text(&p, 148., 205., "Link a Windows session", 18., WHITE);
-            if codex {
-                field(
-                    ui,
-                    148.,
-                    256.,
-                    688.,
-                    "Codex profile folder",
-                    &mut self.folder,
-                    "Default Windows profile (.codex)",
-                );
-                if button(
-                    ui,
-                    area(148., 334., 136., 44.),
-                    "Sign in to Codex",
-                    FIELD,
-                    MINT,
-                ) && !self.busy()
-                {
-                    #[cfg(windows)]
-                    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
-                        self.folder = std::path::PathBuf::from(base)
-                            .join("Orbit")
-                            .join(format!("codex-{}", chrono::Utc::now().timestamp_micros()))
-                            .display()
-                            .to_string();
-                    }
-                    self.start(i, Action::Login, name, demo);
+            let agy = name.starts_with("Antigravity");
+            if self.stop.is_some() {
+                text(&p, 148., 219., "Finish signing in", 22., WHITE);
+                let steps = if self.pairing {
+                    [
+                        "Open the link shown in the Antigravity terminal.",
+                        "Choose your Google account and approve the request.",
+                        "Paste the authorization code in that same terminal and press Enter.",
+                    ]
+                } else {
+                    [
+                        "Use the browser opened by the provider or follow the link in its terminal.",
+                        "Choose the account you want to link and approve the request.",
+                        "Return here to review the signed-in account.",
+                    ]
+                };
+                for (row, line) in steps.iter().enumerate() {
+                    let y = 283. + row as f32 * 54.;
+                    p.circle_filled(pos2(166., y), 17., FIELD);
+                    label(&p, 166., y, Align2::CENTER_CENTER, row + 1, 14., MINT);
+                    text(&p, 199., y, line, 15., WHITE);
                 }
                 text(
                     &p,
-                    302.,
-                    356.,
-                    "Finish login in the browser, then choose Verify and link.",
+                    148.,
+                    460.,
+                    "Orbit never asks for your code. This step times out after 10 minutes.",
                     14.,
                     GRAY,
                 );
-            } else {
-                field(
+                if (button(
                     ui,
-                    148.,
-                    256.,
-                    688.,
-                    "Orbit CLI profile",
-                    &mut self.folder,
-                    "default",
+                    area(650., 525., 186., 44.),
+                    "Cancel sign-in",
+                    FIELD,
+                    WHITE,
+                ) || ui.input(|i| i.key_pressed(Key::Escape)))
+                    && let Some(stop) = self.stop.take()
+                {
+                    let _ = stop.send(());
+                }
+                return;
+            }
+            if let Some((email, workspace)) = &self.review {
+                text(&p, 148., 215., "Review account", 22., WHITE);
+                p.rect_filled(area(148., 254., 688., 122.), 20, SURFACE);
+                fit(&p, 171., 294., 641., email, 18., WHITE);
+                fit(
+                    &p,
+                    171.,
+                    337.,
+                    641.,
+                    &workspace
+                        .as_ref()
+                        .map(|w| format!("Workspace  {w}"))
+                        .unwrap_or_else(|| {
+                            format!(
+                                "Profile  {}",
+                                if self.folder.trim().is_empty() {
+                                    "default"
+                                } else {
+                                    self.folder.trim()
+                                }
+                            )
+                        }),
+                    14.,
+                    GRAY,
                 );
                 text(
                     &p,
                     148.,
-                    351.,
-                    "Leave blank for your Windows login or enter a name from Open a profile.",
-                    14.,
+                    418.,
+                    "Orbit will check quota and save this link only if the account still matches.",
+                    15.,
                     GRAY,
                 );
+                if !self.busy() {
+                    if button(ui, area(552., 525., 104., 44.), "Back", FIELD, WHITE)
+                        || ui.input(|i| i.key_pressed(Key::Escape))
+                    {
+                        self.review = None;
+                        self.note = None;
+                    } else if button(ui, area(668., 525., 168., 44.), "Verify and link", MINT, BG) {
+                        self.start(i, Action::Link, name, demo);
+                    }
+                }
+                return;
             }
-            text(
-                &p,
+            text(&p, 148., 205., "Use a signed-in session", 18., WHITE);
+            field(
+                ui,
                 148.,
-                424.,
-                "Orbit checks quota before saving the connection under your Windows account.",
-                14.,
-                GRAY,
+                252.,
+                688.,
+                if codex {
+                    "Codex profile folder"
+                } else {
+                    "Orbit CLI profile"
+                },
+                &mut self.folder,
+                if codex {
+                    "Default Windows profile (.codex)"
+                } else {
+                    "default"
+                },
             );
             text(
                 &p,
                 148.,
-                451.,
-                if linked {
-                    "Unlinking keeps your CLI signed in and preserves your billing history."
+                338.,
+                "Leave blank to check your default Windows session.",
+                14.,
+                GRAY,
+            );
+            p.hline(148.0..=836., 366., Stroke::new(1.0_f32, LINE));
+            text(&p, 148., 396., "Sign in to a separate profile", 18., WHITE);
+            text(
+                &p,
+                148.,
+                428.,
+                if agy {
+                    "Pair with an authorization code in the agy terminal or sign in through your browser."
+                } else if codex {
+                    "Sign in with ChatGPT in the browser. Your current Codex login stays active."
                 } else {
-                    ""
+                    "Sign in with Claude Code in the browser. Your current login stays active."
                 },
                 14.,
                 GRAY,
             );
+            if !self.busy() {
+                let pair = agy
+                    && button(
+                        ui,
+                        area(148., 455., 159., 44.),
+                        "Pair with code",
+                        FIELD,
+                        MINT,
+                    );
+                if pair
+                    || button(
+                        ui,
+                        area(if agy { 319. } else { 148. }, 455., 178., 44.),
+                        "Browser sign-in",
+                        FIELD,
+                        WHITE,
+                    )
+                {
+                    self.confirm = false;
+                    self.start(i, Action::Login(pair), name, demo);
+                    return;
+                }
+            } else {
+                return;
+            }
             if linked
                 && button(
                     ui,
@@ -479,8 +606,8 @@ impl Connections {
                 self.selected = None;
                 self.note = None;
             }
-            if button(ui, area(668., 525., 168., 44.), "Verify and link", MINT, BG) {
-                self.start(i, Action::Link, name, demo);
+            if button(ui, area(668., 525., 168., 44.), "Check session", MINT, BG) {
+                self.start(i, Action::Inspect, name, demo);
             }
             return;
         }
@@ -594,6 +721,7 @@ impl Connections {
                 WHITE,
             ) && !self.busy()
             {
+                self.review = None;
                 self.selected = Some(i);
                 self.folder.clear();
                 #[cfg(windows)]
