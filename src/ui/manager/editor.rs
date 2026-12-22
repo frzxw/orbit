@@ -5,6 +5,7 @@ pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
     manual_cost: bool,
+    list_price: bool,
     filled: bool,
     calendar: Option<Calendar>,
     start: String,
@@ -25,6 +26,7 @@ impl Editor {
                 .unwrap_or_default(),
             picker: None,
             manual_cost: entry.index.is_some(),
+            list_price: false,
             filled: false,
             entry,
             calendar: None,
@@ -47,6 +49,11 @@ impl Editor {
                 return;
             }
             Field::Currency => {
+                if self.filled && !self.manual_cost && value != s.currency {
+                    self.price.clear();
+                    self.filled = false;
+                    self.list_price = false;
+                }
                 s.currency = value;
                 self.manual_cost = true;
                 return;
@@ -67,7 +74,10 @@ impl Editor {
         if self.filled {
             self.price.clear();
             s.currency = "USD".into();
-            s.cycle = Cycle::Monthly;
+            if !self.list_price {
+                s.cycle = Cycle::Monthly;
+            }
+            self.list_price = false;
             self.filled = false;
         }
         if s.plan.trim().is_empty() {
@@ -83,7 +93,21 @@ impl Editor {
             s.currency.clone_from(&item.currency);
             s.cycle = item.cycle;
             self.filled = true;
+        } else {
+            self.suggest_list_price();
         }
+    }
+    fn suggest_list_price(&mut self) {
+        let s = &self.entry.record;
+        if self.manual_cost || s.currency != "USD" {
+            return;
+        }
+        let cents = crate::catalog::usd(&s.provider, &s.plan, s.cycle == Cycle::Yearly);
+        self.price = cents
+            .map(|c| format!("{}.{:02}", c / 100, c % 100))
+            .unwrap_or_default();
+        self.list_price = cents.is_some();
+        self.filled = self.list_price;
     }
     fn save(&self, store: &mut Store, delete: bool) -> Result<(), String> {
         let mut items = store.items.clone();
@@ -215,6 +239,7 @@ impl Editor {
                 self.calendar = Some(Calendar::new(renewal, value));
             }
         }
+        let mut clear_price = false;
         for (field, r, value, hint) in [
             (
                 Field::Price,
@@ -230,10 +255,18 @@ impl Editor {
             ),
         ] {
             let (typed, clicked) = field.input(ui, r, value, hint);
+            if typed && field == Field::Currency && self.filled && !self.manual_cost {
+                self.filled = false;
+                self.list_price = false;
+                clear_price = true;
+            }
             self.manual_cost |= typed;
             if clicked {
                 pick = Some(field)
             }
+        }
+        if clear_price {
+            self.price.clear();
         }
         text(&p, 499., 396., "Billing cycle", 13., GRAY);
         if let Some(i) = segments(
@@ -242,8 +275,23 @@ impl Editor {
             &["Monthly", "Yearly"],
             usize::from(s.cycle == Cycle::Yearly),
         ) {
-            self.manual_cost = true;
-            s.cycle = [Cycle::Monthly, Cycle::Yearly][i];
+            let cycle = [Cycle::Monthly, Cycle::Yearly][i];
+            if s.cycle != cycle {
+                s.cycle = cycle;
+                if !self.manual_cost {
+                    self.price.clear();
+                    self.filled = false;
+                    self.list_price = false;
+                    if s.currency == "USD"
+                        && let Some(c) =
+                            crate::catalog::usd(&s.provider, &s.plan, cycle == Cycle::Yearly)
+                    {
+                        self.price = format!("{}.{:02}", c / 100, c % 100);
+                        self.list_price = true;
+                        self.filled = true;
+                    }
+                }
+            }
         }
         field(
             ui,
@@ -287,7 +335,9 @@ impl Editor {
                 &p,
                 148.,
                 565.,
-                if self.filled && !self.manual_cost {
+                if self.list_price && !self.manual_cost {
+                    "US list price for one user. Check your currency, tax and discounts before saving."
+                } else if self.filled && !self.manual_cost {
                     "Billing copied from a saved plan. Check the price and cycle before saving."
                 } else {
                     "Orbit saves these details on this PC. Manage payments with your provider."

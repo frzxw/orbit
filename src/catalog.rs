@@ -1,0 +1,138 @@
+//! US web list prices in cents per billing cycle. See docs/plans.md.
+//! Never infer a seat, trial or model entitlement from a generic tier.
+const OPENAI: &[&str] = &[
+    "Plus",
+    "Pro 100",
+    "Business Standard",
+    "Business Premium",
+    "Pro 200",
+    "Pro 500",
+    "Enterprise",
+    "Free",
+    "Go",
+    "Business Trial",
+    "Edu",
+    "Codex usage",
+];
+const GOOGLE: &[&str] = &[
+    "Free",
+    "Google AI Plus",
+    "Google AI Pro",
+    "Google AI Pro Trial",
+    "Google AI Ultra 5x",
+    "Google AI Ultra 20x",
+    "Workspace",
+    "Gemini Enterprise",
+    "Pay as you go",
+];
+pub const CATALOG: &[(&str, &[&str])] = &[
+    ("Codex", OPENAI),
+    (
+        "Claude",
+        &[
+            "Free",
+            "Pro",
+            "Max 5x",
+            "Max 20x",
+            "Team Standard",
+            "Team Premium",
+            "Enterprise",
+            "API",
+        ],
+    ),
+    ("Antigravity", GOOGLE),
+    ("ChatGPT", OPENAI),
+    (
+        "Cursor",
+        &[
+            "Hobby",
+            "Pro",
+            "Pro+",
+            "Ultra",
+            "Teams",
+            "Teams Premium",
+            "Enterprise",
+        ],
+    ),
+    (
+        "GitHub Copilot",
+        &["Free", "Pro", "Pro+", "Max", "Business", "Enterprise"],
+    ),
+    (
+        "Perplexity",
+        &["Free", "Pro", "Max", "Enterprise Pro", "Enterprise Max"],
+    ),
+    ("Gemini", GOOGLE),
+    (
+        "Grok",
+        &["Free", "Plus", "Premium", "Super", "Ultra", "Team"],
+    ),
+    ("Mistral Vibe", &["Free", "Pro", "Team", "Enterprise"]),
+    ("Windsurf", &["Free", "Pro", "Max", "Teams", "Enterprise"]),
+    ("Replit", &["Starter", "Core", "Pro", "Enterprise"]),
+    ("Lovable", &["Free", "Pro", "Business", "Enterprise"]),
+    ("v0", &["Free", "Premium", "Team", "Business", "Enterprise"]),
+    ("Midjourney", &["Basic", "Standard", "Pro", "Mega"]),
+    (
+        "ElevenLabs",
+        &[
+            "Free",
+            "Starter",
+            "Creator",
+            "Pro",
+            "Scale",
+            "Business",
+            "Enterprise",
+        ],
+    ),
+    ("OpenRouter", &["Pay as you go", "Enterprise"]),
+    ("OpenAI API", &["Pay as you go", "Enterprise"]),
+    ("Anthropic API", &["Pay as you go", "Enterprise"]),
+    ("Google AI Studio", &["Free", "Pay as you go"]),
+];
+pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
+    let &(name, plans) = CATALOG
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(provider.trim()))?;
+    let &tier = plans.iter().find(|v| v.eq_ignore_ascii_case(plan.trim()))?;
+    if annual {
+        return match (name, tier) {
+            ("Codex" | "ChatGPT", "Business Standard") => Some(24000),
+            ("Codex" | "ChatGPT", "Business Premium") => Some(120000),
+            _ => None,
+        };
+    }
+    Some(match (name, tier) {
+        (_, "Free") => 0,
+        ("Codex" | "ChatGPT", "Go") => 800,
+        ("Codex" | "ChatGPT", "Plus") | ("Claude" | "Cursor", "Pro") => 2000,
+        ("Codex" | "ChatGPT", "Business Standard") => 2500,
+        ("Codex" | "ChatGPT", "Business Premium") => 12500,
+        ("Codex" | "ChatGPT", "Pro 100") | ("Claude", "Max 5x") | ("GitHub Copilot", "Max") => {
+            10000
+        }
+        ("Codex" | "ChatGPT", "Pro 200") | ("Claude", "Max 20x") | ("Cursor", "Ultra") => 20000,
+        ("Codex" | "ChatGPT", "Pro 500") => 50000,
+        ("Gemini" | "Antigravity", "Google AI Plus") => 499,
+        ("Gemini" | "Antigravity", "Google AI Pro") => 1999,
+        ("Gemini" | "Antigravity", "Google AI Ultra 5x") => 9999,
+        ("Gemini" | "Antigravity", "Google AI Ultra 20x") => 19999,
+        ("Cursor", "Pro+") => 6000,
+        ("Cursor", "Teams Premium") => 12000,
+        ("GitHub Copilot", "Pro") => 1000,
+        ("GitHub Copilot", "Pro+") => 3900,
+        _ => return None,
+    })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn no_guesses() {
+        assert_eq!(usd("Codex", "Business", false), None);
+        assert_eq!(usd("Claude", "Pro", true), None);
+        assert_eq!(usd("Antigravity", "Google AI Pro Trial", false), None);
+        assert_eq!(usd("Codex", "Business Premium", true), Some(120000));
+        assert_eq!(usd("codex", "plus", false), Some(2000));
+    }
+}

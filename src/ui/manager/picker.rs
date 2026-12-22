@@ -1,18 +1,6 @@
 use super::*;
 
-const CATALOG: &[(&str, &[&str])] = &[
-    ("Codex", &["Plus", "Pro", "Business", "Enterprise"]),
-    (
-        "Claude",
-        &["Pro", "Max 5x", "Max 20x", "Team", "Enterprise"],
-    ),
-    ("Antigravity", &["Google AI Pro", "Google AI Ultra"]),
-    ("ChatGPT", &["Go", "Plus", "Pro", "Business", "Enterprise"]),
-    ("Cursor", &["Pro", "Pro+", "Ultra", "Teams"]),
-    ("GitHub Copilot", &["Pro", "Pro+", "Business", "Enterprise"]),
-    ("Perplexity", &["Pro", "Max", "Enterprise"]),
-];
-
+use crate::catalog::CATALOG;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Field {
     Provider,

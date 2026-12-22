@@ -54,6 +54,7 @@ try{
  }else{throw "Maximize failed or insufficient workspace"}
  Send-OrbitClick 492 472
  if (!(Test-Path "$folder\Orbit\welcome-seen")){throw "First launch not recorded"}
+
  Send-OrbitClick 354 189
  Send-OrbitClick 237 214
  Send-OrbitClick 474 185
@@ -62,8 +63,6 @@ try{
  Send-OrbitClick 245 274
  Send-OrbitClick 792 352
  Send-OrbitClick 480 558
- Send-OrbitClick 210 427
- Send-OrbitText '12.99'
  Send-OrbitClick 746 427
  Send-OrbitClick 780 620
  $path=Join-Path $folder 'Orbit\subscriptions.json'
@@ -71,7 +70,8 @@ try{
  $record=(Get-Content -Raw $path|ConvertFrom-Json).subscriptions[0]
  $record|ConvertTo-Json
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
- if($record.provider -ne 'Codex' -or $record.plan -ne 'Business' -or $record.cents -ne 1299 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
+ if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
+ Send-OrbitClick 48 39
  Send-OrbitClick 770 39
  $widths=@(foreach ($step in 1..18){[void][UITest]::GetWindowRect($h,[ref]$r);($r.right-$r.left); Start-Sleep -Milliseconds 24})
  Write-Output "Widths $widths"

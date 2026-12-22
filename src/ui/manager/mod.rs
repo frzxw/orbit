@@ -46,6 +46,7 @@ pub struct Manager {
     currency: String,
 }
 impl Manager {
+    #[cfg(windows)]
     pub fn editing(&self) -> bool {
         self.welcome || self.editor.is_some() || self.connections.editing()
     }
