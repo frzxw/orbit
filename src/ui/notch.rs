@@ -38,13 +38,24 @@ impl Motion {
         t.clamp(0., 1.)
     }
 }
-fn bounds(t: f32) -> Rect {
-    let size = CLOSED + (OPEN - CLOSED) * t;
-    Rect::from_center_size(pos2(OPEN.x - size.x / 2., OPEN.y / 2.), size)
+pub const PAGE: usize = 6;
+pub fn size(count: usize, compact: bool) -> Vec2 {
+    let missing = (PAGE - count.clamp(1, PAGE)) as f32;
+    if compact {
+        CLOSED - vec2(0., 40. * missing)
+    } else {
+        OPEN - vec2(0., 62. * missing)
+    }
+}
+fn bounds(t: f32, count: usize) -> Rect {
+    let open = size(count, false);
+    let closed = size(count, true);
+    let size = closed + (open - closed) * t;
+    Rect::from_center_size(pos2(open.x - size.x / 2., open.y / 2.), size)
 }
 
 pub(super) fn paint(p: &Painter, t: f32, count: usize) -> Rect {
-    let rect = bounds(t).shrink2(vec2(0., (6 - count) as f32 * 20. * (1. - t)));
+    let rect = bounds(t, count);
     let r = 6. + 13. * t;
     let w = rect.right();
 
@@ -113,11 +124,23 @@ mod tests {
     }
 
     #[test]
+    fn page_height_tracks_visible_rows() {
+        assert_eq!(size(3, false).y, 374.);
+        assert_eq!(size(3, true).y, 156.);
+        for count in 0..=PAGE {
+            let open = bounds(1., count);
+            let pill = bounds(0., count);
+            assert_eq!(open.center().y, pill.center().y);
+            assert_eq!(open.height(), 188. + 62. * count.max(1) as f32);
+            assert_eq!(pill.height(), 36. + 40. * count.max(1) as f32);
+        }
+    }
+    #[test]
     fn anchored_during_reversal() {
         let mut motion = Motion::default();
         for i in 0..100 {
             let t = motion.advance(!(12..22).contains(&i), i as f64 / 60.);
-            let rect = bounds(t);
+            let rect = bounds(t, PAGE);
             assert!((rect.right() - OPEN.x).abs() < 0.001);
             assert!((rect.center().y - OPEN.y / 2.).abs() < 0.001);
             assert!((0.0..=1.00001).contains(&t));

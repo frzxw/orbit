@@ -240,7 +240,8 @@ pub fn run() {
             let window = layout.size(available, dpi);
             let zoom = ui::zoom(window, dpi);
             let manager = window / zoom;
-            let logical = if app.managing { manager } else { ui::OPEN };
+            let widget = app.widget_size(false);
+            let logical = if app.managing { manager } else { widget };
             let margin = if app.managing {
                 (manager - ui::SIZE) * 0.5
             } else {
@@ -258,9 +259,8 @@ pub fn run() {
                 && rail.update(
                     origin,
                     available,
-                    dpi.min(available.y / ui::OPEN.y)
-                        .min(available.x / ui::OPEN.x),
-                    compact,
+                    dpi.min(available.y / widget.y).min(available.x / widget.x),
+                    app.widget_size(compact).y,
                 )
             {
                 next = Instant::now();
@@ -273,6 +273,7 @@ pub fn run() {
                 available,
                 dpi,
                 layout.maximized,
+                logical,
             );
             if dimensions != Some(bounds) {
                 let mut allocation = logical * scale;
@@ -418,7 +419,7 @@ pub fn run() {
                 let mut size = surface.size;
                 let mut dock = if bounds.1 { 0. } else { 1. };
                 if let Some(motion) = &transition {
-                    let frame = motion.frame(&mut out.shapes, bounds.1, scale, manager);
+                    let frame = motion.frame(&mut out.shapes, bounds.1, scale, manager, widget);
                     size.cx = (frame.size.x.round() as i32).min(surface.size.cx);
                     size.cy = (frame.size.y.round() as i32).min(surface.size.cy);
                     dock = frame.dock;
@@ -450,7 +451,10 @@ pub fn run() {
                 if minimize && (!auto_enabled || app.editing()) {
                     ShowWindow(hwnd, SW_MINIMIZE);
                 }
-                if app.managing != bounds.1 || layout.maximized != bounds.6 {
+                if app.managing != bounds.1
+                    || layout.maximized != bounds.6
+                    || (!app.managing && app.widget_size(false) != widget)
+                {
                     continue;
                 }
                 if first {
@@ -550,7 +554,7 @@ pub fn run() {
                 }
                 if compact
                     || (pos.x < 56. && pos.y < 85.)
-                    || (pos.y > 485. && !(200.0..=316.).contains(&pos.x))
+                    || (pos.y > widget.y - 75. && !(200.0..=316.).contains(&pos.x))
                 {
                     SetCursor(LoadCursorW(null_mut(), IDC_SIZENS));
                     if message.message == WM_LBUTTONDOWN {

@@ -46,6 +46,7 @@ pub struct Island {
     last: Instant,
     detail: Option<usize>,
     widget_page: usize,
+    widget_count: usize,
 }
 impl Island {
     pub fn new(ctx: &Context) -> Self {
@@ -83,6 +84,7 @@ impl Island {
             last: Instant::now(),
             detail: None,
             widget_page: 0,
+            widget_count: n,
         };
         app.refresh();
         app
@@ -222,6 +224,12 @@ impl Island {
                 self.open = true;
                 ctx.request_repaint();
             }
+            self.widget_count = self
+                .manager
+                .sidebar()
+                .skip(self.widget_page * notch::PAGE)
+                .take(notch::PAGE)
+                .count();
             return;
         }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -238,6 +246,9 @@ impl Island {
 
 #[cfg(windows)]
 impl Island {
+    pub fn widget_size(&self, compact: bool) -> Vec2 {
+        notch::size(self.widget_count, compact)
+    }
     pub fn auto_view(&self, focused: bool) -> automatic::View {
         if self.managing {
             automatic::View::Manager { focused }
