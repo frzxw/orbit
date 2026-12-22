@@ -159,8 +159,12 @@ fn codex_models(id: &str) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
         ["terminal",target,name]=>{terminal::launch(target,name)?;Ok(json!({"started":true,"target":target}))},
+        ["connections"]=>Ok(Value::Array(catalog::MONITORED.iter().zip(profiles::TYPES).map(|(provider,kind)| {
+            let installed=executable::executable(kind).is_some();
+            json!({"provider":provider,"kind":kind,"installed":installed,"profiles":profiles::list(kind).ok().map(|profiles|profiles.len()),"verified":false})
+        }).collect())),
         ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
         ["signin",bin]=>{
             let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;

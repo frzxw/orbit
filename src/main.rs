@@ -22,6 +22,8 @@ mod providers;
 #[cfg(windows)]
 mod sign_in;
 mod terminal;
+#[cfg(windows)]
+mod tools;
 mod ui;
 mod usage_cache;
 
@@ -29,11 +31,11 @@ mod usage_cache;
 fn main() {
     if std::env::args().any(|a| a == "--check-cli") {
         for (i, name) in providers::names(false).iter().enumerate() {
-            if !name.starts_with("Codex ") {
+            let Some((provider, _)) = name.split_once(' ') else {
                 continue;
-            }
+            };
             println!(
-                "Profile {} {}",
+                "Profile {} {provider} {}",
                 i + 1,
                 crate::cli::open(i, true).err().unwrap_or("Ready")
             );
