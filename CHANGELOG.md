@@ -2,6 +2,10 @@
 
 ## [0.5.0](https://github.com/frzxw/orbit/releases/tag/v0.5.0)
 
+Choose **Settings → Notifications** on Windows to test desktop delivery. Orbit uses its app icon, groups simultaneous events and keeps email addresses out of banners. Choose sound or silent delivery, quota events, low quota warnings, renewal reminders and sign-in notices.
+
+Track models per subscription in **Plans → Models**. Select currencies directly from a searchable grid. Claude checks now run at most every five minutes, and Orbit remembers provider retry times across restarts.
+
 Run Codex, Claude Code or Antigravity on a Linux VM, VPS or WSL2 distribution without installing the provider CLI on Windows.
 
 Open **Accounts → Add account → Remote profile**. Check an existing session, or choose **Set up** to install a missing CLI and complete provider sign-in on the destination. After a successful status check, Orbit remembers the host, provider and profile name. Use **Open profile** to return to it.
