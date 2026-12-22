@@ -69,7 +69,7 @@ impl Manager {
         if button(
             ui,
             area(48. - g.x, 169. + g.top, 92., 30.),
-            &format!("{}  ▾", self.currency),
+            &format!("{}    ", self.currency),
             FIELD,
             MINT,
         ) {
@@ -88,6 +88,13 @@ impl Manager {
                 None,
                 &rates,
             ));
+        }
+        let arrow = pos2(116. - g.x, 184. + g.top);
+        for offset in [-4., 4.] {
+            p.line_segment(
+                [arrow + vec2(offset, -2.), arrow + vec2(0., 2.)],
+                Stroke::new(1.6_f32, MINT),
+            );
         }
         text(
             &p,
