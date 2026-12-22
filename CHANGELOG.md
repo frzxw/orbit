@@ -2,10 +2,10 @@
 
 ## [0.4.0](https://github.com/frzxw/orbit/releases/tag/v0.4.0)
 
-Orbit now separates live quota connections from billing presets. Choose from 12 providers or enter your own.
+Orbit now separates live quota connections from billing presets. Search 63 providers or enter your own.
 
 - Check Codex, Claude and Antigravity limits in the widget. Get Windows alerts for observed quota changes and upcoming renewals.
-- Track Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe and v0 costs and renewals. These nine presets have no live quota connection.
+- Track Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe and v0 costs and renewals. These and other billing presets stay out of live quota views.
 - Review suggested prices, convert amounts using ECB reference rates and match receipts from an optional local payment feed. Orbit cannot verify bank transactions.
 - Switch between English and Indonesian, adjust zoom and drag the collapsed sidebar. The widget stays off the taskbar.
 - Open a local profile or start a WSL or SSH terminal. Remote terminals use their own sign-in.
