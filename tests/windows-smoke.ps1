@@ -16,11 +16,11 @@ public struct RECT {public int left,top,right,bottom;}
 '@
 function Send-OrbitClick([int]$x,[int]$y) {
     if(![UITest]::Click($h,$x,$y)){throw 'Could not post click'}
-    Start-Sleep -Milliseconds 140
+    Start-Sleep -Milliseconds 260
 }
 function Send-OrbitText([string]$v) {
  foreach($c in $v.ToCharArray()){[void][UITest]::PostMessage($h,258,[int]$c,0)}
- Start-Sleep -Milliseconds 180
+ Start-Sleep -Milliseconds 260
 }
 $folder=Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 $psi=New-Object Diagnostics.ProcessStartInfo
@@ -42,13 +42,24 @@ try{
  foreach ($kind in 0,1) {
     if ([UITest]::SendMessage($h,127,$kind,0) -eq [IntPtr]::Zero){throw 'Missing window icon'}
  }
- Send-OrbitClick 844 262
- Send-OrbitClick 207 185
- Send-OrbitText 'Sample'
+ Send-OrbitClick 890 39
+ Start-Sleep -Milliseconds 500
+ [void][UITest]::GetWindowRect($h,[ref]$r)
+ $maxWidth=$r.right-$r.left
+ if ($maxWidth -gt 984) {
+    Send-OrbitClick ($maxWidth-[math]::Round(94*[math]::Min($maxWidth/984,($r.bottom-$r.top)/704))) ([math]::Round(39*[math]::Min($maxWidth/984,($r.bottom-$r.top)/704)))
+    Start-Sleep -Milliseconds 400
+    [void][UITest]::GetWindowRect($h,[ref]$r)
+    if ($r.right-$r.left -ne 984){throw "Restore failed"}
+ }else{throw "Maximize failed or insufficient workspace"}
+ Send-OrbitClick 492 472
+ if (!(Test-Path "$folder\Orbit\welcome-seen")){throw "First launch not recorded"}
+ Send-OrbitClick 354 189
+ Send-OrbitClick 237 214
  Send-OrbitClick 474 185
  Send-OrbitText 'alex@example.com'
- Send-OrbitClick 220 267
- Send-OrbitText 'Family Plus'
+ Send-OrbitClick 459 270
+ Send-OrbitClick 245 274
  Send-OrbitClick 792 352
  Send-OrbitClick 480 558
  Send-OrbitClick 210 427
@@ -60,7 +71,7 @@ try{
  $record=(Get-Content -Raw $path|ConvertFrom-Json).subscriptions[0]
  $record|ConvertTo-Json
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
- if($record.plan -ne 'Family Plus' -or $record.cents -ne 1299 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
+ if($record.provider -ne 'Codex' -or $record.plan -ne 'Business' -or $record.cents -ne 1299 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
  Send-OrbitClick 770 39
  $widths=@(foreach ($step in 1..18){[void][UITest]::GetWindowRect($h,[ref]$r);($r.right-$r.left); Start-Sleep -Milliseconds 24})
  Write-Output "Widths $widths"
@@ -72,7 +83,7 @@ try{
  Send-OrbitClick 107 55
  if ((Get-Content -Raw $preference|ConvertFrom-Json) -ne 'remaining'){throw 'Remaining preference'}
  Send-OrbitClick 340 56
- Start-Sleep -Milliseconds 450
+ Start-Sleep -Milliseconds 750
  [void][UITest]::GetWindowRect($h,[ref]$r)
  if ($r.right-$r.left -ne 984){throw 'manager'}
  Send-OrbitClick 150 355
@@ -102,7 +113,7 @@ public class FakeUsage {
 '@
  Send-OrbitClick 865 583
  Send-OrbitClick 730 545
- Start-Sleep -Milliseconds 900
+ Start-Sleep -Milliseconds 1500
  Add-Type -AssemblyName System.Security
  function Get-TestEmail {
     $blob=[IO.File]::ReadAllBytes($file)
@@ -113,8 +124,26 @@ public class FakeUsage {
  Send-OrbitClick 865 583
  Send-OrbitClick 208 545
  Send-OrbitClick 208 545
- Start-Sleep -Milliseconds 450
+ Start-Sleep -Milliseconds 750
  if (Get-TestEmail){throw 'unlink failed'}
+ # Drag the middle of the right edge toward the center.
+ [void][UITest]::PostMessage($h,513,1,(981+(352 -shl 16)))
+ [void][UITest]::PostMessage($h,514,0,(931+(352 -shl 16)))
+ Start-Sleep -Milliseconds 500
+ [void][UITest]::GetWindowRect($h,[ref]$r)
+ if ($r.right-$r.left -ne 884){throw "Resize failed"}
+ # At 884 x 704 the layout is scaled uniformly and centered vertically.
+ Send-OrbitClick 263 35
+ Send-OrbitClick 762 268
+ Send-OrbitClick 318 206
+ [void][UITest]::PostMessage($h,256,27,0)
+ [void][UITest]::PostMessage($h,257,27,0)
+ Start-Sleep -Milliseconds 300
+ Send-OrbitClick 578 594
+ Send-OrbitClick 671 35
+ Start-Sleep -Milliseconds 500
+ [void][UITest]::GetWindowRect($h,[ref]$r)
+ if ($r.right-$r.left -ne 520){throw "Scaled navigation failed"}
  'Orbit smoke passed'
 }finally{
  if(!$p.HasExited){[void]$p.CloseMainWindow()}

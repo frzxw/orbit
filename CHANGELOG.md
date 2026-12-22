@@ -2,6 +2,9 @@
 
 ## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
 
+- Added a first-run guide, a resizable manager and controls for maximizing and restoring the window.
+- Added editable selectors and billing suggestions based on saved plans.
+- Updated the window controls and clarified account and billing actions.
 - Added a saved choice between remaining and used quota in the widget and pill.
 - Limited Orca readings to passive mode to keep older samples separate from live provider data.
 - Added a monochrome Orbit mark, Windows icons, executable metadata and a shared interface palette.

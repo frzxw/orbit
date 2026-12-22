@@ -30,7 +30,13 @@ impl Transition {
             start: Instant::now(),
         }
     }
-    pub fn frame(&self, target: &mut Vec<ClippedShape>, manager: bool, scale: f32) -> Frame {
+    pub fn frame(
+        &self,
+        target: &mut Vec<ClippedShape>,
+        manager: bool,
+        scale: f32,
+        layout: Vec2,
+    ) -> Frame {
         let progress =
             (self.start.elapsed().as_secs_f32() / if manager { 0.29 } else { 0.255 }).min(1.);
         let phase = if manager { 1. - progress } else { progress };
@@ -40,7 +46,7 @@ impl Transition {
         } else {
             (self.source_scale, scale)
         };
-        let size = ui::SIZE * ms * (1. - t) + ui::OPEN * ws * t;
+        let size = layout * ms * (1. - t) + ui::OPEN * ws * t;
         let frame = Frame {
             size,
             dock: t,
@@ -98,7 +104,7 @@ impl Transition {
                 target.push(item);
             }
         };
-        paint(first, ui::SIZE, 1. - ease((phase - 0.05) / 0.58));
+        paint(first, layout, 1. - ease((phase - 0.05) / 0.58));
         paint(last, ui::OPEN, ease((phase - 0.35) / 0.59));
         frame
     }
