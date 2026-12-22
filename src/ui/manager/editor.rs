@@ -5,8 +5,6 @@ pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
     manual_cost: bool,
-    list_price: bool,
-    filled: bool,
     calendar: Option<Calendar>,
     start: String,
     renew: String,
@@ -14,30 +12,36 @@ pub(super) struct Editor {
     confirm: bool,
     error: String,
 }
+impl Entry {
+    fn list_price(&self) -> Option<u64> {
+        let s = &self.record;
+        s.currency
+            .trim()
+            .eq_ignore_ascii_case("USD")
+            .then(|| crate::catalog::usd(&s.provider, self.plan(), s.cycle == Cycle::Yearly))?
+    }
+}
+
 impl Editor {
     pub(super) fn provider(&mut self, name: String) {
         self.entry.record.provider = name;
     }
     pub(super) fn new(entry: Entry) -> Self {
         let s = &entry.record;
+        let list = entry.list_price();
         Self {
             start: s.started.map(|v| v.to_string()).unwrap_or_default(),
             renew: s.anchor.map(|v| v.to_string()).unwrap_or_default(),
-            price: s
-                .cents
-                .map(|c| format!("{}.{:02}", c / 100, c % 100))
-                .unwrap_or_default(),
+            price: s.cents.or(list).map(price_text).unwrap_or_default(),
             picker: None,
-            manual_cost: entry.index.is_some(),
-            list_price: false,
-            filled: false,
+            manual_cost: s.cents.is_some() && s.cents != list,
             entry,
             calendar: None,
             confirm: false,
             error: String::new(),
         }
     }
-    fn choose(&mut self, field: Field, value: String, store: &Store) {
+    fn choose(&mut self, field: Field, value: String) {
         let s = &mut self.entry.record;
         match field {
             Field::Provider => {
@@ -51,66 +55,22 @@ impl Editor {
                 s.email = value;
                 return;
             }
-            Field::Currency => {
-                if self.filled && !self.manual_cost && value != s.currency {
-                    self.price.clear();
-                    self.filled = false;
-                    self.list_price = false;
-                }
-                s.currency = value;
-                self.manual_cost = true;
-                return;
-            }
+            Field::Currency => s.currency = value,
             Field::Price => {
                 self.price = value;
                 self.manual_cost = true;
-                return;
             }
         }
-        self.autofill(store);
+        self.autofill();
     }
-    fn autofill(&mut self, store: &Store) {
-        if self.manual_cost {
-            return;
-        }
-        let s = &mut self.entry.record;
-        if self.filled {
-            self.price.clear();
-            s.currency = "USD".into();
-            if !self.list_price {
-                s.cycle = Cycle::Monthly;
-            }
-            self.list_price = false;
-            self.filled = false;
-        }
-        if s.plan.trim().is_empty() {
-            return;
-        }
-        if let Some(item) = store.items.iter().rev().find(|i| {
-            i.provider.eq_ignore_ascii_case(s.provider.trim())
-                && i.plan.eq_ignore_ascii_case(s.plan.trim())
-                && i.cents.is_some()
-        }) {
-            let c = item.cents.unwrap_or_default();
-            self.price = format!("{}.{:02}", c / 100, c % 100);
-            s.currency.clone_from(&item.currency);
-            s.cycle = item.cycle;
-            self.filled = true;
-        } else {
-            self.suggest_list_price();
+    fn autofill(&mut self) {
+        if !self.manual_cost {
+            self.price = self.entry.list_price().map(price_text).unwrap_or_default();
         }
     }
-    fn suggest_list_price(&mut self) {
-        let s = &self.entry.record;
-        if self.manual_cost || s.currency != "USD" {
-            return;
-        }
-        let cents = crate::catalog::usd(&s.provider, &s.plan, s.cycle == Cycle::Yearly);
-        self.price = cents
-            .map(|c| format!("{}.{:02}", c / 100, c % 100))
-            .unwrap_or_default();
-        self.list_price = cents.is_some();
-        self.filled = self.list_price;
+    fn reset_price(&mut self) {
+        self.manual_cost = false;
+        self.autofill();
     }
     fn save(&self, store: &mut Store, delete: bool) -> Result<(), String> {
         let mut items = store.items.clone();
@@ -166,7 +126,7 @@ impl Editor {
                 let field = picker.field;
                 self.picker = None;
                 if let Some(value) = choice {
-                    self.choose(field, value, store);
+                    self.choose(field, value);
                 }
                 ui.ctx().request_repaint();
             }
@@ -266,7 +226,7 @@ impl Editor {
                 self.calendar = Some(Calendar::new(renewal, value));
             }
         }
-        let mut clear_price = false;
+
         for (field, r, value, hint) in [
             (
                 Field::Price,
@@ -282,18 +242,16 @@ impl Editor {
             ),
         ] {
             let (typed, clicked) = field.input(ui, r, value, hint);
-            if typed && field == Field::Currency && self.filled && !self.manual_cost {
-                self.filled = false;
-                self.list_price = false;
-                clear_price = true;
+            if typed {
+                if field == Field::Price {
+                    self.manual_cost = true;
+                } else {
+                    changed = true;
+                }
             }
-            self.manual_cost |= typed;
             if clicked {
                 pick = Some(field)
             }
-        }
-        if clear_price {
-            self.price.clear();
         }
         text(&p, 499., 396., "Billing cycle", 13., GRAY);
         if let Some(i) = segments(
@@ -305,19 +263,7 @@ impl Editor {
             let cycle = [Cycle::Monthly, Cycle::Yearly][i];
             if s.cycle != cycle {
                 s.cycle = cycle;
-                if !self.manual_cost {
-                    self.price.clear();
-                    self.filled = false;
-                    self.list_price = false;
-                    if s.currency == "USD"
-                        && let Some(c) =
-                            crate::catalog::usd(&s.provider, &s.plan, cycle == Cycle::Yearly)
-                    {
-                        self.price = format!("{}.{:02}", c / 100, c % 100);
-                        self.list_price = true;
-                        self.filled = true;
-                    }
-                }
+                changed = true;
             }
         }
         field(
@@ -329,6 +275,11 @@ impl Editor {
             &mut s.notes,
             "Workspace or renewal details",
         );
+        if changed {
+            self.autofill();
+            ui.ctx().request_repaint();
+        }
+        let s = &self.entry.record;
         if let Some(field) = pick {
             self.picker = Some(Picker::new(
                 field,
@@ -357,21 +308,50 @@ impl Editor {
                 13.,
                 RED,
             );
+        } else if let Some(cents) = self.entry.list_price() {
+            if self.manual_cost {
+                text(
+                    &p,
+                    148.,
+                    565.,
+                    "Custom price. Check your total before saving.",
+                    13.,
+                    GRAY,
+                );
+                if button(
+                    ui,
+                    area(610., 546., 226., 38.),
+                    &format!("Use list price · ${}", price_text(cents)),
+                    FIELD,
+                    MINT,
+                ) {
+                    self.reset_price();
+                    ui.ctx().request_repaint();
+                    return false;
+                }
+            } else {
+                text(
+                    &p,
+                    148.,
+                    565.,
+                    "US list price before tax. Edit the amount to apply a discount.",
+                    13.,
+                    GRAY,
+                );
+            }
         } else {
-            text(
-                &p,
-                148.,
-                565.,
-                if self.list_price && !self.manual_cost {
-                    "US list price for one user. Check your currency, tax and discounts before saving."
-                } else if self.filled && !self.manual_cost {
-                    "Billing copied from a saved plan. Check the price and cycle before saving."
-                } else {
-                    "Orbit saves these details on this PC. Manage payments with your provider."
-                },
-                13.,
-                GRAY,
-            );
+            let message = if self.entry.plan().eq_ignore_ascii_case("Business")
+                && ["Codex", "ChatGPT"]
+                    .iter()
+                    .any(|p| s.provider.eq_ignore_ascii_case(p))
+            {
+                "Choose Business Standard or Business Premium to see the price per seat."
+            } else if self.price.is_empty() {
+                "Enter the amount on your invoice or leave the price blank."
+            } else {
+                "Orbit saves these details on this PC. Manage payments with your provider."
+            };
+            text(&p, 148., 565., message, 13., GRAY);
         }
         let mut delete = false;
         if self.entry.index.is_some()
@@ -431,10 +411,6 @@ impl Editor {
                 Err(e) => self.error = e,
             }
         }
-        if changed {
-            self.autofill(store);
-            ui.ctx().request_repaint();
-        }
         false
     }
 }
@@ -459,30 +435,59 @@ mod tests {
         assert_eq!(manager.entries(&names, &plans)[0].plan(), "Business");
     }
 
+    fn linked(plan: &str) -> Entry {
+        Manager::default()
+            .entries(&["Claude alex@example.com".into()], &[Some(plan.into())])
+            .remove(0)
+    }
+
     #[test]
-    fn suggestions_respect_provider_and_manual_billing() {
-        let names = crate::providers::names(true);
-        let mut manager = Manager::default();
-        let mut editor = Editor::new(manager.entries(&names, &vec![None; names.len()]).remove(0));
-        manager.store.items.push(Subscription {
-            provider: "Claude".into(),
-            plan: "Pro".into(),
-            cents: Some(1299),
-            currency: "EUR".into(),
-            cycle: Cycle::Yearly,
-            ..Default::default()
-        });
-        editor.choose(Field::Plan, "Pro".into(), &manager.store);
+    fn detected_plan_fills_without_pinning_the_plan_or_saving() {
+        let mut editor = Editor::new(linked("Pro"));
+        assert_eq!(editor.price, "20.00");
+        assert!(editor.entry.record.plan.is_empty());
+        assert!(editor.entry.record.cents.is_none());
+        editor.choose(Field::Plan, "Max 5x".into());
+        assert_eq!(editor.price, "100.00");
+        editor.choose(Field::Plan, String::new());
+        assert_eq!(editor.price, "20.00");
+    }
+
+    #[test]
+    fn saved_discounts_survive_edits_and_can_be_reset() {
+        for amount in [0, 1299] {
+            let mut entry = linked("Pro");
+            entry.index = Some(0);
+            entry.record.cents = Some(amount);
+            let mut editor = Editor::new(entry);
+            editor.choose(Field::Plan, "Max 5x".into());
+            assert_eq!(editor.price, price_text(amount));
+            editor.reset_price();
+            assert_eq!(editor.price, "100.00");
+            editor.choose(Field::Price, "14.99".into());
+            editor.choose(Field::Plan, "Pro".into());
+            assert_eq!(editor.price, "14.99");
+        }
+    }
+
+    #[test]
+    fn automatic_prices_follow_currency_and_cycle_without_guessing() {
+        let mut entry = linked("Pro");
+        entry.index = Some(0);
+        entry.record.cents = Some(2000);
+        let mut editor = Editor::new(entry);
+        editor.entry.record.cycle = Cycle::Yearly;
+        editor.autofill();
+        assert_eq!(editor.price, "200.00");
+        editor.choose(Field::Currency, "IDR".into());
         assert_eq!(editor.price, "");
-        editor.choose(Field::Provider, "Claude".into(), &manager.store);
-        editor.choose(Field::Plan, "Pro".into(), &manager.store);
-        assert_eq!(editor.price, "12.99");
-        assert_eq!(editor.entry.record.currency, "EUR");
-        assert_eq!(editor.entry.record.cycle, Cycle::Yearly);
-        editor.choose(Field::Plan, "Team".into(), &manager.store);
+        editor.choose(Field::Currency, "usd".into());
+        assert_eq!(editor.price, "200.00");
+        editor.choose(Field::Plan, "Max 5x".into());
         assert!(editor.price.is_empty());
-        editor.choose(Field::Price, "14.99".into(), &manager.store);
-        editor.choose(Field::Plan, "Pro".into(), &manager.store);
-        assert_eq!(editor.price, "14.99");
+        editor.choose(Field::Plan, "Free".into());
+        assert_eq!(editor.price, "0.00");
+        editor.choose(Field::Plan, "Enterprise".into());
+        assert!(editor.price.is_empty());
     }
 }

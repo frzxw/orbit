@@ -4,17 +4,23 @@ Orbit keeps provider names, plan suggestions and billing estimates in [the catal
 
 ## Price sources
 
-Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Orbit does not convert currencies. Saved billing details take priority over public estimates.
+Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Orbit does not convert currencies. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
 
 | Provider | Public reference | Interpretation |
 | --- | --- | --- |
 | ChatGPT and Codex | [Individual plans](https://openai.com/chatgpt/pricing/), [Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), [Business seats](https://help.openai.com/en/articles/8792536-managing-billing-and-seats-in-chatgpt-business) | Standard and Premium have different monthly and annual rates. A generic Business response does not establish the seat. A single subscription can cover both products. Record it once. |
-| Claude | [Pro](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Max 5x and 20x are different monthly tiers. API charges are separate. |
+| Claude | [Pro](https://claude.com/pricing), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Max 5x and 20x are different monthly tiers. API charges are separate. |
 | Google AI | [Google One plans](https://one.google.com/about/google-ai-plans/) | Plus, Pro and Ultra variants are separate. Trials have no assumed renewal price or guaranteed model access. |
 | Cursor | [Plan comparison](https://prod.cursor.com/help/account-and-billing/pricing) | Monthly prices apply to the selected tier. Check region and included usage. |
 | Grok Build | [X subscription](https://docs.x.ai/x-subscription/pricing) | Individual monthly and annual prices. Existing Cursor and SuperGrok subscriptions may have different terms. |
 | Kiro | [Individual plans](https://kiro.dev/pricing/) | Free, Pro, Pro+, Pro Max and Power use monthly list prices. |
-| GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | A monthly fee differs from the amount of included usage credits. |
+| GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | [Business and Enterprise](https://docs.github.com/en/copilot/concepts/billing-and-usage/organizations-and-enterprises/seats-and-billing-cycles) use per-seat rates. |
+| Perplexity | [Pro](https://www.perplexity.ai/hub), [Max](https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max) | Annual billing depends on the purchase channel. |
+| Midjourney | [Plan comparison](https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans) | Annual prices use the discounted yearly invoice. |
+| ElevenLabs | [Subscription pricing](https://elevenlabs.io/pricing) | Recurring prices exclude first-month promotions. |
+| OpenCode | [Go and Go Plus](https://opencode.ai/go) | Monthly individual prices before tax. |
+| Mistral Vibe | [Vibe pricing](https://mistral.ai/pricing/) | Pro and Team monthly prices before tax. |
+| v0 | [Business](https://v0.app/pricing) | Monthly price per user. |
 
 Use `orbit-cli catalog` to read the bundled snapshot. Unknown rates are JSON null. When changing a rate, verify the seller page and update the review date, cycle and unit tests. Check your invoice before saving. The catalog does not update over the network.
 

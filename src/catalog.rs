@@ -104,7 +104,7 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("OpenAI API", &["Pay as you go", "Enterprise"]),
     ("Anthropic API", &["Pay as you go", "Enterprise"]),
     ("Google AI Studio", &["Free", "Pay as you go"]),
-    ("OpenCode", &["Go", "Zen", "Custom"]),
+    ("OpenCode", &["Go", "Go Plus", "Zen", "Custom"]),
     ("Pi", &["Custom"]),
     ("Muse Code", &["Custom"]),
     ("Hermes Agent", &["Custom"]),
@@ -170,34 +170,54 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     if provider.trim().eq_ignore_ascii_case("Cursor") && annual {
         return None;
     }
+    if tier == "Free" {
+        return Some(0);
+    }
+    // Explicit annual invoices, never a multiple of the monthly cost.
+    let rates = match (name, tier) {
+        ("Claude" | "Perplexity", "Pro") => Some((2000, 20000)),
+        ("Perplexity", "Max") => Some((20000, 200000)),
+        ("Midjourney", "Basic") => Some((1000, 9600)),
+        ("Midjourney", "Standard") => Some((3000, 28800)),
+        ("Midjourney", "Pro") => Some((6000, 57600)),
+        ("Midjourney", "Mega") => Some((12000, 115200)),
+        ("ElevenLabs", "Starter") => Some((600, 6000)),
+        ("ElevenLabs", "Creator") => Some((2200, 22000)),
+        ("ElevenLabs", "Pro") => Some((9900, 99000)),
+        ("ElevenLabs", "Scale") => Some((29900, 299000)),
+        ("ElevenLabs", "Business") => Some((99000, 990000)),
+        ("Grok Build", "Plus") => Some((800, 8000)),
+        ("Grok Build", "Premium") => Some((3000, 30000)),
+        ("Grok Build", "Super") => Some((10000, 100000)),
+        ("Grok Build", "Ultra") => Some((20000, 200000)),
+        ("Codex" | "ChatGPT", "Business Standard") => Some((2500, 24000)),
+        ("Codex" | "ChatGPT", "Business Premium") => Some((12500, 120000)),
+        _ => None,
+    };
+    if let Some((month, year)) = rates {
+        return Some(if annual { year } else { month });
+    }
     if annual {
-        return match (name, tier) {
-            ("Grok Build", "Plus") => Some(8000),
-            ("Grok Build", "Premium") => Some(30000),
-            ("Grok Build", "Super") => Some(100000),
-            ("Grok Build", "Ultra") => Some(200000),
-            ("Codex" | "ChatGPT", "Business Standard") => Some(24000),
-            ("Codex" | "ChatGPT", "Business Premium") => Some(120000),
-            _ => None,
-        };
+        return None;
     }
     Some(match (name, tier) {
-        (_, "Free") => 0,
-        ("Grok Build", "Plus") => 800,
-        ("Grok Build", "Premium") => 3000,
-        ("Grok Build", "Super") => 10000,
+        ("GitHub Copilot", "Business") => 1900,
+        ("GitHub Copilot", "Enterprise") => 3900,
+        ("OpenCode", "Go") => 1000,
+        ("OpenCode", "Go Plus") => 4000,
+        ("Mistral Vibe", "Pro") => 1499,
+        ("Mistral Vibe", "Team") => 2499,
+        ("v0", "Business") => 10000,
         ("Kiro", "Pro") => 2000,
         ("Kiro", "Pro+") => 4000,
         ("Kiro", "Pro Max") => 10000,
         ("Kiro", "Power") => 20000,
         ("Codex" | "ChatGPT", "Go") => 800,
-        ("Codex" | "ChatGPT", "Plus") | ("Claude" | "Grok Build", "Pro") => 2000,
-        ("Codex" | "ChatGPT", "Business Standard") => 2500,
-        ("Codex" | "ChatGPT", "Business Premium") => 12500,
+        ("Codex" | "ChatGPT", "Plus") | ("Grok Build", "Pro") => 2000,
         ("Codex" | "ChatGPT", "Pro 100") | ("Claude", "Max 5x") | ("GitHub Copilot", "Max") => {
             10000
         }
-        ("Codex" | "ChatGPT", "Pro 200") | ("Claude", "Max 20x") | ("Grok Build", "Ultra") => 20000,
+        ("Codex" | "ChatGPT", "Pro 200") | ("Claude", "Max 20x") => 20000,
         ("Codex" | "ChatGPT", "Pro 500") => 50000,
         ("Gemini" | "Antigravity", "Google AI Plus") => 499,
         ("Gemini" | "Antigravity", "Google AI Pro") => 1999,
@@ -233,7 +253,11 @@ mod tests {
     #[test]
     fn no_guesses() {
         assert_eq!(usd("Codex", "Business", false), None);
-        assert_eq!(usd("Claude", "Pro", true), None);
+        assert_eq!(usd("Claude", "Pro", true), Some(20000));
+        assert_eq!(usd("Midjourney", "Basic", true), Some(9600));
+        assert_eq!(usd("ElevenLabs", "Starter", false), Some(600));
+        assert_eq!(usd("OpenCode", "Go Plus", false), Some(4000));
+        assert_eq!(usd("Perplexity", "Max", true), Some(200000));
         assert_eq!(usd("Antigravity", "Google AI Pro Trial", false), None);
         assert_eq!(usd("Codex", "Business Premium", true), Some(120000));
         assert_eq!(usd("codex", "plus", false), Some(2000));
