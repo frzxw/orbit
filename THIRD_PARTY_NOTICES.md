@@ -19,7 +19,7 @@ The following inventory covers the Windows build and its build dependencies. Eac
 | [ahash 0.8.17](https://crates.io/crates/ahash/0.8.17) | MIT OR Apache-2.0 |
 | [arrayvec 0.7.9](https://crates.io/crates/arrayvec/0.7.9) | MIT OR Apache-2.0 |
 | [autocfg 1.5.2](https://crates.io/crates/autocfg/1.5.2) | Apache-2.0 OR MIT |
-| [base64 0.22.1](https://crates.io/crates/base64/0.22.1) | MIT OR Apache-2.0 |
+| [base64 0.23.1](https://crates.io/crates/base64/0.23.1) | MIT OR Apache-2.0 |
 | [bitflags 2.13.2](https://crates.io/crates/bitflags/2.13.2) | MIT OR Apache-2.0 |
 | [bytemuck 1.25.2](https://crates.io/crates/bytemuck/1.25.2) | Zlib OR Apache-2.0 OR MIT |
 | [bytemuck_derive 1.12.1](https://crates.io/crates/bytemuck_derive/1.12.1) | Zlib OR Apache-2.0 OR MIT |
@@ -86,8 +86,9 @@ The following inventory covers the Windows build and its build dependencies. Eac
 | [vello_cpu 0.0.6](https://crates.io/crates/vello_cpu/0.0.6) | Apache-2.0 OR MIT |
 | [version_check 0.9.5](https://crates.io/crates/version_check/0.9.5) | MIT/Apache-2.0 |
 | [windows-link 0.2.1](https://crates.io/crates/windows-link/0.2.1) | MIT OR Apache-2.0 |
+| [windows-link 0.101.0](https://crates.io/crates/windows-link/0.101.0) | MIT OR Apache-2.0 |
 | [winresource 0.1.34](https://crates.io/crates/winresource/0.1.34) | MIT |
-| [windows-sys 0.61.2](https://crates.io/crates/windows-sys/0.61.2) | MIT OR Apache-2.0 |
+| [windows-sys 0.101.0](https://crates.io/crates/windows-sys/0.101.0) | MIT OR Apache-2.0 |
 | [zerocopy 0.8.66](https://crates.io/crates/zerocopy/0.8.66) | BSD-2-Clause OR Apache-2.0 OR MIT |
 | [zlib-rs 0.6.10](https://crates.io/crates/zlib-rs/0.6.10) | Zlib |
 | [zmij 1.0.23](https://crates.io/crates/zmij/1.0.23) | MIT |
@@ -644,7 +645,7 @@ DEALINGS IN THE SOFTWARE.
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2015 Alice Maz
+Copyright (c) 2025 Alice Maz, Marshall Pierce
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
