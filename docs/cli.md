@@ -74,7 +74,7 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Kimi | [Kimi CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command) |
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
-Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.
+Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for both curated pages. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.
 
 ## WSL and SSH terminals
 
