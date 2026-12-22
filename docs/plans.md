@@ -4,7 +4,7 @@ Orbit keeps provider names, plan suggestions and billing estimates in [the catal
 
 ## Provider selection
 
-The first page keeps 12 coding and chat suggestions together. The next 12 cover design, collaboration, media, app development and hosting. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
+The first page keeps 12 coding and chat suggestions together. The second page covers design, collaboration, media, app development and hosting. The third page covers coding agents, chat and inference. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
 
 ## Price sources
 
@@ -21,6 +21,11 @@ Reviewed on 22 December 2026. Estimates use US web pricing for one user before t
 | GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | [Business and Enterprise](https://docs.github.com/en/copilot/concepts/billing-and-usage/organizations-and-enterprises/seats-and-billing-cycles) use per-seat rates. |
 | Perplexity | [Pro](https://www.perplexity.ai/hub), [Max](https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max) | Annual billing depends on the purchase channel. |
 | Midjourney | [Plan comparison](https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans) | Annual prices use the discounted yearly invoice. |
+| [JetBrains AI](https://www.jetbrains.com/store/ai/) and [Ollama](https://ollama.com/pricing) | [JetBrains monthly limits](https://www.jetbrains.com/help/ai-assistant/licensing-and-subscriptions.html) | Individual annual prices are full invoices. Ollama usage charges are separate. |
+| [Devin](https://devin.ai/pricing), [Factory](https://factory.ai/pricing) and [Augment Code](https://www.augmentcode.com/pricing) | Provider pricing pages | Devin Teams and Augment prices apply to the team. Enter the Factory Teams invoice including seats. |
+| [Bolt](https://bolt.new/pricing) and [Lovable](https://lovable.dev/pricing) | Provider pricing pages | Starting monthly allowances. Bolt Teams uses one paid seat. |
+| [Hugging Face](https://huggingface.co/pricing) and [MiniMax](https://platform.minimax.io/subscribe/token-plan) | Provider pricing pages | Monthly membership and token plan estimates exclude additional compute. |
+| [Kimi](https://www.kimi.com/en/help/membership/membership-pricing), [Z.ai](https://zcode.z.ai/pricing.html), [Poe](https://help.poe.com/hc/en-us/articles/19945140063636-Poe-Purchases-FAQs) and [OpenRouter](https://openrouter.ai/pricing) | Provider pricing pages | Enter the actual invoice for regional plans, promotions, points or variable usage. Kimi includes legacy renewal options. |
 | Higgsfield | [Plan guide](https://higgsfield.ai/blog/higgsfield-pricing-explained) | Starter and Plus have monthly estimates. Enter the actual Ultra price for your credit allowance. |
 | InstaBox | [Pricing](https://instabox.sh/pricing) | Monthly base fees exclude metered compute and storage. Use the invoice for total expenses. |
 | Figma | [Seat prices](https://www.figma.com/pricing/) | Choose Full, Dev or Collab for one seat. Annual totals use twelve months of the annual rate. |

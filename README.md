@@ -57,7 +57,7 @@ For JSON output, run `./target/release/orbit-cli catalog` for plan suggestions o
 
 ## Subscriptions and renewals
 
-Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. The first page keeps 12 familiar coding and chat tools in place. Select **Next** for 12 more subscriptions or search both pages. Orbit remembers custom entries.
+Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. The first page keeps 12 familiar coding and chat tools in place. Select **Next** for two more pages or search all 36 providers. Orbit remembers custom entries.
 
 | Use | Providers |
 | --- | --- |
@@ -66,6 +66,8 @@ Open **Plans → Add subscription**. Search the provider picker or type a custom
 | Design and productivity | Figma, Notion, Canva |
 | Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, ElevenLabs, Suno |
 | Development and hosting | InstaBox, Lovable, Replit |
+| Coding and automation | JetBrains AI, Devin, Bolt, Factory, Augment Code |
+| Models, chat and inference | Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe, OpenRouter |
 
 The [selection criteria](docs/plans.md#provider-selection) reflect developer adoption and consumer use. Type another name to track a different subscription. Existing records keep their original prices and renewal dates.
 
