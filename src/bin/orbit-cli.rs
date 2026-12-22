@@ -5,6 +5,8 @@ mod catalog;
 mod estimate;
 #[path = "../profiles.rs"]
 mod profiles;
+#[path = "../terminal.rs"]
+mod terminal;
 #[path = "../tools.rs"]
 mod tools;
 use serde_json::{Value, json};
@@ -148,7 +150,8 @@ fn codex_models(id: &str) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","subscriptions","estimate"]})),
+        ["terminal",target,name]=>{terminal::launch(target,name)?;Ok(json!({"started":true,"target":target}))},
         ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
         ["signin",bin]=>{
             let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;

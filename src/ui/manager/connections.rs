@@ -30,6 +30,8 @@ pub(crate) struct Connections {
     detected: Vec<&'static str>,
     pub manual: Option<String>,
     profiles: bool,
+    destination: usize,
+    host: String,
     kind: usize,
     profile: String,
     available: Vec<String>,
@@ -90,7 +92,7 @@ impl Connections {
                 None
             }
             Ok(Completed::Opened) => {
-                self.note = Some(("Codex opened in a separate terminal.", false));
+                self.note = Some(("CLI opened in a separate terminal.", false));
                 None
             }
             Err(error) => {
@@ -115,7 +117,7 @@ impl Connections {
         self.progress = match action {
             Action::Link => "Checking quota and linking the account…",
             Action::Unlink => "Unlinking the account…",
-            Action::Open => "Opening Codex…",
+            Action::Open => "Opening CLI…",
             Action::Login(pairing) => {
                 self.pairing = pairing;
                 "Waiting for sign-in in the provider terminal…"
@@ -201,12 +203,61 @@ impl Connections {
     fn profile_view(&mut self, ui: &mut Ui) {
         let p = ui.painter().clone();
         text(&p, 148., 110., "Open a profile", 27., WHITE);
-        if let Some(i) = segments(
-            ui,
-            area(148., 154., 688., 44.),
-            &["Codex", "Claude", "Antigravity CLI", "Antigravity app"],
-            self.kind,
-        ) {
+        if self.selected.is_none()
+            && let Some(i) = segments(
+                ui,
+                area(455., 88., 381., 44.),
+                &["Windows", "WSL2", "SSH"],
+                self.destination,
+            )
+            && i != self.destination
+        {
+            self.destination = i;
+            self.host.clear();
+            self.note = None;
+        }
+        if self.destination != 0 {
+            let ssh = self.destination == 2;
+            field(
+                ui,
+                148.,
+                226.,
+                688.,
+                if ssh { "SSH host" } else { "WSL distribution" },
+                &mut self.host,
+                if ssh { "user@server" } else { "default" },
+            );
+            text(
+                &p,
+                148.,
+                320.,
+                "Use the account already signed in on the destination.",
+                14.,
+                GRAY,
+            );
+            if button(ui, area(148., 572., 110., 44.), "Back", FIELD, WHITE)
+                || ui.input(|i| i.key_pressed(Key::Escape))
+            {
+                self.profiles = false;
+                self.note = None;
+            } else if button(ui, area(638., 572., 198., 44.), "Open terminal", MINT, BG) {
+                self.note = Some(
+                    match crate::terminal::launch(if ssh { "ssh" } else { "wsl" }, &self.host) {
+                        Ok(()) => ("Terminal started.", false),
+                        Err(e) => (e, true),
+                    },
+                );
+            }
+            return;
+        }
+        if self.selected.is_none()
+            && let Some(i) = segments(
+                ui,
+                area(148., 154., 688., 44.),
+                &["Codex", "Claude", "Antigravity CLI", "Antigravity app"],
+                self.kind,
+            )
+        {
             self.kind = i;
             self.load_profiles();
         }
@@ -276,6 +327,33 @@ impl Connections {
         {
             self.profiles = false;
             self.note = None;
+            return;
+        }
+        if self.selected.is_some() {
+            if button(ui, area(664., 572., 172., 44.), "Check session", MINT, BG) {
+                #[cfg(windows)]
+                {
+                    let id = self.profile.trim();
+                    if !self.available.iter().any(|s| s == id) {
+                        self.note = Some(("Select a provider profile first.", true));
+                        return;
+                    }
+                    self.folder = if self.kind == 0 {
+                        crate::profiles::folder("codex", id)
+                            .ok()
+                            .flatten()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_default()
+                    } else {
+                        id.into()
+                    };
+                    self.profiles = false;
+                    if let Some(i) = self.selected {
+                        let name = self.provider.clone();
+                        self.start(i, Action::Inspect, &name, false);
+                    }
+                }
+            }
             return;
         }
         let login = button(
@@ -515,7 +593,7 @@ impl Connections {
                 ui,
                 148.,
                 252.,
-                688.,
+                520.,
                 if codex {
                     "Codex profile folder"
                 } else {
@@ -528,6 +606,21 @@ impl Connections {
                     "default"
                 },
             );
+            if button(ui, area(680., 267., 156., 44.), "Use profile", FIELD, MINT) && !self.busy() {
+                self.provider = name.clone();
+                self.kind = if codex {
+                    0
+                } else if agy {
+                    2
+                } else {
+                    1
+                };
+                self.destination = 0;
+                self.profiles = true;
+                self.load_profiles();
+                self.note = None;
+                return;
+            }
             text(
                 &p,
                 148.,
@@ -698,8 +791,7 @@ impl Connections {
                 14.,
                 if status == "Connected" { MINT } else { GRAY },
             );
-            if name.starts_with("Codex ")
-                && linked
+            if linked
                 && button(
                     ui,
                     area(658. + g.x, y - 22., 128., 44.),

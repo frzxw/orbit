@@ -57,10 +57,26 @@ pub fn login(folder: &str) -> Result<std::process::Child> {
 }
 pub fn open(slot: usize, check_only: bool) -> Result<()> {
     let profiles = native::profiles().ok_or("Link this account first.")?;
-    let expected = profiles
-        .get(slot)
-        .filter(|v| v["provider"] == "Codex")
-        .ok_or("Select a linked Codex account.")?;
+    let expected = profiles.get(slot).ok_or("Link this account first.")?;
+    if expected["provider"] != "Codex" {
+        let kind = match expected["provider"].as_str() {
+            Some("Claude") => "claude",
+            Some("Antigravity") => "agy",
+            _ => return Err("Unsupported provider."),
+        };
+        if accounts::current_session(expected).is_none() {
+            return Err("The active session no longer matches. Check the account again.");
+        }
+        let id = expected["home"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("default");
+        return if check_only {
+            Ok(())
+        } else {
+            crate::profiles::launch(kind, id, false)
+        };
+    }
     let index = expected["cache_index"]
         .as_u64()
         .unwrap_or(slot as u64)
