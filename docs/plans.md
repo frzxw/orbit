@@ -4,7 +4,11 @@ Orbit keeps provider names, plan suggestions and billing estimates in [the catal
 
 ## Provider selection
 
-The first page keeps 12 coding and chat suggestions together. The second page covers design, collaboration, media, app development and hosting. The third page covers coding agents, chat and inference. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
+The first page keeps 12 coding and chat suggestions together. The second page covers design, collaboration, media, app development and hosting. The third page covers coding agents, chat and inference. The fourth includes agent tools and metered APIs. We compared the integration lists in [OpenBot](https://github.com/openbot-hub/openbot/blob/main/docs/architecture/providers.md), [Orca](https://github.com/stablyai/orca), [T3 Code](https://github.com/pingdotgg/t3code) and [Vibe Kanban](https://vibekanban.com/docs/settings). Search also includes services outside these four pages.
+
+Check [Manus tiers](https://help.manus.im/en/articles/11711111-what-is-the-current-membership-pricing-for-manus), [Kilo Pass credits](https://kilo.ai/pricing/kilo-pass/) and [Groq billing](https://console.groq.com/docs/billing-faqs) against your invoice. Enter the amount for your billing period and update it when usage changes. Orbit does not import metered charges automatically.
+
+We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
 
 ## Price sources
 
