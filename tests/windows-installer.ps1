@@ -3,7 +3,20 @@ param(
     [Parameter(Mandatory)][string]$Executable
 )
 $ErrorActionPreference = 'Stop'
-$folder = Join-Path $env:TEMP ("Orbit setup " + [guid]::NewGuid())
+$destination = Join-Path $env:TEMP ("Orbit setup " + [guid]::NewGuid())
+# Windows Shell expands 8.3 paths such as RUNNER~1 in shortcut targets.
+Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OrbitSetupPaths {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint GetLongPathName(string path, StringBuilder result, int length);
+}
+"@
+$expanded = New-Object System.Text.StringBuilder 32768
+$length = [OrbitSetupPaths]::GetLongPathName($env:TEMP, $expanded, $expanded.Capacity)
+if (!$length -or $length -ge $expanded.Capacity) { throw 'Cannot resolve temporary directory' }
+$folder = Join-Path $expanded.ToString() (Split-Path $destination -Leaf)
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Orbit.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Orbit.lnk'
 $shell = New-Object -ComObject WScript.Shell
@@ -17,7 +30,7 @@ try {
     Set-Content $sentinel 'unrelated file'
     $license = Join-Path $folder 'LICENSE'
     Set-Content $license 'existing license'
-    $blocked = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S /D=$folder" -Wait -PassThru
+    $blocked = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S /D=$destination" -Wait -PassThru
     if ($blocked.ExitCode -eq 0 -or (Test-Path $key) -or (Test-Path $binary) -or (Get-Content $license) -ne 'existing license') {
         throw 'Installer did not protect an unrelated license'
     }
@@ -27,9 +40,9 @@ try {
     $foreign.Save()
     foreach ($pass in 0..5) {
         $options = switch ($pass) { 3 {'/NODESKTOP'} 5 {'/DESKTOP'} default {''} }
-        $run = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S $options /D=$folder" -Wait -PassThru
+        $run = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S $options /D=$destination" -Wait -PassThru
         if ($run.ExitCode -ne 0 -or !(Test-Path $link)) { throw "Install pass $pass failed" }
-        if ($shell.CreateShortcut($link).TargetPath -ne $binary) {throw "Incorrect Start target"}
+        if ($shell.CreateShortcut($link).TargetPath -ne $binary) {throw "Expected $binary, found $($shell.CreateShortcut($link).TargetPath) on pass $pass"}
         if ($pass -eq 0) {
             if ($shell.CreateShortcut($desktop).TargetPath -ne $sentinel) { throw 'Overwrote unrelated shortcut' }
             Remove-Item -LiteralPath $desktop

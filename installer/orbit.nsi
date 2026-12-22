@@ -49,12 +49,22 @@ SectionEnd
 Section "Desktop shortcut" DesktopLink
 SectionEnd
 
+; Shell links store long paths even when /D uses an 8.3 directory alias.
+!macro ExpandInstallPath
+  System::Call 'kernel32::GetLongPathNameW(w "$INSTDIR", w .r0, i ${NSIS_MAX_STRLEN}) i.r1'
+  ${If} $1 > 0
+  ${AndIf} $1 < ${NSIS_MAX_STRLEN}
+    StrCpy $INSTDIR $0
+  ${EndIf}
+!macroend
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Orbit requires 64-bit Windows." /SD IDOK
     Abort
   ${EndIf}
   SetShellVarContext current
+  !insertmacro ExpandInstallPath
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR"
@@ -94,6 +104,7 @@ Section "-Install Orbit"
   IfFileExists "$INSTDIR\Icons-LICENSE.txt" conflict
   known:
   SetOutPath "$INSTDIR"
+  !insertmacro ExpandInstallPath
   IfFileExists "$INSTDIR\orbit.exe" 0 write
   IfFileExists "$INSTDIR\Uninstall.exe" upgrade
   conflict:
@@ -158,6 +169,7 @@ Section "-Install Orbit"
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro ExpandInstallPath
   SetShellVarContext current
   Delete "$INSTDIR\orbit.exe"
   IfFileExists "$INSTDIR\orbit.exe" 0 remove
