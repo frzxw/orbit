@@ -94,7 +94,7 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 The following connection, profile and widget instructions apply to Windows.
 
-**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. To record a bill without signing in, select **Add subscription**.
+**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Selecting a detected provider opens a review of its default local session. Choose **Back** to use another profile. Choose which sessions to link. To record a bill without signing in, select **Add subscription**.
 
 Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
 
@@ -159,7 +159,7 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
 
 The Windows screenshots use fictional accounts. The widget runs in passive mode with example cached readings.
 
-Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. By default Orbit checks each linked account every 30 seconds after its last result, with up to three requests at a time. This is polling. Providers can delay updates. Rate limits pause checks for the affected account for five to thirty minutes. Choose **Settings → Usage and alerts** for a five-minute interval or adaptive mode. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
 ### Windows launch options
 
