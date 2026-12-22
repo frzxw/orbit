@@ -1,7 +1,11 @@
 use super::calendar::Calendar;
+use super::picker::{Field, Picker};
 use super::*;
 pub(super) struct Editor {
     entry: Entry,
+    picker: Option<Picker>,
+    manual_cost: bool,
+    filled: bool,
     calendar: Option<Calendar>,
     start: String,
     renew: String,
@@ -19,10 +23,66 @@ impl Editor {
                 .cents
                 .map(|c| format!("{}.{:02}", c / 100, c % 100))
                 .unwrap_or_default(),
+            picker: None,
+            manual_cost: entry.index.is_some(),
+            filled: false,
             entry,
             calendar: None,
             confirm: false,
             error: String::new(),
+        }
+    }
+    fn choose(&mut self, field: Field, value: String, store: &Store) {
+        let s = &mut self.entry.record;
+        match field {
+            Field::Provider => {
+                if !s.provider.eq_ignore_ascii_case(&value) {
+                    s.plan.clear();
+                }
+                s.provider = value;
+            }
+            Field::Plan => s.plan = value,
+            Field::Email => {
+                s.email = value;
+                return;
+            }
+            Field::Currency => {
+                s.currency = value;
+                self.manual_cost = true;
+                return;
+            }
+            Field::Price => {
+                self.price = value;
+                self.manual_cost = true;
+                return;
+            }
+        }
+        self.autofill(store);
+    }
+    fn autofill(&mut self, store: &Store) {
+        if self.manual_cost {
+            return;
+        }
+        let s = &mut self.entry.record;
+        if self.filled {
+            self.price.clear();
+            s.currency = "USD".into();
+            s.cycle = Cycle::Monthly;
+            self.filled = false;
+        }
+        if s.plan.trim().is_empty() {
+            return;
+        }
+        if let Some(item) = store.items.iter().rev().find(|i| {
+            i.provider.eq_ignore_ascii_case(s.provider.trim())
+                && i.plan.eq_ignore_ascii_case(s.plan.trim())
+                && i.cents.is_some()
+        }) {
+            let c = item.cents.unwrap_or_default();
+            self.price = format!("{}.{:02}", c / 100, c % 100);
+            s.currency.clone_from(&item.currency);
+            s.cycle = item.cycle;
+            self.filled = true;
         }
     }
     fn save(&self, store: &mut Store, delete: bool) -> Result<(), String> {
@@ -50,6 +110,19 @@ impl Editor {
         store.save(items)
     }
     pub(super) fn show(&mut self, ui: &mut Ui, store: &mut Store, names: &[String; 6]) -> bool {
+        if let Some(picker) = &mut self.picker {
+            if let Some(choice) = picker.show(ui) {
+                let field = picker.field;
+                self.picker = None;
+                if let Some(value) = choice {
+                    self.choose(field, value, store);
+                }
+                ui.ctx().request_repaint();
+            }
+            return false;
+        }
+        let mut pick = None;
+        let mut changed = false;
         if let Some(calendar) = &mut self.calendar {
             let field = if calendar.renewal {
                 &mut self.renew
@@ -80,39 +153,43 @@ impl Editor {
             text(&p, 148., 153., "Linked account", 13., GRAY);
             fit(&p, 148., 185., 690., &s.name(), 16., WHITE);
         } else {
-            field(
+            let (typed, clicked) = Field::Provider.input(
                 ui,
-                148.,
-                153.,
-                228.,
-                "Provider",
+                area(148., 168., 228., 44.),
                 &mut s.provider,
-                "e.g. Cursor",
+                "Select or type",
             );
-            field(
-                ui,
-                392.,
-                153.,
-                444.,
-                "Account email",
-                &mut s.email,
-                "name@example.com",
-            );
+            changed = typed;
+            if clicked {
+                pick = Some(Field::Provider)
+            }
+            if Field::Email
+                .input(
+                    ui,
+                    area(392., 168., 444., 44.),
+                    &mut s.email,
+                    "name@example.com",
+                )
+                .1
+            {
+                pick = Some(Field::Email)
+            }
         }
-        field(
+        let (typed, clicked) = Field::Plan.input(
             ui,
-            148.,
-            234.,
-            335.,
-            "Plan",
+            area(148., 249., 335., 44.),
             &mut s.plan,
             self.entry
                 .detected
                 .as_ref()
                 .map(|s| format!("Automatic ({s})"))
                 .as_deref()
-                .unwrap_or("e.g. Pro"),
+                .unwrap_or("Select or type"),
         );
+        changed |= typed;
+        if clicked {
+            pick = Some(Field::Plan)
+        }
         text(&p, 499., 234., "Status", 13., GRAY);
         let states = [Status::Active, Status::Paused, Status::Cancelled];
         if let Some(i) = segments(
@@ -138,16 +215,26 @@ impl Editor {
                 self.calendar = Some(Calendar::new(renewal, value));
             }
         }
-        field(
-            ui,
-            148.,
-            396.,
-            193.,
-            "Price per cycle",
-            &mut self.price,
-            "Not set",
-        );
-        field(ui, 357., 396., 126., "Currency", &mut s.currency, "USD");
+        for (field, r, value, hint) in [
+            (
+                Field::Price,
+                area(148., 411., 193., 44.),
+                &mut self.price,
+                "Not set",
+            ),
+            (
+                Field::Currency,
+                area(357., 411., 126., 44.),
+                &mut s.currency,
+                "USD",
+            ),
+        ] {
+            let (typed, clicked) = field.input(ui, r, value, hint);
+            self.manual_cost |= typed;
+            if clicked {
+                pick = Some(field)
+            }
+        }
         text(&p, 499., 396., "Billing cycle", 13., GRAY);
         if let Some(i) = segments(
             ui,
@@ -155,6 +242,7 @@ impl Editor {
             &["Monthly", "Yearly"],
             usize::from(s.cycle == Cycle::Yearly),
         ) {
+            self.manual_cost = true;
             s.cycle = [Cycle::Monthly, Cycle::Yearly][i];
         }
         field(
@@ -166,6 +254,19 @@ impl Editor {
             &mut s.notes,
             "Workspace or renewal details",
         );
+        if let Some(field) = pick {
+            self.picker = Some(Picker::new(
+                field,
+                s,
+                store,
+                names,
+                self.entry.detected.as_deref(),
+            ));
+            self.confirm = false;
+            ui.ctx().request_repaint();
+            return false;
+        }
+
         if !self.error.is_empty() {
             fit(&p, 148., 565., 690., &self.error, 13., RED);
         } else if self.confirm {
@@ -186,7 +287,11 @@ impl Editor {
                 &p,
                 148.,
                 565.,
-                "Changes only affect Orbit. Manage actual billing with the provider.",
+                if self.filled && !self.manual_cost {
+                    "Billing copied from a saved plan. Check the price and cycle before saving."
+                } else {
+                    "Changes only affect Orbit. Manage actual billing with the provider."
+                },
                 13.,
                 GRAY,
             );
@@ -235,6 +340,10 @@ impl Editor {
                 Err(e) => self.error = e,
             }
         }
+        if changed {
+            self.autofill(store);
+            ui.ctx().request_repaint();
+        }
         false
     }
 }
@@ -257,5 +366,32 @@ mod tests {
             .save(&mut manager.store, true)
             .unwrap();
         assert_eq!(manager.entries(&names, &plans)[0].plan(), "Business");
+    }
+
+    #[test]
+    fn suggestions_respect_provider_and_manual_billing() {
+        let names = crate::providers::names(true);
+        let mut manager = Manager::default();
+        let mut editor = Editor::new(manager.entries(&names, &Default::default()).remove(0));
+        manager.store.items.push(Subscription {
+            provider: "Claude".into(),
+            plan: "Pro".into(),
+            cents: Some(1299),
+            currency: "EUR".into(),
+            cycle: Cycle::Yearly,
+            ..Default::default()
+        });
+        editor.choose(Field::Plan, "Pro".into(), &manager.store);
+        assert_eq!(editor.price, "");
+        editor.choose(Field::Provider, "Claude".into(), &manager.store);
+        editor.choose(Field::Plan, "Pro".into(), &manager.store);
+        assert_eq!(editor.price, "12.99");
+        assert_eq!(editor.entry.record.currency, "EUR");
+        assert_eq!(editor.entry.record.cycle, Cycle::Yearly);
+        editor.choose(Field::Plan, "Team".into(), &manager.store);
+        assert!(editor.price.is_empty());
+        editor.choose(Field::Price, "14.99".into(), &manager.store);
+        editor.choose(Field::Plan, "Pro".into(), &manager.store);
+        assert_eq!(editor.price, "14.99");
     }
 }

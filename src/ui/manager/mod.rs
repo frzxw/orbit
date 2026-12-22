@@ -2,6 +2,7 @@ mod calendar;
 mod connections;
 mod controls;
 mod editor;
+mod picker;
 mod rows;
 mod summary;
 use super::{logos::Logos, style::*};
@@ -97,8 +98,9 @@ impl Manager {
                 detected: plans[slot].clone(),
             });
         }
+        let linked = entries.len();
         for (i, s) in self.store.items.iter().enumerate() {
-            if !entries.iter().any(|e| e.index == Some(i)) {
+            if !entries[..linked].iter().any(|e| e.index == Some(i)) {
                 entries.push(Entry {
                     record: s.clone(),
                     index: Some(i),
@@ -215,9 +217,10 @@ impl Manager {
         let query = self.search.trim().to_lowercase();
         entries.retain(|e| {
             self.filter.is_none_or(|s| e.record.status == s)
-                && format!("{} {}", e.record.name(), e.plan())
-                    .to_lowercase()
-                    .contains(&query)
+                && (query.is_empty()
+                    || format!("{} {}", e.record.name(), e.plan())
+                        .to_lowercase()
+                        .contains(&query))
         });
         if self.renewals {
             entries.retain(|e| e.record.renewal(today).is_some());
