@@ -1,6 +1,6 @@
 # Contributing
 
-Describe the problem and expected behavior before large changes. Keep provider fixtures synthetic and test both missing and malformed responses. Include a demo screenshot for visible changes.
+Describe the problem and expected behavior before large changes. Keep provider fixtures synthetic and test both missing and malformed responses. Use a separate profile with fictional names for screenshots. Submit changes through a pull request. Both Windows and Ubuntu checks must pass against the current main branch. Resolve review threads before merging.
 
 ```sh
 cargo fmt --check
@@ -12,6 +12,6 @@ On Windows, run `scripts/package.ps1`. On a desktop at 100% scaling, run `tests/
 
 The smoke test uses a temporary profile and synthetic Antigravity CLI. Run `tests/windows-setup.ps1` in a fresh process for the optional migration helper.
 
-On Linux, `cargo run --locked -- --demo` renders a PNG in the working directory. Add `--accounts`, `--editor` or `--widget` for other views. Use only synthetic previews in docs.
+On Linux, `cargo run --locked -- --demo` renders a PNG in the working directory. Add `--accounts`, `--editor` or `--widget` for other views. Capture README previews from the Windows executable. Keep identifying information out of published images.
 
 Please read the [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md). Contributions are licensed under MIT.

@@ -18,7 +18,7 @@ try {
     Copy-Item 'scripts/Demo.cmd','scripts/Widget.cmd','README.md','LICENSE','THIRD_PARTY_NOTICES.md','SECURITY.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','CHANGELOG.md' -Destination $out
     Copy-Item 'assets/fonts/LICENSE.txt' -Destination "$out/Inter-LICENSE.txt"
     Copy-Item 'assets/icons/LICENSE.txt' -Destination "$out/Icons-LICENSE.txt"
-    Copy-Item 'docs/orbit.png','docs/editor.png','docs/accounts.png','docs/open.png','docs/compact.png','docs/architecture.md' -Destination "$out/docs"
+    Copy-Item 'docs/orbit.png','docs/welcome.png','docs/plans.png','docs/editor.png','docs/accounts.png','docs/open.png','docs/compact.png','docs/architecture.md' -Destination "$out/docs"
     $zip = 'dist/Orbit-Windows-x64.zip'
     Compress-Archive -Path $out -DestinationPath $zip -Force
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
