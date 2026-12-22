@@ -4,7 +4,7 @@ These scenarios are hypotheses based on public documentation. They have not been
 
 | Who | Common decision | Orbit workflow | Remaining uncertainty |
 | --- | --- | --- | --- |
-| Independent developer | Which account can finish a long task? | Set a reserve in Sidebar and use Ready only. Inspect the shortest remaining margin before opening a profile. | A percentage does not predict how many prompts a task will need. |
+| Independent developer | Which account can finish a long task? | Set a reserve in Settings → Widget accounts and use Ready only. Inspect the shortest remaining margin before opening a profile. | A percentage does not predict how many prompts a task will need. |
 | Agent operator | Can twenty workers use the requested model? | Check exact model IDs with the CLI planner. Resolve missing accounts before dispatching work. | A listing does not reserve capacity. Trial access can change. |
 | Engineering lead | What happens to spending when workers retry? | Run the cost estimator with one attempt and again with the maximum expected attempts. Include child agents in the count. | Tool charges and actual output sizes vary. |
 | Workspace administrator | Which costs recur even if no one sends prompts? | Review active plans and renewal dates separately from metered charges. Verify shared seats against the provider invoice. | Manual subscriptions can overlap. |

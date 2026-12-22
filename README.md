@@ -27,7 +27,7 @@ Orbit brings recurring AI costs, renewal dates and account limits into one Windo
 2. Close any earlier instance. Run the installer and launch **Orbit** from Start. Installation is per user. To update, close Orbit and run the newer installer. Windows Settings can uninstall Orbit while keeping local records.
 3. For portable use, [verify the ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip.sha256), extract it and open `orbit.exe`. Both editions share the same local data. See the [terms and privacy notice](TERMS.md).
 
-On first launch, choose **Link an account** or **Add a subscription**. The [welcome screen](docs/welcome.png) appears once on a new profile. Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. Text, icons and click targets scale together.
+On first launch, choose **Link an account** or **Add a subscription**. The [welcome screen](docs/welcome.png) appears once on a new profile. Drag an edge to resize the manager. The middle window control switches between the available desktop area and the previous size. The [maximized view](docs/wide.png) widens columns and fits more rows while limiting text enlargement.
 
 Choose **Add subscription** and use the arrows to select a provider, account email, [plan](docs/plans.png), price or currency. You can also type a custom value. When a new subscription matches a saved provider and plan, Orbit suggests the last matching price, currency and billing cycle in the list. Check these before saving. Orbit leaves manually entered billing values in place. Where available, [public list prices](https://github.com/frzxw/orbit/blob/main/docs/plans.md) provide a starting estimate for a new record.
 
@@ -41,15 +41,17 @@ Orbit shows monthly averages and annual estimates for active, priced subscriptio
 
 A new profile starts empty. Open **Accounts → Add account** to check common Windows locations for Codex, Claude, Antigravity, Cursor, Windsurf, GitHub Copilot, Gemini and Perplexity. **Detected** means a local app or profile was found. You decide what to link.
 
-Codex, Claude and Antigravity support live quota checks across multiple profiles. Other providers open the subscription editor for manual tracking. Choose **Other provider** for any service missing from the list.
+Codex, Claude and Antigravity support live quota checks across multiple profiles. Choose **Browse providers** to search the rest of the catalog, launch a supported CLI or track billing. **Other provider** accepts a custom name. CLI launchers can change the provider’s active account. Verify it in the provider terminal.
 
 ![Add account on Windows](docs/discovery.png)
 
-Use **Link account** for a new connection or **Manage** for an existing one. **Verify and link** makes a usage request before saving. Use only your own trusted local CLI profiles.
+Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
 
-- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in to Codex** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
+- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Browser sign-in** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
-- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it.
+- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. For [code pairing](docs/pair.png), select **Pair with code**, open the URL printed by the [official CLI](https://antigravity.google/docs/cli/reference/), approve Google access and paste the code into the same terminal. Return to Orbit to confirm the email. Cancelling stops the pending sign-in. A timeout after ten minutes requires a fresh attempt.
+
+![Search providers and CLIs](docs/directory.png)
 
 Choose **Open CLI** beside the desired Codex account to start a new Windows terminal. Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
 
@@ -63,16 +65,22 @@ Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity
 
 The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) provides JSON for local tools. Use `orbit-cli.exe models agy default` to list models or `orbit-cli.exe plan gemini-4-hydrogen-high 20` to check availability across distinct profiles. Planning sends no prompts.
 
+## Settings
+
+Settings is the last tab. Choose how Orbit behaves on focus loss and close, reduce motion, switch between remaining and used quota, change the refresh interval and show one to six accounts per widget page. **Private** hides emails in the widget. The manager still displays full account names.
+
+![Orbit preferences](docs/settings.png)
+
 ## Widget
 
-Use [**Sidebar**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The widget shows up to six per page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
+Use [**Settings → Widget accounts**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
 
 Choose a 0%, 10%, 20% or 30% reserve. **Ready only** requires both windows to have current readings above the reserve. Cached and partial readings stay out of this view. The reserve does not limit provider usage. See [multi-agent workflows](https://github.com/frzxw/orbit/blob/main/docs/workflows.md) for model planning and a local cost estimate.
 
 
-Close the window to keep Orbit running in the Windows notification area. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. Some transparent overlays and full-screen surfaces cannot be identified reliably.
+By default, closing the window keeps Orbit running in the Windows notification area. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. Some transparent overlays and full-screen surfaces cannot be identified reliably.
 
-Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
+With Auto dock enabled, Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 
 After two seconds with the pointer outside, the widget contracts into a pill. Hover over the pill for 110 ms or click it to expand. After a manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
 
@@ -87,7 +95,7 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
 
 The Windows screenshots use fictional accounts. The widget runs in passive mode with example cached readings.
 
-Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
 | Option | Behavior |
 | --- | --- |
@@ -117,7 +125,7 @@ Run diagnostics separately. They take precedence over UI options.
 
 - `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
 - `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` imports older installations automatically. Orbit drops empty placeholders and stores the provider with each link on the next edit. Back up the file before editing if you plan to downgrade. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
-- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in to Codex**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
+- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Browser sign-in**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source
 
