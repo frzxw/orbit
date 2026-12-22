@@ -1,5 +1,7 @@
 # Contributing
 
+Start with a [bug report, feature request or documentation issue](https://github.com/frzxw/orbit/issues/new/choose). In **ELI5**, explain the change in everyday language, as if the reader has never used Orbit. Fork the repository, create a focused branch and use Conventional Commits.
+
 Describe the problem and expected behavior before large changes. Keep provider fixtures synthetic and test both missing and malformed responses. Use a separate profile with fictional names for screenshots. Submit changes through a pull request. Both Windows and Ubuntu checks must pass against the current main branch. Resolve review threads before merging.
 
 ```sh

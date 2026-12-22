@@ -1,0 +1,21 @@
+name: Documentation issue
+description: Flag a confusing or missing instruction
+body:
+  - type: textarea
+    id: eli5
+    attributes:
+      label: ELI5
+      description: Explain where you got stuck in everyday language.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Page or section
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: What would have helped?
+      description: Use fictional examples. Remove private details and file paths.
