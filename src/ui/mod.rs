@@ -29,7 +29,7 @@ pub struct Island {
     quota: quota::Preference,
     demo: bool,
     names: [String; 6],
-    cache: Option<crate::orca::Cache>,
+    cache: Option<crate::usage_cache::Cache>,
     plans: [Option<String>; 6],
     passive: bool,
     live: [bool; 6],
@@ -64,7 +64,7 @@ impl Island {
             cache: if demo || !passive {
                 None
             } else {
-                crate::orca::Cache::load()
+                crate::usage_cache::Cache::load()
             },
             open: true,
             motion: notch::Motion::expanded(),

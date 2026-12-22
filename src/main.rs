@@ -9,9 +9,9 @@ mod data;
 mod desktop;
 #[cfg(windows)]
 mod native;
-mod orca;
 mod providers;
 mod ui;
+mod usage_cache;
 
 #[cfg(windows)]
 fn main() {
