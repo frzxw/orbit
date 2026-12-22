@@ -32,11 +32,11 @@ pub const BILLING: &[&str] = &[
     "GitHub Copilot",
     "Gemini",
     "ChatGPT",
-    "Kiro",
     "OpenCode",
     "Perplexity",
-    "Mistral Vibe",
-    "v0",
+    "Midjourney",
+    "ElevenLabs",
+    "Suno",
 ];
 pub const CATALOG: &[(&str, &[&str])] = &[
     ("Codex", OPENAI),
@@ -135,7 +135,7 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Figma", &["Custom"]),
     ("Adobe Firefly", &["Custom"]),
     ("Runway", &["Custom"]),
-    ("Suno", &["Custom"]),
+    ("Suno", &["Free", "Pro", "Premier", "Platinum"]),
     ("Bolt", &["Custom"]),
     ("Devin", &["Custom"]),
     ("Tabnine", &["Custom"]),
@@ -175,6 +175,9 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     let rates = match (name, tier) {
         ("Claude" | "Perplexity", "Pro") => Some((2000, 20000)),
         ("Perplexity", "Max") => Some((20000, 200000)),
+        ("Suno", "Pro") => Some((1000, 9600)),
+        ("Suno", "Premier") => Some((3000, 28800)),
+        ("Suno", "Platinum") => Some((12000, 120000)),
         ("Midjourney", "Basic") => Some((1000, 9600)),
         ("Midjourney", "Standard") => Some((3000, 28800)),
         ("Midjourney", "Pro") => Some((6000, 57600)),
@@ -234,6 +237,8 @@ mod tests {
     #[test]
     fn curated_catalog() {
         let mut seen = std::collections::HashSet::new();
+        assert_eq!(usd("Suno", "Platinum", true), Some(120000));
+        assert_eq!(usd("Suno", "Pro", false), Some(1000));
         assert!(BILLING.contains(&"Grok Build"));
         assert_eq!(canonical(" cursor "), "Grok Build");
         assert_eq!(canonical("Grok"), "Grok Build");

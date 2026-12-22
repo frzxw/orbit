@@ -57,7 +57,15 @@ For JSON output, run `./target/release/orbit-cli catalog` for plan suggestions o
 
 ## Subscriptions and renewals
 
-Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. Orbit includes 63 providers. The first page includes Grok Build, GitHub Copilot, Gemini, Kiro and Perplexity. Search for services such as Midjourney, ElevenLabs, Notion AI, Runway or OpenRouter. A custom provider becomes a suggestion after you save it.
+Open **Plans → Add subscription**. Search the provider picker or type a custom name into the form. The picker starts with 12 providers and remembers your own entries.
+
+| Use | Providers |
+| --- | --- |
+| Live quota on Windows and billing on all platforms | Codex, Claude, Antigravity |
+| Chat and coding expenses | Grok Build, GitHub Copilot, Gemini, ChatGPT, OpenCode, Perplexity |
+| Image, voice and music expenses | Midjourney, ElevenLabs, Suno |
+
+The [selection criteria](docs/plans.md#provider-selection) reflect developer adoption and consumer use. Type another name to track a different subscription. Existing records keep their original prices and renewal dates.
 
 **Billing** tracks expenses and renewal dates. **Live quota** indicates a supported Windows integration. Adding a subscription never creates a live connection. Manual entries stay out of the widget and capacity ranking. If one invoice covers several tools, record it once.
 

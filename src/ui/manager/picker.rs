@@ -77,11 +77,6 @@ impl Picker {
                 for item in &store.items {
                     add(crate::catalog::canonical(&item.provider));
                 }
-                let mut names = CATALOG.iter().map(|(name, _)| *name).collect::<Vec<_>>();
-                names.sort_unstable_by_key(|name| name.to_ascii_lowercase());
-                for name in names {
-                    add(name);
-                }
             }
             Field::Plan => {
                 if let Some(plan) = detected {
@@ -308,9 +303,13 @@ mod tests {
             None,
             &billing::fx::Rates::current(),
         );
-        assert_eq!(picker.options.len(), CATALOG.len() + 1);
+        assert_eq!(
+            picker.options.len(),
+            MONITORED.len() + crate::catalog::BILLING.len() + 1
+        );
         assert!(picker.options.contains(&"Studio credits".to_owned()));
-        for (name, _) in CATALOG {
+        assert!(!picker.options.iter().any(|name| name == "Pi"));
+        for name in MONITORED.iter().chain(crate::catalog::BILLING) {
             assert!(picker.options.iter().any(|option| option == name));
         }
         assert!(!MONITORED.contains(&"Midjourney"));

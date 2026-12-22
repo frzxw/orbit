@@ -2,6 +2,10 @@
 
 Orbit keeps provider names, plan suggestions and billing estimates in [the catalog](../src/catalog.rs). It also accepts custom providers and plans. Selectors are editable shortcuts. A listed tier may be unavailable in your country or organization.
 
+## Provider selection
+
+The first 12 suggestions fit on one page. We used the [Stack Overflow 2026 developer survey](https://survey.stackoverflow.co/2026/ai/data) for coding assistants and the [a16z consumer AI report](https://a16z.com/100-gen-ai-apps-7/) for chat and creative services. These sources measure different things, including reported use, traffic and spending. The picker is an editorial selection, not a global ranking. Grok Build includes the Cursor alias. Saved providers and manually typed names still work. Only verified quota connections appear in the widget.
+
 ## Price sources
 
 Reviewed on 22 December 2026. Estimates use US web pricing for one user before tax and exclude credits, extra usage, promotions and negotiated discounts. Annual entries are the full invoice for a year. Blank prices need a statement or a provider quote. Currency conversion uses [ECB daily reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml). Orbit calculates the cross rate through EUR and rounds the result to two decimals. A saved discount applies only to its own record. The price picker can reuse previous amounts for the same plan, currency and cycle.
@@ -17,6 +21,7 @@ Reviewed on 22 December 2026. Estimates use US web pricing for one user before t
 | GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | [Business and Enterprise](https://docs.github.com/en/copilot/concepts/billing-and-usage/organizations-and-enterprises/seats-and-billing-cycles) use per-seat rates. |
 | Perplexity | [Pro](https://www.perplexity.ai/hub), [Max](https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max) | Annual billing depends on the purchase channel. |
 | Midjourney | [Plan comparison](https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans) | Annual prices use the discounted yearly invoice. |
+| Suno | [Plans](https://suno.com/pricing) | Pro, Premier and Platinum have separate monthly and annual prices. |
 | ElevenLabs | [Subscription pricing](https://elevenlabs.io/pricing) | Recurring prices exclude first-month promotions. |
 | OpenCode | [Go and Go Plus](https://opencode.ai/go) | Monthly individual prices before tax. |
 | Mistral Vibe | [Vibe pricing](https://mistral.ai/pricing/) | Pro and Team monthly prices before tax. |
