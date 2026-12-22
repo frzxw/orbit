@@ -328,7 +328,7 @@ impl Manager {
             }
             return false;
         }
-        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
+        let g = Grid::subscriptions(ui.ctx().content_rect().size());
         let today = Local::now().date_naive();
         let mut entries = self.entries(names, plans);
         self.summary(ui, &entries, today, !demo && !self.connections.passive);
@@ -410,18 +410,18 @@ impl Manager {
         ] {
             text(&p, x, 309. + g.top, s, 13., GRAY);
         }
-        let g = if entries.is_empty() {
-            g
-        } else {
-            g.fit_rows(entries.len(), 52.)
-        };
         let pages = entries.len().div_ceil(g.rows).max(1);
         self.page = self.page.min(pages - 1);
+        p.rect_filled(
+            area(24. - g.x, 328. + g.top, 936. + 2. * g.x, 314. + g.height()),
+            22,
+            SURFACE,
+        );
         if entries.is_empty() {
             label(
                 &p,
                 492.,
-                470. + (g.top + g.bottom) * 0.5,
+                485. + (g.top + g.bottom) * 0.5,
                 Align2::CENTER_CENTER,
                 if self.store.items.is_empty() && !names.iter().any(|name| name.contains(' ')) {
                     "Add a subscription or link an account to get started."
@@ -432,13 +432,6 @@ impl Manager {
                 },
                 15.,
                 GRAY,
-            );
-        }
-        if !entries.is_empty() {
-            p.rect_filled(
-                area(24. - g.x, 328. + g.top, 936. + 2. * g.x, 314. + g.height()),
-                22,
-                SURFACE,
             );
         }
         self.draw_rows(ui, &entries, logos, today);

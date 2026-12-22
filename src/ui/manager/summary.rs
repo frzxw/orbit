@@ -7,7 +7,7 @@ impl Manager {
         today: NaiveDate,
         _online: bool,
     ) {
-        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
+        let g = Grid::subscriptions(ui.ctx().content_rect().size());
         let p = ui.painter().clone();
         let mut currencies: Vec<_> = entries
             .iter()
