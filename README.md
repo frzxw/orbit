@@ -43,11 +43,7 @@ In the editor, changing currency converts the original price, including any disc
 
 ## Connect accounts
 
-A new profile starts empty. Open **Accounts → Add account** to check common Windows locations for Codex, Claude, Antigravity, Grok Build (formerly Cursor), Windsurf, GitHub Copilot, Gemini and Perplexity. **Detected** means a local app or profile was found. You decide what to link.
-
-Codex, Claude and Antigravity support live quota checks across multiple profiles. The **Coding** picker starts with 12 tools. **Browse providers** shows the other nine and prioritizes detected CLIs. Search by name or choose **All providers** for the full billing catalog. **Other provider** accepts a custom name. CLI launchers can change the provider’s active account. Verify it in the provider terminal.
-
-![Add account on Windows](docs/discovery.png)
+**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. For a separate invoice, type a provider in **Plans → Add subscription**. Manual records never appear as live quota.
 
 Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
 
@@ -55,9 +51,9 @@ Use **Link account** for a new connection or **Manage** for an existing one. Sel
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
 - **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. For [code pairing](docs/pair.png), select **Pair with code**, open the URL printed by the [official CLI](https://antigravity.google/docs/cli/reference/), approve Google access and paste the code into the same terminal. Return to Orbit to confirm the email. Cancelling stops the pending sign-in. A timeout after ten minutes requires a fresh attempt.
 
-![Search providers and CLIs](docs/directory.png)
 
-Choose **Open CLI** beside the desired Codex account to start a new Windows terminal. Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
+
+Choose **Open CLI** beside a linked account to start a new Windows terminal. For Codex, Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
 
 A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
 

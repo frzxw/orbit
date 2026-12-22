@@ -60,7 +60,7 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
         .ok_or("No Windows home.")?;
     let exe = match kind {
         "desktop" => base.join("Programs/antigravity/Antigravity.exe"),
-        "agy" | "claude" | "codex" => crate::tools::executable(kind)
+        "agy" | "claude" | "codex" => crate::executable::executable(kind)
             .ok_or("Install the provider CLI for Windows and add it to PATH.")?,
         _ => return Err("Unknown provider."),
     };

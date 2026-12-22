@@ -3,6 +3,8 @@
 mod catalog;
 #[path = "orbit-cli/estimate.rs"]
 mod estimate;
+#[path = "../executable.rs"]
+mod executable;
 #[path = "../local.rs"]
 mod local;
 #[path = "../profiles.rs"]
@@ -183,7 +185,7 @@ fn run(args: &[&str]) -> Result<Value> {
         }
         ["models","agy",id]=>Ok(json!({"source":"agy models","profile":id,"models":models(id)?.1})),
         ["plan",model,count]=>plan(model,count.parse().map_err(|_|"Expected a profile count.")?),
-        ["catalog","coding"]=>Ok(json!(catalog::CODING)),
+        ["catalog","coding"]=>Ok(json!(catalog::MONITORED)),
         ["catalog"]=>Ok(Value::Array(catalog::CATALOG.iter().flat_map(|(name,tiers)|tiers.iter().map(move|tier|json!({"provider":name,"plan":tier,"monthly_usd_cents":catalog::usd(name,tier,false),"annual_usd_cents":catalog::usd(name,tier,true)}))).collect())),
         ["subscriptions"]=>{
             let path=local::data().ok_or("No data directory.")?.join("Orbit/subscriptions.json");

@@ -2,7 +2,6 @@ mod calendar;
 mod capacity;
 mod connections;
 mod controls;
-mod directory;
 mod editor;
 pub(crate) mod grid;
 mod picker;
@@ -323,13 +322,6 @@ impl Manager {
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);
-            if let Some(name) = self.connections.manual.take() {
-                self.connections.active = false;
-                self.new_subscription();
-                if let Some(editor) = &mut self.editor {
-                    editor.provider(name);
-                }
-            }
             return false;
         }
         let g = Grid::new(ui.ctx().content_rect().size(), 52.);
