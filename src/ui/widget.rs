@@ -361,7 +361,11 @@ impl Island {
                     })
                     .unwrap_or_default()
             } else {
-                format!("Checked {}s ago", self.last.elapsed().as_secs())
+                let checked = self
+                    .detail
+                    .and_then(|i| self.polls.get(i)?.checked)
+                    .unwrap_or(self.last);
+                format!("Checked {}s ago", checked.elapsed().as_secs())
             }
         };
         label(p, 495., footer, Align2::RIGHT_CENTER, info, 12., GRAY);

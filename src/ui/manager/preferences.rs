@@ -15,6 +15,7 @@ pub(crate) struct Preferences {
     pub reduce_motion: bool,
     pub private_widget: bool,
     pub slow_refresh: bool,
+    pub adaptive_refresh: bool,
     rows: usize,
 }
 impl Preferences {
@@ -317,10 +318,15 @@ impl Manager {
                 if let Some(i) = choice(
                     0,
                     "Quota refresh",
-                    &["Adaptive", "5 minutes"],
-                    prefs.slow_refresh.into(),
+                    &["30 seconds", "Adaptive", "5 minutes"],
+                    if prefs.slow_refresh {
+                        2
+                    } else {
+                        prefs.adaptive_refresh.into()
+                    },
                 ) {
-                    prefs.slow_refresh = i == 1;
+                    prefs.slow_refresh = i == 2;
+                    prefs.adaptive_refresh = i == 1;
                 }
                 if let Some(i) = choice(
                     1,
@@ -337,8 +343,10 @@ impl Manager {
                     cy - 12.,
                     if prefs.slow_refresh {
                         "5 minutes"
-                    } else {
+                    } else if prefs.adaptive_refresh {
                         "Adaptive"
+                    } else {
+                        "30 seconds"
                     },
                     15.,
                     MINT,
@@ -349,8 +357,10 @@ impl Manager {
                     cy + 13.,
                     if prefs.slow_refresh {
                         "Check every five minutes in both views."
-                    } else {
+                    } else if prefs.adaptive_refresh {
                         "Use 90 seconds when open and 5 minutes when compact."
+                    } else {
+                        "Check usage without sending prompts. Back off when a provider limits requests."
                     },
                     14.,
                     GRAY,

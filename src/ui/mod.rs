@@ -3,6 +3,7 @@ mod alerts;
 pub(crate) mod automatic;
 pub(crate) mod locale;
 mod manager;
+mod poll;
 mod quota;
 #[cfg(any(windows, test))]
 pub(crate) mod rail;
@@ -42,7 +43,7 @@ pub struct Island {
     plans: Vec<Option<String>>,
     passive: bool,
     live: Vec<bool>,
-    last_probe: Option<Instant>,
+    polls: Vec<poll::Poll>,
     open: bool,
     motion: notch::Motion,
     pub(crate) rail_position: Vec2,
@@ -71,7 +72,7 @@ impl Island {
             names,
             passive,
             live: vec![demo; n],
-            last_probe: None,
+            polls: vec![poll::Poll::default(); n],
             plans: (0..n)
                 .map(|i| {
                     demo.then(|| {
@@ -103,7 +104,7 @@ impl Island {
         if self.rx.is_some() || self.manager.connections.busy() {
             return;
         }
-        self.last = Instant::now();
+
         if self.demo {
             self.rows = (0..self.names.len()).map(|i| Ok(data::demo(i))).collect();
             return;
@@ -119,14 +120,25 @@ impl Island {
         if self.passive && self.cache.is_none() {
             self.rows.fill(Err("No local cache"));
         }
-        if !self.passive && self.last_probe.is_none_or(|p| p.elapsed().as_secs() >= 30) {
-            self.last_probe = Some(Instant::now());
-
-            let (tx, rx) = mpsc::channel();
-            self.rx = Some(rx);
-            let names = self.names.clone();
-            thread::spawn(move || providers::refresh_native(tx, Some(names)));
+        if !self.passive {
+            self.probe_due(30);
         }
+    }
+    fn probe_due(&mut self, interval: u64) -> bool {
+        if self.rx.is_some() || self.manager.connections.busy() {
+            return false;
+        }
+        let now = Instant::now();
+        if !self.polls.iter().any(|p| p.due(now, interval)) {
+            return false;
+        }
+        let due = self.polls.iter().map(|p| p.due(now, interval)).collect();
+
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let names = self.names.clone();
+        thread::spawn(move || providers::refresh_native(tx, Some(names), Some(due)));
+        true
     }
     pub fn tick(&mut self) -> bool {
         let now = Utc::now().timestamp();
@@ -153,6 +165,7 @@ impl Island {
                 for window in pair.iter_mut() {
                     if window.is_some_and(|q| q.reset.is_some_and(|r| r <= now)) {
                         *window = None;
+                        self.polls[i].expired = true;
                         changed = true;
                     }
                 }
@@ -162,18 +175,16 @@ impl Island {
                 }
             }
         }
-        if !self.passive
-            && self.last_probe.is_some_and(|p| {
-                p.elapsed().as_secs()
-                    >= if self.open && !self.manager.preferences().slow_refresh {
-                        90
-                    } else {
-                        300
-                    }
-            })
-        {
-            self.refresh();
-            return true;
+        if !self.passive && !self.demo {
+            let prefs = self.manager.preferences();
+            let interval = if prefs.slow_refresh {
+                300
+            } else if prefs.adaptive_refresh {
+                if self.open || self.managing { 90 } else { 300 }
+            } else {
+                30
+            };
+            changed |= self.probe_due(interval);
         }
         changed
     }
@@ -187,6 +198,8 @@ impl Island {
                         if i >= self.names.len() {
                             continue;
                         }
+                        self.last = Instant::now();
+                        self.polls[i].finish(self.last, result.as_ref().err().copied());
                         if plan.is_some() {
                             self.plans[i] = plan;
                         }
@@ -225,19 +238,23 @@ impl Island {
             if self.names.len() < previous.len() && i < previous.len() {
                 self.manager.removed(i, self.demo);
                 self.live.remove(i);
+                self.polls.remove(i);
                 let _ = self.rows.remove(i);
                 self.plans.remove(i);
             }
             let n = self.names.len();
             self.live.resize(n, false);
+            self.polls.resize(n, Default::default());
             self.rows.resize(n, Err("Loading…"));
             self.plans.resize(n, None);
             if reading.is_ok() && i < n {
+                self.last = Instant::now();
+                self.polls[i].finish(self.last, None);
                 self.live[i] = true;
                 self.rows[i] = reading;
                 self.plans[i] = plan;
             }
-            self.last_probe = Some(Instant::now());
+
             ctx.request_repaint();
         }
         ctx.request_repaint_after(Duration::from_millis(

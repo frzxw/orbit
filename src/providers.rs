@@ -85,7 +85,11 @@ pub fn detect() -> Vec<&'static str> {
 }
 
 pub type Update = (usize, Reading, Option<String>);
-pub fn refresh_native(tx: mpsc::Sender<Update>, expected: Option<Vec<String>>) {
+pub fn refresh_native(
+    tx: mpsc::Sender<Update>,
+    expected: Option<Vec<String>>,
+    due: Option<Vec<bool>>,
+) {
     #[cfg(windows)]
     {
         let profiles = crate::native::profiles().unwrap_or_default();
@@ -102,18 +106,36 @@ pub fn refresh_native(tx: mpsc::Sender<Update>, expected: Option<Vec<String>>) {
             }
             return;
         }
-        for (i, profile) in profiles.iter().enumerate() {
-            let refreshed = crate::accounts::current_session(profile);
-            if tx
-                .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
-                .is_err()
-            {
-                break;
+        // Limit concurrent HTTP requests and CLI processes, even for large workspaces.
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let count = due
+            .as_ref()
+            .map_or(profiles.len(), |v| v.iter().filter(|x| **x).count());
+        thread::scope(|scope| {
+            for _ in 0..count.min(3) {
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(profile) = profiles.get(i) else {
+                            break;
+                        };
+                        if due.as_ref().is_some_and(|mask| mask.get(i) != Some(&true)) {
+                            continue;
+                        }
+                        let refreshed = crate::accounts::current_session(profile);
+                        if tx
+                            .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
             }
-        }
+        });
     }
     #[cfg(not(windows))]
-    drop((tx, expected));
+    drop((tx, expected, due));
 }
 
 #[cfg(windows)]

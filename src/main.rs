@@ -44,7 +44,7 @@ fn main() {
     }
     if std::env::args().any(|a| a == "--check") {
         let (tx, rx) = std::sync::mpsc::channel();
-        providers::refresh_native(tx, None);
+        providers::refresh_native(tx, None, None);
         let mut ok = true;
         for (index, result, plan) in rx {
             let status = match result {

@@ -84,6 +84,8 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Zoom"=>"Skala tampilan",
         "1 active plan"=>"1 paket aktif",
         "5 hours"=>"5 jam",
+        "30 seconds"=>"30 detik",
+        "Check usage without sending prompts. Back off when a provider limits requests."=>"Periksa kuota tanpa prompt. Jeda lebih lama saat penyedia membatasi permintaan.",
         "5 minutes"=>"5 menit",
         "Account"=>"Akun",
         "Account changed"=>"Akun berubah",
