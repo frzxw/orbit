@@ -171,8 +171,13 @@ impl Picker {
         {
             self.page += 1
         }
-        if button(ui, area(710., 590., 126., 44.), "Back", FIELD, WHITE)
-            || ui.input(|i| i.key_pressed(Key::Escape))
+        if button(
+            ui,
+            area(710., 590., 126., 44.),
+            "Back to form",
+            FIELD,
+            WHITE,
+        ) || ui.input(|i| i.key_pressed(Key::Escape))
         {
             return Some(None);
         }

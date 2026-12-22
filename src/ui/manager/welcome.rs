@@ -30,13 +30,7 @@ impl Manager {
             15.,
             GRAY,
         );
-        let link = button(
-            ui,
-            area(334., 389., 316., 48.),
-            "Connect an account",
-            MINT,
-            BG,
-        );
+        let link = button(ui, area(334., 389., 316., 48.), "Link an account", MINT, BG);
         let add = button(
             ui,
             area(334., 450., 316., 48.),

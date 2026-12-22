@@ -239,7 +239,7 @@ impl Manager {
         if button(
             ui,
             area(right - 306., y + 17., 132., 44.),
-            "Quota widget",
+            "Open widget",
             FIELD,
             WHITE,
         ) {
@@ -288,7 +288,7 @@ impl Manager {
         if button(
             ui,
             area(765., 237., 193., 44.),
-            "+  Add subscription",
+            "Add subscription",
             MINT,
             BG,
         ) {
@@ -323,10 +323,12 @@ impl Manager {
                 492.,
                 470.,
                 Align2::CENTER_CENTER,
-                if self.renewals {
+                if self.store.items.is_empty() && !names.iter().any(|name| name.contains(' ')) {
+                    "Add a subscription or link an account to get started."
+                } else if self.renewals {
                     "No upcoming renewals. Add a billing date to an active subscription."
                 } else {
-                    "No subscriptions found."
+                    "No matching subscriptions. Clear the search or choose All."
                 },
                 15.,
                 GRAY,

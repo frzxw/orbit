@@ -206,12 +206,12 @@ impl Editor {
                 499.,
                 "First renewal (optional)",
                 &mut self.renew,
-                "Start date + one cycle",
+                "One cycle after start date",
                 true,
             ),
         ] {
             field(ui, x, 315., 252., title, value, hint);
-            if button(ui, area(x + 260., 330., 75., 44.), "Pick", FIELD, MINT) {
+            if button(ui, area(x + 260., 330., 75., 44.), "Choose", FIELD, MINT) {
                 self.calendar = Some(Calendar::new(renewal, value));
             }
         }
@@ -290,7 +290,7 @@ impl Editor {
                 if self.filled && !self.manual_cost {
                     "Billing copied from a saved plan. Check the price and cycle before saving."
                 } else {
-                    "Changes only affect Orbit. Manage actual billing with the provider."
+                    "Orbit saves these details on this PC. Manage payments with your provider."
                 },
                 13.,
                 GRAY,
@@ -302,11 +302,15 @@ impl Editor {
                 ui,
                 area(148., 599., 157., 42.),
                 if self.confirm {
-                    "Confirm removal"
+                    if linked {
+                        "Remove details"
+                    } else {
+                        "Delete subscription"
+                    }
                 } else if linked {
                     "Reset details"
                 } else {
-                    "Delete"
+                    "Delete subscription"
                 },
                 FIELD,
                 RED,
@@ -324,7 +328,17 @@ impl Editor {
         {
             return true;
         }
-        let save = button(ui, area(707., 599., 129., 42.), "Save", MINT, BG);
+        let save = button(
+            ui,
+            area(707., 599., 129., 42.),
+            if self.entry.index.is_some() {
+                "Save changes"
+            } else {
+                "Save plan"
+            },
+            MINT,
+            BG,
+        );
         if save || delete {
             if !delete
                 && !linked
