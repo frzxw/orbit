@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem with Orbit
+body:
+  - type: markdown
+    attributes:
+      value: Use demo data. Remove emails, tokens, private paths and account identifiers. See SECURITY.md for vulnerability reports.
+  - type: input
+    id: environment
+    attributes:
+      label: Orbit version, Windows build and display scaling
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true

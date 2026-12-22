@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Describe your workflow with fictional data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a successful result look like?
+    validations:
+      required: true

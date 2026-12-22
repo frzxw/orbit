@@ -1,0 +1,17 @@
+# Contributing
+
+Describe the problem and expected behavior before large changes. Keep provider fixtures synthetic and test both missing and malformed responses. Include a demo screenshot for visible changes.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+On Windows, run `scripts/package.ps1`. On a desktop at 100% scaling, run `tests/windows-smoke.ps1 -Executable .\target\x86_64-pc-windows-msvc\release\orbit.exe` in Windows PowerShell. Run `tests/windows-auto.ps1` with the same executable argument in a new Windows PowerShell process to test automatic navigation. Keep the pointer away from the right edge and close other Orbit widgets during that test. The script simulates window activation and checks which parts of the layered window respond to clicks.
+
+The smoke test uses a temporary profile and synthetic Antigravity CLI. Run `tests/windows-setup.ps1` in a fresh process for the optional migration helper.
+
+On Linux, `cargo run --locked -- --demo` renders a PNG in the working directory. Add `--accounts`, `--editor` or `--widget` for other views. Use only synthetic previews in docs.
+
+Please read the [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md). Contributions are licensed under MIT.
