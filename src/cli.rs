@@ -16,14 +16,8 @@ fn env(name: &str) -> Result<PathBuf> {
 }
 fn codex_exe() -> Result<PathBuf> {
     let err = "Install Codex for Windows or the Codex CLI.";
-    let local = env("LOCALAPPDATA")?;
-    for path in [
-        env("USERPROFILE")?.join(".local/bin/codex.exe"),
-        local.join("Programs/Codex/codex.exe"),
-    ] {
-        if path.is_file() {
-            return Ok(path);
-        }
+    if let Some(path) = crate::tools::executable("codex") {
+        return Ok(path);
     }
     let output=Command::new(env("SystemRoot")?.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
         .args(["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-AppxPackage OpenAI.Codex).InstallLocation"])

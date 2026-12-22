@@ -90,6 +90,11 @@ pub fn detect() -> Vec<&'static str> {
             found.push(name);
         }
     }
+    for t in crate::tools::TOOLS {
+        if !found.contains(&t.name) && crate::tools::executable(t.bin).is_some() {
+            found.push(t.name);
+        }
+    }
     found
 }
 

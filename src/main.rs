@@ -15,6 +15,7 @@ mod profiles;
 mod providers;
 #[cfg(windows)]
 mod sign_in;
+mod tools;
 mod ui;
 mod usage_cache;
 

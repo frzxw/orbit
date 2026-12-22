@@ -18,6 +18,21 @@ public class Inventory {
 '@
     $env:LOCALAPPDATA=$dir
     $env:USERPROFILE=$dir
+    $tools=& $Executable tools | ConvertFrom-Json
+    if ($tools.Count -lt 14 -or ($tools|Where-Object live_quota)) {throw 'Invalid tool capabilities'}
+    New-Item -ItemType Directory "$dir\.local\bin" | Out-Null
+    Add-Type -OutputAssembly "$dir\.local\bin\copilot.exe" -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+using System.IO;
+public class FakeLogin {
+ public static void Main(string[] args) {
+  File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE"),"args.txt"),string.Join(" ",args));
+ }
+}
+'@
+    $result=& $Executable signin copilot | ConvertFrom-Json
+    for($i=0;$i -lt 40 -and !(Test-Path "$dir\args.txt");$i++){Start-Sleep -Milliseconds 100}
+    if (!$result.started -or $result.verified -or (Get-Content "$dir\args.txt") -ne "login"){throw "CLI login mismatch"}
     foreach ($id in @('trial','duplicate') + (1..20)) {
         $name=if($id -eq 'duplicate'){'1'}else{"$id"}
         $homeDir=Join-Path $dir "Orbit\profiles\agy\profile-$id\.gemini\antigravity-cli"

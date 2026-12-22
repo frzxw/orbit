@@ -24,6 +24,7 @@ pub(crate) struct Connections {
     pub refreshing: bool,
     pub status: Vec<Option<&'static str>>,
     adding: bool,
+    directory: Option<directory::Directory>,
     provider: String,
     accounts_page: usize,
     detected: Vec<&'static str>,
@@ -345,6 +346,13 @@ impl Connections {
             self.profile_view(ui);
             return;
         }
+        if let Some(dir) = &mut self.directory {
+            if dir.show(ui, &self.detected, &mut self.manual) {
+                self.directory = None;
+                self.adding = self.manual.is_none();
+            }
+            return;
+        }
         if self.adding {
             text(&p, 148., 113., "Add account", 28., WHITE);
             text(
@@ -381,35 +389,24 @@ impl Connections {
                     self.note = None;
                 }
             }
+            p.hline(148.0..=836., 406., Stroke::new(1.0_f32, LINE));
+            text(&p, 148., 449., "Other providers", 18., WHITE);
             text(
                 &p,
                 148.,
-                420.,
-                "Track billing without a live quota connection",
-                15.,
+                483.,
+                "Search for a CLI or track billing without live quota.",
+                14.,
                 GRAY,
             );
-            for (i, name) in self
-                .detected
-                .iter()
-                .filter(|n| !matches!(**n, "Codex" | "Claude" | "Antigravity"))
-                .chain(std::iter::once(&"Other provider"))
-                .enumerate()
-            {
-                let r = area(
-                    148. + 231. * (i % 3) as f32,
-                    450. + 53. * (i / 3) as f32,
-                    222.,
-                    44.,
-                );
-                if button(ui, r, name, FIELD, WHITE) {
-                    self.manual = Some(if *name == "Other provider" {
-                        String::new()
-                    } else {
-                        name.to_string()
-                    });
-                    self.adding = false;
-                }
+            if button(
+                ui,
+                area(647., 436., 189., 44.),
+                "Browse providers",
+                FIELD,
+                MINT,
+            ) {
+                self.directory = Some(Default::default());
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))
