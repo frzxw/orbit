@@ -5,6 +5,8 @@ mod catalog;
 mod estimate;
 #[path = "../profiles.rs"]
 mod profiles;
+#[path = "../tools.rs"]
+mod tools;
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -146,7 +148,13 @@ fn codex_models(id: &str) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions","estimate"]})),
+        ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
+        ["signin",bin]=>{
+            let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;
+            tool.launch()?;
+            Ok(json!({"started":true,"verified":false,"provider":tool.name,"check":tool.check}))
+        }
         ["estimate"]=>{let mut data=Vec::new();std::io::stdin().take(8193).read_to_end(&mut data).map_err(|_|"Cannot read stdin.")?;if data.len()>8192{return Err("Input exceeds 8 KiB.")}estimate::estimate(&data)},
         ["--version"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
         ["profiles",kind]=>Ok(json!({"provider":kind,"profiles":profiles::list(kind)?})),

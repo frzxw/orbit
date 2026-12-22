@@ -2,6 +2,7 @@ mod calendar;
 mod capacity;
 mod connections;
 mod controls;
+mod directory;
 mod editor;
 pub(crate) mod grid;
 mod picker;

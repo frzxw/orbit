@@ -60,32 +60,16 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
         .filter(|p| p.is_absolute())
         .ok_or("No Windows home.")?;
     let exe = match kind {
-        "agy" => base.join("agy/bin/agy.exe"),
         "desktop" => base.join("Programs/antigravity/Antigravity.exe"),
-        "claude" | "codex" => {
-            let name = format!("{kind}.exe");
-            let mut candidates = vec![
-                home.join(".local/bin").join(&name),
-                base.join("Programs/Codex").join(&name),
-            ];
-            if let Some(paths) = env::var_os("PATH") {
-                candidates.extend(
-                    env::split_paths(&paths)
-                        .filter(|d| d.is_absolute())
-                        .map(|d| d.join(&name)),
-                )
-            }
-            candidates
-                .into_iter()
-                .find(|p| p.is_file())
-                .ok_or("Install the provider CLI for Windows and add it to PATH.")?
-        }
+        "agy" | "claude" | "codex" => crate::tools::executable(kind)
+            .ok_or("Install the provider CLI for Windows and add it to PATH.")?,
         _ => return Err("Unknown provider."),
     };
     if !exe.is_file() {
         return Err("Install the selected application first.");
     }
     let mut cmd = Command::new(exe);
+    cmd.current_dir(home);
     for key in [
         "CODEX_HOME",
         "OPENAI_API_KEY",
