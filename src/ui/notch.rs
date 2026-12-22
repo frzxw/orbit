@@ -6,6 +6,8 @@ const CLOSED: Vec2 = vec2(48., 276.);
 pub(super) struct Motion {
     progress: f32,
     previous: Option<f64>,
+    previous_y: Option<(f32, f64)>,
+    stretch: f32,
 }
 
 impl Motion {
@@ -24,6 +26,27 @@ impl Motion {
         // Symmetric easing keeps the same outline on direction changes.
         let smooth = t * t * (3. - 2. * t);
         smooth * 0.65 + t * t * t * (10. - 15. * t + 6. * t * t) * 0.35
+    }
+
+    // Filter vertical velocity independently of the expansion timeline.
+    pub fn stretch(&mut self, ctx: &Context, y: f32) -> f32 {
+        let now = ctx.input(|i| i.time);
+        let Some((last, then)) = self.previous_y.replace((y, now)) else {
+            return 0.;
+        };
+        if ctx.global_style().animation_time == 0. {
+            self.stretch = 0.;
+        } else {
+            let dt = ((now - then) as f32).clamp(0.001, 0.05);
+            let speed = ((y - last) / dt / 1100.).clamp(-1., 1.);
+            self.stretch += (speed - self.stretch) * (1. - (-dt / 0.055).exp());
+            if self.stretch.abs() > 0.006 {
+                ctx.request_repaint()
+            } else {
+                self.stretch = 0.;
+            }
+        }
+        self.stretch
     }
 
     pub fn update(&mut self, ctx: &Context, open: bool) -> f32 {
@@ -54,33 +77,44 @@ fn bounds(t: f32, count: usize) -> Rect {
     Rect::from_center_size(pos2(open.x - size.x / 2., open.y / 2.), size)
 }
 
-pub(super) fn paint(p: &Painter, t: f32, count: usize) -> Rect {
-    let rect = bounds(t, count);
-    let r = 6. + 13. * t;
-    let w = rect.right();
+pub fn detachment(gap: f32) -> f32 {
+    let t = (gap / 30.).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
 
-    let outer = (14. + 10. * t).round() as u8;
+pub(super) fn paint(p: &Painter, t: f32, count: usize, gap: f32, stretch: f32) -> Rect {
+    let rect = bounds(t, count);
+    let lift = detachment(gap);
+    let inset = 6. + 13. * t;
+    let mut body = rect.shrink2(vec2(0., inset));
+    // The trailing end lags behind the content. Never scale glyphs or icons.
+    let travel = inset * 0.68;
+    body.min.y -= stretch.max(0.) * travel;
+    body.max.y += (-stretch).max(0.) * travel;
+    let outer = 14. + 10. * t + lift * 8.;
+    let inner = (outer * ((lift - 0.25) / 0.75).max(0.)).round() as u8;
     let corners = CornerRadius {
-        nw: outer,
-        sw: outer,
-        ne: 0,
-        se: 0,
+        nw: outer.round() as u8,
+        sw: outer.round() as u8,
+        ne: inner,
+        se: inner,
     };
-    p.rect_filled(
-        Rect::from_min_max(
-            pos2(rect.left(), rect.top() + r),
-            pos2(w + 2., rect.bottom() - r),
-        ),
-        corners,
-        Color32::BLACK,
-    );
-    for bottom in [false, true] {
-        p.add(Shape::mesh(shoulder(
-            rect,
-            r,
-            p.ctx().pixels_per_point(),
-            bottom,
-        )));
+    body.max.x += 2. * (1. - lift);
+    p.rect_filled(body, corners, Color32::BLACK);
+    let shoulder_size = inset * (1. - (lift * 4.).min(1.));
+    if shoulder_size > 0.1 {
+        let edge = Rect::from_min_max(
+            pos2(rect.left(), body.top() - shoulder_size),
+            pos2(rect.right(), body.bottom() + shoulder_size),
+        );
+        for bottom in [false, true] {
+            p.add(Shape::mesh(shoulder(
+                edge,
+                shoulder_size,
+                p.ctx().pixels_per_point(),
+                bottom,
+            )));
+        }
     }
     rect
 }
@@ -114,6 +148,16 @@ pub fn shoulder(rect: Rect, r: f32, scale: f32, bottom: bool) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rounding_follows_the_gap_and_reverses_without_a_jump() {
+        assert_eq!(detachment(-1.), 0.);
+        assert_eq!(detachment(0.), 0.);
+        assert_eq!(detachment(15.), 0.5);
+        assert_eq!(detachment(50.), 1.);
+        for x in 1..=30 {
+            assert!(detachment(x as f32) >= detachment((x - 1) as f32));
+        }
+    }
     #[test]
     fn disabled_animation_snaps_to_both_endpoints() {
         let ctx = Context::default();
