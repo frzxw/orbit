@@ -55,7 +55,7 @@ impl State {
 }
 const RESERVES: [u8; 4] = [0, 10, 20, 30];
 fn path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Orbit/sidebar.json"))
+    Some(crate::local::data()?.join("Orbit/sidebar.json"))
 }
 impl Settings {
     pub(super) fn load(demo: bool) -> Self {

@@ -11,6 +11,7 @@ mod desktop;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
+mod local;
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
@@ -63,9 +64,15 @@ fn main() {
     }
 }
 
+#[cfg(all(not(windows), feature = "portable-ui"))]
+mod portable;
 #[cfg(not(windows))]
 mod preview;
 #[cfg(not(windows))]
 fn main() {
+    #[cfg(feature = "portable-ui")]
+    if !std::env::args().any(|a| a == "--preview") {
+        return portable::run();
+    }
     preview::run()
 }

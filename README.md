@@ -154,3 +154,9 @@ Orbit is independent of the providers it displays. Source code is available unde
 ### Language and zoom
 
 Orbit follows the Windows display language, using Indonesian for Bahasa Indonesia and English otherwise. Switch immediately in **Settings → Language** or **Pengaturan → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.
+
+## Experimental Linux and macOS dashboard
+
+Run `cargo run --locked --features portable-ui --bin orbit` to manage local subscriptions, prices, settings and renewals. This optional desktop uses the OS window manager. The Windows installer, live links, account switching, tray notifications and edge widget require Windows. The Linux dashboard has been launched on X11. The macOS target still needs native validation.
+
+Data lives under `$XDG_DATA_HOME/Orbit` (normally `~/.local/share/Orbit`) or `~/Library/Application Support/Orbit` on macOS. The development preview still runs with `--preview`.

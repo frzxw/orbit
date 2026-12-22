@@ -17,7 +17,10 @@ pub fn apply(language: Language) {
     let system =
         unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x21 };
     #[cfg(not(windows))]
-    let system = false;
+    let system = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(std::env::var_os)
+        .is_some_and(|s| s.to_string_lossy().starts_with("id"));
     INDONESIAN.set(language == Language::Indonesian || (language == Language::System && system));
 }
 

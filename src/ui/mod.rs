@@ -7,7 +7,7 @@ mod quota;
 pub(crate) mod rail;
 mod widget;
 pub use manager::SIZE;
-#[cfg(windows)]
+#[cfg(any(windows, feature = "portable-ui"))]
 pub use manager::grid::zoom;
 mod format;
 mod logos;
@@ -54,10 +54,12 @@ pub struct Island {
 }
 impl Island {
     pub fn new(ctx: &Context) -> Self {
-        let demo = cfg!(not(windows)) || std::env::args().any(|a| a == "--demo");
+        let demo = cfg!(not(any(windows, feature = "portable-ui")))
+            || std::env::args().any(|a| a == "--preview")
+            || std::env::args().any(|a| a == "--demo");
         let names = providers::names(demo);
         let n = names.len();
-        let passive = std::env::args().any(|a| a == "--passive");
+        let passive = cfg!(not(windows)) || std::env::args().any(|a| a == "--passive");
         let mut app = Self {
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),

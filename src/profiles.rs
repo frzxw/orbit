@@ -4,8 +4,7 @@ use std::{env, fs, path::PathBuf, process::Command};
 type Result<T> = std::result::Result<T, &'static str>;
 pub const TYPES: [&str; 4] = ["codex", "claude", "agy", "desktop"];
 fn local() -> Result<PathBuf> {
-    env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
+    crate::local::data()
         .filter(|p| p.is_absolute())
         .ok_or("Windows profile unavailable.")
 }
@@ -55,7 +54,7 @@ pub fn folder(kind: &str, id: &str) -> Result<Option<PathBuf>> {
 pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
     let folder = folder(kind, id)?;
     let base = local()?;
-    let home = env::var_os("USERPROFILE")
+    let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .ok_or("No Windows home.")?;
