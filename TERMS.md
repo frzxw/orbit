@@ -1,12 +1,12 @@
 # Orbit terms of use and privacy notice
 
-Version 0.3.0 | Effective 22 December 2026
+Version 0.4.0 | Effective 22 December 2026
 
 Orbit helps you track AI subscriptions and check supported accounts on Windows. You can use manual records without linking an account. Closing the window can leave checks running in the tray. Choose Quit Orbit to stop the desktop app. Removing Orbit leaves your records and sessions on the device. Manage payments and revoke access directly with each provider.
 
 ## 1. Scope and license
 
-This notice covers the Orbit project's Windows installer, portable package, desktop app, widget and command-line tool (CLI). The project is maintained by open source contributors. Other distributors, modified builds, employers and service providers may handle data differently.
+This notice covers the experimental desktop for Linux and macOS and the Orbit project’s Windows installer, portable package, desktop app, widget and command-line tool (CLI). The project is maintained by open source contributors. Other distributors, modified builds, employers and service providers may handle data differently.
 
 The MIT license in LICENSE governs your rights to use, copy, modify, publish, distribute, sublicense and sell copies of Orbit. Include its copyright and permission notices in copies or substantial portions. This notice explains the software's operation and risks. It adds no license restrictions or payment obligation. If the wording conflicts with the MIT license, the license controls for Orbit code.
 
@@ -91,3 +91,11 @@ Security reports (private)
 https://github.com/frzxw/orbit/security/advisories/new
 
 Include the affected version and steps using fictional data. Omit credentials, personal records, payment details and raw provider responses.
+
+## 12. Optional features in this release
+
+The local payment feed can include account emails, payment dates, plan names and amounts. Orbit trusts the supplied file and cannot establish issuer authenticity. Keep it private, correct refunds at the source and remove payments.json separately when deleting local records. On Linux and macOS, review the data locations in the README. The experimental desktop uses the bundled exchange rates.
+
+Windows notifications may be visible to anyone who can see the screen, including on a lock screen. They can identify a provider, account number or upcoming renewal count. You can turn them off in Settings. Delivery depends on Windows and can be delayed or suppressed.
+
+Opening a WSL or SSH terminal starts the Windows system tool. Verify the destination and host identity before signing in. Your SSH configuration, server operator, shell startup files and provider CLI determine what runs and what data the destination receives or logs. Orbit does not transfer provider sessions to that host.
