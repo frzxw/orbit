@@ -35,7 +35,9 @@ impl Island {
                 let spread = smoothstep(0.28, 0.75, t);
                 for (k, quota) in pair.iter().enumerate() {
                     let x = lerp([445., 492.][k]..=COLUMNS[k], spread);
-                    let txt = quota.map_or("—".into(), |limit| format!("{}%", limit.left));
+                    let txt = quota.map_or("—".into(), |limit| {
+                        format!("{}%", self.quota.mode.percent(limit.left))
+                    });
                     label(
                         &values,
                         x,
@@ -50,10 +52,13 @@ impl Island {
             let remaining = pair.iter().flatten().map(|q| q.left).min();
             let track = Rect::from_center_size(center + vec2(17., 0.), vec2(2.5, 17.));
             mini.rect_filled(track, 2, Color32::from_gray(57));
-            if let Some(v) = remaining.filter(|v| *v > 0) {
+            if let Some(left) = remaining
+                && let v = self.quota.mode.percent(left)
+                && v > 0
+            {
                 let mut fill = track;
                 fill.min.y = fill.max.y - fill.height() * (v as f32 / 100.);
-                mini.rect_filled(fill, 2, if v < 20 { GOLD } else { MINT });
+                mini.rect_filled(fill, 2, if left < 20 { GOLD } else { MINT });
             }
         }
     }
@@ -61,15 +66,19 @@ impl Island {
     fn header(&mut self, ui: &mut Ui, p: &Painter) {
         let dx = p.clip_rect().left() - 1.;
         self.logos.orbit(p, pos2(37. + dx, 56. + dx * 0.25), 27.);
-        label(
-            p,
-            60. + dx,
-            56. + dx * 0.25,
-            Align2::LEFT_CENTER,
-            "Remaining quota",
-            21.,
-            WHITE,
-        );
+        if dx < 10. {
+            let area = Rect::from_min_size(pos2(60. + dx, 34.), vec2(188., 44.));
+            if let Some(i) = manager::segments(
+                ui,
+                area,
+                &["Remaining", "Used"],
+                usize::from(self.quota.mode == quota::Mode::Used),
+            ) {
+                self.quota
+                    .select([quota::Mode::Remaining, quota::Mode::Used][i]);
+                ui.ctx().request_repaint();
+            }
+        }
         if manager_button(ui, p, dx) {
             self.managing = true;
             ui.ctx().request_repaint();
@@ -183,8 +192,8 @@ impl Island {
                     .override_plan(&self.names[i])
                     .or(self.plans[i].as_deref())
                     .unwrap_or("Plan unavailable")
-            } else if self.cache.is_some() && !self.live[i] {
-                "Cached"
+            } else if !self.demo && !self.live[i] {
+                if self.passive { "Cached" } else { "Last known" }
             } else {
                 "Resets in"
             },
@@ -212,22 +221,19 @@ impl Island {
     }
 
     fn footer(&self, p: &Painter) {
-        let online = self.rows.iter().filter(|row| row.is_ok()).count();
+        let online = if self.passive || self.demo {
+            self.rows.iter().filter(|row| row.is_ok()).count()
+        } else {
+            self.live.iter().filter(|v| **v).count()
+        };
         let status = if self.demo {
             "Demo mode".into()
         } else if self.rx.is_some() {
             "Refreshing…".into()
+        } else if self.passive {
+            format!("{online} of 6 cached")
         } else {
-            if self.cache.is_some() {
-                if self.passive {
-                    format!("{online} of 6 cached")
-                } else {
-                    let live = self.live.iter().filter(|v| **v).count();
-                    format!("{live} of 6 updated")
-                }
-            } else {
-                format!("{online} of 6 connected")
-            }
+            format!("{online} of 6 connected")
         };
         p.circle_filled(
             pos2(27. + p.clip_rect().left() - 1., 507.),
@@ -249,7 +255,9 @@ impl Island {
             12.,
             GRAY,
         );
-        let info = if self.demo {
+        let info = if self.quota.failed {
+            "View not saved".into()
+        } else if self.demo {
             "Sample data".into()
         } else {
             if let Some(cache) = &self.cache {

@@ -1,6 +1,7 @@
 #[cfg(any(windows, test))]
 pub(crate) mod automatic;
 mod manager;
+mod quota;
 mod widget;
 pub use manager::SIZE;
 mod format;
@@ -25,6 +26,7 @@ use style::*;
 pub struct Island {
     pub managing: bool,
     manager: manager::Manager,
+    quota: quota::Preference,
     demo: bool,
     names: [String; 6],
     cache: Option<crate::orca::Cache>,
@@ -44,12 +46,14 @@ impl Island {
     pub fn new(ctx: &Context) -> Self {
         let demo = cfg!(not(windows)) || std::env::args().any(|a| a == "--demo");
         let names = providers::names(demo);
+        let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
             managing: !std::env::args().any(|a| a == "--widget"),
+            quota: quota::Preference::load(demo),
             manager: manager::Manager::new(demo, &names),
             demo,
             names,
-            passive: std::env::args().any(|a| a == "--passive"),
+            passive,
             live: [false; 6],
             last_probe: None,
             plans: std::array::from_fn(|i| {
@@ -57,7 +61,7 @@ impl Island {
                     ["Business", "Business", "Pro", "Pro", "Pro", "Google AI Pro"][i].to_string()
                 })
             }),
-            cache: if demo {
+            cache: if demo || !passive {
                 None
             } else {
                 crate::orca::Cache::load()
@@ -86,9 +90,7 @@ impl Island {
             self.rows = [Err("Not linked"); 6];
             return;
         }
-        if let Some(cache) = &mut self.cache
-            && (self.last_probe.is_none() || self.passive)
-        {
+        if let Some(cache) = &mut self.cache {
             self.rows = cache.read(Utc::now().timestamp());
         }
         if self.passive && self.cache.is_none() {
@@ -96,7 +98,7 @@ impl Island {
         }
         if !self.passive && self.last_probe.is_none_or(|p| p.elapsed().as_secs() >= 30) {
             self.last_probe = Some(Instant::now());
-            self.live = [false; 6];
+
             let (tx, rx) = mpsc::channel();
             self.rx = Some(rx);
             thread::spawn(move || providers::refresh_native(tx));
@@ -108,14 +110,7 @@ impl Island {
         if let Some(cache) = self.cache.as_mut()
             && cache.changed()
         {
-            let previous = cache.updated;
-            let fresh = cache.read(now);
-            for i in 0..6 {
-                if cache.updated[i] > previous[i] || self.passive {
-                    self.rows[i] = fresh[i];
-                    self.live[i] = false;
-                }
-            }
+            self.rows = cache.read(now);
             changed = true;
         }
         for (i, row) in self.rows.iter_mut().enumerate() {
@@ -160,11 +155,6 @@ impl Island {
                             continue;
                         }
                         self.rows[i] = result;
-                        if result.is_ok()
-                            && let Some(cache) = &mut self.cache
-                        {
-                            cache.updated[i] = Some(Utc::now().timestamp());
-                        }
                     }
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(_) => {
@@ -181,7 +171,6 @@ impl Island {
             self.live[i] = reading.is_ok();
             self.rows[i] = reading;
             self.plans[i] = plan;
-            self.cache = crate::orca::Cache::load();
             self.last_probe = Some(Instant::now());
             ctx.request_repaint();
         }

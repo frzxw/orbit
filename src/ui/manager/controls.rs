@@ -106,7 +106,7 @@ pub(super) fn brand(p: &Painter, logos: &Logos) {
     text(p, 73., 39., "Orbit", 21., WHITE);
 }
 
-pub(super) fn segments(
+pub(in crate::ui) fn segments(
     ui: &mut Ui,
     rect: Rect,
     options: &[&str],

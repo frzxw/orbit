@@ -7,6 +7,7 @@ mod summary;
 use super::{logos::Logos, style::*};
 use crate::billing::{self, Cycle, Status, Store, Subscription};
 use chrono::{Local, NaiveDate};
+pub(super) use controls::segments;
 use controls::*;
 use editor::Editor;
 use egui::*;
