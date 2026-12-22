@@ -15,7 +15,7 @@ try {
     New-Item -ItemType Directory -Force -Path "$out/assets/brand" | Out-Null
     Copy-Item 'assets/brand/orbit-lockup.svg','assets/brand/orbit-light-lockup.svg','assets/brand/orbit.ico' -Destination "$out/assets/brand"
     Copy-Item -LiteralPath $Executable -Destination "$out\orbit.exe"
-    Copy-Item 'scripts/Demo.cmd','scripts/Widget.cmd','README.md','LICENSE','THIRD_PARTY_NOTICES.md','SECURITY.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','CHANGELOG.md' -Destination $out
+    Copy-Item 'scripts/Demo.cmd','scripts/Widget.cmd','README.md','TERMS.md','LICENSE','THIRD_PARTY_NOTICES.md','SECURITY.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','CHANGELOG.md' -Destination $out
     Copy-Item 'assets/fonts/LICENSE.txt' -Destination "$out/Inter-LICENSE.txt"
     Copy-Item 'assets/icons/LICENSE.txt' -Destination "$out/Icons-LICENSE.txt"
     Copy-Item 'docs/orbit.png','docs/welcome.png','docs/plans.png','docs/editor.png','docs/accounts.png','docs/open.png','docs/compact.png','docs/architecture.md' -Destination "$out/docs"
