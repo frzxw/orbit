@@ -40,7 +40,8 @@ try {
     $foreign.Save()
     foreach ($pass in 0..5) {
         $options = switch ($pass) { 3 {'/NODESKTOP'} 5 {'/DESKTOP'} default {''} }
-        $run = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S $options /D=$destination" -Wait -PassThru
+        $arguments = if ($pass -eq 4) { '/S' } else { "/S $options /D=$destination" }
+        $run = Start-Process (Resolve-Path $Installer).Path -ArgumentList $arguments -Wait -PassThru
         if ($run.ExitCode -ne 0 -or !(Test-Path $link)) { throw "Install pass $pass failed" }
         if ($shell.CreateShortcut($link).TargetPath -ne $binary) {throw "Expected $binary, found $($shell.CreateShortcut($link).TargetPath) on pass $pass"}
         if ($pass -eq 0) {
@@ -58,6 +59,11 @@ try {
         if (!(Test-Path "$folder\TERMS.md")) { throw 'Missing terms' }
         if ((Get-ItemProperty $key).DisplayVersion -ne (Get-Item $binary).VersionInfo.ProductVersion) { throw 'Version mismatch' }
     }
+    $locked = [IO.File]::Open("$folder\orbit-cli.exe", 'Open', 'Read', 'None')
+    try {
+        $blocked = Start-Process (Resolve-Path $Installer).Path -ArgumentList '/S' -Wait -PassThru
+        if (!$blocked.ExitCode -or (Get-FileHash $binary).Hash -ne $expected) { throw 'Locked update was not blocked' }
+    } finally { $locked.Dispose() }
 } finally {
     if ((Test-Path $desktop) -and $shell.CreateShortcut($desktop).TargetPath -eq $sentinel) {
         Remove-Item -LiteralPath $desktop
