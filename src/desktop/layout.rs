@@ -2,14 +2,24 @@
 //! and paint, including the margins around wide and portrait work areas.
 use crate::ui;
 use egui::{Vec2, vec2};
+#[cfg(windows)]
 use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
 #[derive(Default)]
 pub struct Layout {
     pub maximized: bool,
     pub normal: Option<Vec2>,
-    pub drag: Option<(Vec2, Vec2, Vec2)>,
+    position: Option<Vec2>,
+    pub drag: Option<Drag>,
 }
+#[derive(Clone, Copy)]
+pub struct Drag {
+    start: Vec2,
+    size: Vec2,
+    position: Vec2,
+    pub edges: Vec2,
+}
+#[cfg(windows)]
 pub fn work() -> (Vec2, Vec2) {
     let mut area = RECT::default();
     // SAFETY: SPI_GETWORKAREA writes one RECT for the primary monitor.
@@ -40,29 +50,120 @@ impl Layout {
             .min(available)
             .round()
     }
+    pub fn position(&self, size: Vec2, available: Vec2) -> Vec2 {
+        let room = (available - size).max(Vec2::ZERO);
+        if self.maximized {
+            return Vec2::ZERO;
+        }
+        self.position
+            .unwrap_or(room * 0.5)
+            .clamp(Vec2::ZERO, room)
+            .round()
+    }
     pub fn edges(&self, point: Vec2, size: Vec2, dpi: f32) -> Vec2 {
         if self.maximized {
             return Vec2::ZERO;
         }
-        let edge = |v: f32, max: f32| {
-            if v < 9. * dpi {
+        // Rounded corners have almost no opaque pixels inside both edge bands.
+        let distances = point.min(size - point);
+        let reach = if distances.max_elem() < 24. * dpi {
+            24.
+        } else {
+            9.
+        } * dpi;
+        let direction = |p: f32, len: f32| {
+            if p < reach {
                 -1.
-            } else if max - v < 9. * dpi {
+            } else if len - p < reach {
                 1.
             } else {
                 0.
             }
         };
-        vec2(edge(point.x, size.x), edge(point.y, size.y))
+        vec2(direction(point.x, size.x), direction(point.y, size.y))
+    }
+    pub fn begin(&mut self, start: Vec2, size: Vec2, position: Vec2, edges: Vec2) {
+        self.drag = Some(Drag {
+            start,
+            size,
+            position,
+            edges,
+        });
     }
     pub fn resize(&mut self, pos: Vec2, available: Vec2, dpi: f32) {
-        if let Some((origin, size, edges)) = self.drag {
-            let delta = (pos - origin) * edges * 2.;
-            self.normal = Some(
-                (size + delta)
-                    .max(ui::SIZE * 0.76 * dpi.min(1.5))
-                    .min(available),
-            );
+        let Some(d) = self.drag else { return };
+        let min = (ui::SIZE * 0.76 * dpi.min(1.5)).ceil();
+        let mut size = d.size;
+        let mut position = d.position;
+        for axis in 0..2 {
+            let edge = d.edges[axis];
+            if edge == 0. {
+                continue;
+            }
+            let end = d.position[axis] + d.size[axis];
+            let limit = if edge < 0. {
+                end
+            } else {
+                available[axis] - d.position[axis]
+            };
+            size[axis] = (d.size[axis] + (pos[axis] - d.start[axis]) * edge)
+                .round()
+                .max(min[axis])
+                .min(limit);
+            if edge < 0. {
+                position[axis] = end - size[axis];
+            }
         }
+        self.normal = Some(size);
+        self.position = Some(position);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_corners_anchor_the_opposite_corner() {
+        for dpi in [1., 1.25, 1.5, 2.] {
+            let work = (vec2(2200., 1350.) * dpi).round();
+            for x in [-1., 1.] {
+                for y in [-1., 1.] {
+                    let mut layout = Layout::default();
+                    let size = layout.size(work, dpi);
+                    let origin = layout.position(size, work);
+                    let edges = vec2(x, y);
+                    let moving = (edges + Vec2::splat(1.)) * 0.5;
+                    let fixed = Vec2::splat(1.) - moving;
+                    let point = size * moving - edges * 16. * dpi;
+                    assert_eq!(layout.edges(point, size, dpi), edges);
+                    layout.begin(origin + point, size, origin, edges);
+                    for delta in [
+                        vec2(50., 30.),
+                        vec2(-68., 10.),
+                        Vec2::splat(9999.),
+                        Vec2::splat(-9999.),
+                    ] {
+                        layout.resize(origin + point + edges * delta, work, dpi);
+                        let new = layout.size(work, dpi);
+                        let top = layout.position(new, work);
+                        assert_eq!(top + new * fixed, origin + size * fixed);
+                        assert!((work - top - new).min_elem() >= 0.);
+                        if delta.x.abs() < 100. {
+                            assert_eq!(new, size + delta);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn maximize_and_straight_edges() {
+        let mut layout = Layout::default();
+        let size = ui::SIZE;
+        assert_eq!(layout.edges(vec2(8., 100.), size, 1.), vec2(-1., 0.));
+        assert_eq!(layout.edges(vec2(13., 100.), size, 1.), Vec2::ZERO);
+        layout.maximized = true;
+        assert_eq!(layout.edges(Vec2::ZERO, size, 1.), Vec2::ZERO);
+        assert_eq!(layout.size(size * 2., 1.), size * 2.);
     }
 }

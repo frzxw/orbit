@@ -4,6 +4,9 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class UITest {
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,int flags);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+public struct POINT { public int x,y; }
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h,int message,int w,int l);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int message, int w, int l);
@@ -167,9 +170,34 @@ public class FakeUsage {
  Send-OrbitClick 208 545
  Start-Sleep -Milliseconds 750
  if (Get-TestEmail){throw 'unlink failed'}
+ # Exercise native per-pixel hit testing and verify the fixed corner.
+ foreach($sx in -1,1){foreach($sy in -1,1){
+    [void][UITest]::GetWindowRect($h,[ref]$r)
+    $left=$r.left; $top=$r.top
+    $cx=if($sx -lt 0){3}else{980}
+    $cy=if($sy -lt 0){3}else{700}
+    [void][UITest]::SetWindowPos($h,[IntPtr](-1),0,0,0,0,19)
+    Start-Sleep -Milliseconds 100
+    $pt=New-Object UITest+POINT
+    $pt.x=$left+$cx; $pt.y=$top+$cy
+    if([UITest]::WindowFromPoint($pt) -ne $h){throw "Corner is click-through $sx $sy"}
+    [void][UITest]::PostMessage($h,513,1,($cx+($cy -shl 16)))
+    [void][UITest]::PostMessage($h,514,0,((($cx-$sx*48) -band 65535)+(($cy-$sy*32) -shl 16)))
+    Start-Sleep -Milliseconds 450
+    [void][UITest]::GetWindowRect($h,[ref]$r)
+    if($r.right-$r.left -ne 936 -or $r.bottom-$r.top -ne 672 -or $r.left -ne ($left+24*(1-$sx)) -or $r.top -ne ($top+16*(1-$sy))){throw "Diagonal resize failed $sx $sy"}
+    $cx=if($sx -lt 0){14}else{921}
+    $cy=if($sy -lt 0){14}else{657}
+    [void][UITest]::PostMessage($h,513,1,($cx+($cy -shl 16)))
+    [void][UITest]::PostMessage($h,514,0,((($cx+$sx*48) -band 65535)+(($cy+$sy*32) -shl 16)))
+    Start-Sleep -Milliseconds 450
+    [void][UITest]::GetWindowRect($h,[ref]$r)
+    if($r.left -ne $left -or $r.top -ne $top -or $r.right-$r.left -ne 984 -or $r.bottom-$r.top -ne 704){throw "Diagonal restore failed $sx $sy"}
+ }}
+ "All four corners passed"
  # Drag the middle of the right edge toward the center.
  [void][UITest]::PostMessage($h,513,1,(981+(352 -shl 16)))
- [void][UITest]::PostMessage($h,514,0,(931+(352 -shl 16)))
+ [void][UITest]::PostMessage($h,514,0,(881+(352 -shl 16)))
  Start-Sleep -Milliseconds 500
  [void][UITest]::GetWindowRect($h,[ref]$r)
  if ($r.right-$r.left -ne 884){throw "Resize failed"}
