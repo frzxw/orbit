@@ -66,6 +66,14 @@ impl Drop for Handle {
 }
 
 pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
+    let name = format!(
+        "{} {}",
+        provider,
+        profile["email"].as_str().ok_or("No account email")?
+    );
+    if crate::cooldown::remaining(&name) > 0 {
+        return Err("Rate limited");
+    }
     let access = profile["access"].as_str().ok_or("Sign in required")?;
     let (host, path, extra) = if provider == "Claude" {
         (
@@ -91,7 +99,7 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
         format!("Authorization: Bearer {access}\r\n{extra}\r\nAccept: application/json\r\n")
             .encode_utf16()
             .collect();
-    serde_json::from_slice(&get(host, path, &headers)?).map_err(|_| "Invalid response")
+    serde_json::from_slice(&get(host, path, &headers, Some(&name))?).map_err(|_| "Invalid response")
 }
 
 pub fn exchange_rates() -> Result<String, &'static str> {
@@ -99,11 +107,17 @@ pub fn exchange_rates() -> Result<String, &'static str> {
         w!("www.ecb.europa.eu"),
         w!("/stats/eurofxref/eurofxref-daily.xml"),
         &[],
+        None,
     )?;
     String::from_utf8(bytes).map_err(|_| "Invalid exchange rates")
 }
 
-fn get(host: *const u16, path: *const u16, headers: &[u16]) -> Result<Vec<u8>, &'static str> {
+fn get(
+    host: *const u16,
+    path: *const u16,
+    headers: &[u16],
+    account: Option<&str>,
+) -> Result<Vec<u8>, &'static str> {
     const FAIL: &str = "Unable to refresh";
     // SAFETY: all WinHTTP operations are synchronous. Request buffers remain valid
     // for each call and response chunks are limited to their allocated size.
@@ -166,7 +180,27 @@ fn get(host: *const u16, path: *const u16, headers: &[u16]) -> Result<Vec<u8>, &
         match status {
             200 => {}
             401 | 403 => return Err("Sign in required"),
-            429 => return Err("Rate limited"),
+            429 => {
+                if let Some(name) = account {
+                    let mut buf = [0u16; 128];
+                    let mut size = std::mem::size_of_val(&buf) as u32;
+                    let header = if WinHttpQueryHeaders(
+                        req.0,
+                        WINHTTP_QUERY_RETRY_AFTER,
+                        null(),
+                        buf.as_mut_ptr().cast(),
+                        &mut size,
+                        null_mut(),
+                    ) != 0
+                    {
+                        String::from_utf16_lossy(&buf[..(size as usize / 2).min(buf.len())])
+                    } else {
+                        String::new()
+                    };
+                    crate::cooldown::record(name, header.trim_end_matches('\0'));
+                }
+                return Err("Rate limited");
+            }
             _ => return Err(FAIL),
         }
         let mut result = Vec::new();

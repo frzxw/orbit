@@ -358,9 +358,9 @@ impl Manager {
                     if prefs.slow_refresh {
                         "Check every five minutes in both views."
                     } else if prefs.adaptive_refresh {
-                        "Use 90 seconds when open and 5 minutes when compact."
+                        "90 seconds when open, 5 minutes when compact. Claude uses 5 minutes."
                     } else {
-                        "Check usage without sending prompts. Back off when a provider limits requests."
+                        "Claude checks run at most every 5 minutes. Other providers use 30 seconds."
                     },
                     14.,
                     GRAY,

@@ -249,9 +249,26 @@ impl Island {
             FontId::new(size, font.family),
             WHITE,
         );
+        let retry = self.polls[i].retry_in().map(|seconds| {
+            let minutes = seconds.div_ceil(60).max(1);
+            match (crate::ui::locale::id(), self.rows[i].is_ok()) {
+                (true, true) => format!("Data lama · coba lagi {minutes} mnt"),
+                (true, false) => format!("Periksa lagi dalam {minutes} mnt"),
+                (false, true) => format!("Last known · retry in {minutes} min"),
+                (false, false) => format!("Usage check paused · retry in {minutes} min"),
+            }
+        });
         let pair = match self.rows[i] {
             Err(e) => {
-                label(p, 64. + dx, y + 12., Align2::LEFT_CENTER, e, 12., GRAY);
+                label(
+                    p,
+                    64. + dx,
+                    y + 12.,
+                    Align2::LEFT_CENTER,
+                    retry.as_deref().unwrap_or(e),
+                    12.,
+                    GRAY,
+                );
                 return;
             }
             Ok(pair) => pair,
@@ -270,6 +287,8 @@ impl Island {
                     .override_plan(&self.names[i])
                     .or(self.plans[i].as_deref())
                     .unwrap_or("Plan unavailable")
+            } else if let Some(message) = retry.as_deref() {
+                message
             } else if !self.demo && !self.live[i] {
                 if self.passive { "Cached" } else { "Last known" }
             } else {

@@ -129,10 +129,13 @@ impl Island {
             return false;
         }
         let now = Instant::now();
-        if !self.polls.iter().any(|p| p.due(now, interval)) {
+        let due_for =
+            |(p, name): (&poll::Poll, &String)| p.due(now, interval, name.starts_with("Claude "));
+        let slots = self.polls.iter().zip(&self.names);
+        if !slots.clone().any(due_for) {
             return false;
         }
-        let due = self.polls.iter().map(|p| p.due(now, interval)).collect();
+        let due = slots.map(due_for).collect();
 
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
@@ -200,6 +203,27 @@ impl Island {
                         }
                         self.last = Instant::now();
                         self.polls[i].finish(self.last, result.as_ref().err().copied());
+                        #[cfg(windows)]
+                        if matches!(result, Err("Rate limited")) {
+                            self.polls[i]
+                                .respect_server(crate::cooldown::remaining(&self.names[i]));
+                            if self.rows[i].is_err()
+                                && let Some(mut cache) = crate::usage_cache::Cache::load()
+                            {
+                                let now = Utc::now().timestamp();
+                                let readings = cache.read(now);
+                                if let Some(Ok(pair)) = readings.get(i)
+                                    && cache
+                                        .updated
+                                        .get(i)
+                                        .copied()
+                                        .flatten()
+                                        .is_some_and(|ts| (0..=86400).contains(&(now - ts)))
+                                {
+                                    self.rows[i] = Ok(*pair);
+                                }
+                            }
+                        }
                         if plan.is_some() {
                             self.plans[i] = plan;
                         }
