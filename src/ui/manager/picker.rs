@@ -39,6 +39,8 @@ impl Field {
 pub(super) struct Picker {
     pub field: Field,
     options: Vec<String>,
+    prices: Vec<Option<u64>>,
+    annual: bool,
     page: usize,
     all: bool,
 }
@@ -56,6 +58,12 @@ impl Picker {
             if !v.is_empty() && seen.insert(v.to_ascii_lowercase()) {
                 options.push(v.to_owned())
             }
+        };
+        let annual = s.cycle == Cycle::Yearly;
+        let effective_plan = if s.plan.trim().is_empty() {
+            detected.unwrap_or_default()
+        } else {
+            &s.plan
         };
         match field {
             Field::Provider => {
@@ -97,7 +105,14 @@ impl Picker {
                     add(email)
                 }
             }
-            Field::Price => add("0.00"),
+            Field::Price => {
+                if s.currency.trim().eq_ignore_ascii_case("USD")
+                    && let Some(cents) = crate::catalog::usd(&s.provider, effective_plan, annual)
+                {
+                    add(&price_text(cents));
+                }
+                add("0.00");
+            }
         }
         for item in store.items.iter().rev() {
             match field {
@@ -108,16 +123,29 @@ impl Picker {
                     add(&item.plan)
                 }
                 Field::Price
-                    if s.currency.eq_ignore_ascii_case(&item.currency) && s.cycle == item.cycle =>
+                    if s.currency.eq_ignore_ascii_case(&item.currency)
+                        && s.cycle == item.cycle
+                        && s.provider.trim().eq_ignore_ascii_case(&item.provider)
+                        && effective_plan.trim().eq_ignore_ascii_case(&item.plan) =>
                 {
                     if let Some(c) = item.cents {
-                        add(&format!("{}.{:02}", c / 100, c % 100))
+                        add(&price_text(c))
                     }
                 }
                 _ => {}
             }
         }
+        let prices = if field == Field::Plan {
+            options
+                .iter()
+                .map(|plan| crate::catalog::usd(&s.provider, plan, annual))
+                .collect()
+        } else {
+            Vec::new()
+        };
         Self {
+            prices,
+            annual,
             field,
             options,
             page: 0,
@@ -132,9 +160,11 @@ impl Picker {
             148.,
             154.,
             match self.field {
-                Field::Price => {
-                    "Saved prices for this currency and billing cycle. You can also type a price."
+                Field::Price => "Choose a price for this plan or type the amount on your invoice.",
+                Field::Plan if self.annual => {
+                    "US prices for a full year before tax. You can edit the amount."
                 }
+                Field::Plan => "Monthly US prices before tax. You can edit the amount.",
                 Field::Email if self.options.is_empty() => {
                     "No saved emails yet. Enter an address in the form to reuse it later."
                 }
@@ -180,11 +210,24 @@ impl Picker {
             } else {
                 0.
             };
+            let mut width = 300. - offset;
+            if let Some(Some(cents)) = self.prices.get(self.page * 12 + i) {
+                width -= 90.;
+                label(
+                    &p,
+                    r.right() - 19.,
+                    r.center().y,
+                    Align2::RIGHT_CENTER,
+                    format!("${}", price_text(*cents)),
+                    14.,
+                    MINT,
+                );
+            }
             fit(
                 &p,
                 r.left() + 19. + offset,
                 r.center().y,
-                300. - offset,
+                width,
                 value,
                 15.,
                 WHITE,
@@ -209,5 +252,27 @@ impl Picker {
             return Some(None);
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn list_price_precedes_saved_discounts_and_excludes_other_plans() {
+        let s = Subscription {
+            provider: "Claude".into(),
+            ..Default::default()
+        };
+        let mut store = Store::default();
+        for (plan, cents) in [("Pro", 1299), ("Max 5x", 5000)] {
+            store.items.push(Subscription {
+                plan: plan.into(),
+                cents: Some(cents),
+                ..s.clone()
+            });
+        }
+        let picker = Picker::new(Field::Price, &s, &store, &[], Some("Pro"));
+        assert_eq!(picker.options, ["20.00", "0.00", "12.99"]);
     }
 }

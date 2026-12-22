@@ -22,6 +22,11 @@ use egui::*;
 pub const SIZE: Vec2 = vec2(984., 704.);
 const BG: Color32 = Color32::BLACK;
 const PAGE: usize = 6;
+
+fn price_text(cents: u64) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+
 #[derive(Clone)]
 struct Entry {
     record: Subscription,
@@ -31,7 +36,7 @@ struct Entry {
 }
 impl Entry {
     fn plan(&self) -> &str {
-        if self.record.plan.is_empty() {
+        if self.record.plan.trim().is_empty() {
             self.detected.as_deref().unwrap_or("Set plan")
         } else {
             &self.record.plan
