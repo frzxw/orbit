@@ -48,7 +48,10 @@ pub(crate) struct Connections {
 impl Connections {
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.busy() || (self.active && (self.adding || self.selected.is_some() || self.profiles))
+        self.busy() || (self.active && self.has_form())
+    }
+    pub(super) fn has_form(&self) -> bool {
+        self.adding || self.selected.is_some() || self.profiles
     }
     pub fn busy(&self) -> bool {
         self.job.is_some()
@@ -184,6 +187,24 @@ impl Connections {
         #[cfg(not(windows))]
         let _ = (i, name);
     }
+    pub(super) fn begin_link(&mut self, provider: &str, slot: usize) {
+        self.active = true;
+        self.adding = false;
+        self.review = None;
+        self.selected = Some(slot);
+        self.provider = provider.into();
+        self.folder.clear();
+        self.confirm = false;
+        self.note = None;
+    }
+    pub(super) fn open_profiles(&mut self, kind: usize, destination: usize) {
+        self.active = true;
+        self.kind = kind;
+        self.destination = destination;
+        self.profiles = true;
+        self.host.clear();
+        self.load_profiles();
+    }
     fn load_profiles(&mut self) {
         self.page = 0;
         self.profile.clear();
@@ -191,7 +212,10 @@ impl Connections {
         #[cfg(windows)]
         {
             match crate::profiles::list(crate::profiles::TYPES[self.kind]) {
-                Ok(items) => self.available = items,
+                Ok(items) => {
+                    self.profile = items.first().cloned().unwrap_or_default();
+                    self.available = items
+                }
                 Err(e) => {
                     self.note = Some((e, true));
                     self.available.clear();
@@ -199,7 +223,7 @@ impl Connections {
             }
         }
     }
-    fn profile_view(&mut self, ui: &mut Ui) {
+    fn profile_view(&mut self, ui: &mut Ui, logos: &Logos) {
         let p = ui.painter().clone();
         text(&p, 148., 110., "Open a profile", 27., WHITE);
         if self.selected.is_none()
@@ -214,6 +238,11 @@ impl Connections {
             self.destination = i;
             self.host.clear();
             self.note = None;
+        }
+        if self.selected.is_some() {
+            let provider = crate::catalog::MONITORED[self.kind];
+            logos.paint(&p, provider, pos2(167., 174.), 26.);
+            text(&p, 193., 174., provider, 18., WHITE);
         }
         if self.destination != 0 {
             let ssh = self.destination == 2;
@@ -264,7 +293,11 @@ impl Connections {
             &p,
             148.,
             232.,
-            "Choose a profile or create one. Check the signed-in account in the app.",
+            if self.selected.is_some() {
+                "Select the profile you want to link."
+            } else {
+                "Open an existing profile or enter a new name for a separate sign-in."
+            },
             14.,
             GRAY,
         );
@@ -312,16 +345,23 @@ impl Connections {
         {
             self.page += 1;
         }
+        let rows = self.available.len().clamp(1, 6).div_ceil(2);
+        let field_y = if self.available.len() > 6 {
+            488.
+        } else {
+            298. + 54. * rows as f32
+        };
+        let buttons_y = field_y + 84.;
         field(
             ui,
             148.,
-            488.,
+            field_y,
             688.,
             "Profile name",
             &mut self.profile,
             "Lowercase letters, numbers, underscores or hyphens",
         );
-        if button(ui, area(148., 572., 110., 44.), "Back", FIELD, WHITE)
+        if button(ui, area(148., buttons_y, 110., 44.), "Back", FIELD, WHITE)
             || ui.input(|i| i.key_pressed(Key::Escape))
         {
             self.profiles = false;
@@ -329,7 +369,13 @@ impl Connections {
             return;
         }
         if self.selected.is_some() {
-            if button(ui, area(664., 572., 172., 44.), "Check session", MINT, BG) {
+            if button(
+                ui,
+                area(664., buttons_y, 172., 44.),
+                "Check session",
+                MINT,
+                BG,
+            ) {
                 #[cfg(windows)]
                 {
                     let id = self.profile.trim();
@@ -357,7 +403,7 @@ impl Connections {
         }
         let login = button(
             ui,
-            area(510., 572., 147., 44.),
+            area(510., buttons_y, 147., 44.),
             if self.kind == 3 {
                 "New profile"
             } else {
@@ -366,7 +412,15 @@ impl Connections {
             FIELD,
             WHITE,
         );
-        if login || button(ui, area(669., 572., 167., 44.), "Open profile", MINT, BG) {
+        if login
+            || button(
+                ui,
+                area(669., buttons_y, 167., 44.),
+                "Open profile",
+                MINT,
+                BG,
+            )
+        {
             #[cfg(windows)]
             {
                 let kind = crate::profiles::TYPES[self.kind];
@@ -420,7 +474,7 @@ impl Connections {
             );
         }
         if self.profiles {
-            self.profile_view(ui);
+            self.profile_view(ui, logos);
             return;
         }
         if self.adding {
@@ -450,13 +504,7 @@ impl Connections {
                     GRAY,
                 );
                 if button(ui, area(683., y, 151., 44.), "Link account", FIELD, MINT) {
-                    self.adding = false;
-                    self.review = None;
-                    self.selected = Some(names.len());
-                    self.provider = name.into();
-                    self.folder.clear();
-                    self.confirm = false;
-                    self.note = None;
+                    self.begin_link(name, names.len());
                 }
             }
             p.hline(148.0..=836., 394., Stroke::new(1.0_f32, LINE));
@@ -600,7 +648,11 @@ impl Connections {
                 },
             );
             if button(ui, area(680., 267., 156., 44.), "Use profile", FIELD, MINT) && !self.busy() {
-                self.provider = name.clone();
+                self.provider = name
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
                 self.kind = if codex {
                     0
                 } else if agy {
@@ -664,6 +716,8 @@ impl Connections {
                 return;
             }
             if linked
+                && !demo
+                && !self.passive
                 && button(
                     ui,
                     area(148., 525., 153., 44.),
@@ -721,8 +775,7 @@ impl Connections {
                 MINT,
             )
         {
-            self.profiles = true;
-            self.load_profiles();
+            self.open_profiles(self.kind, 0);
             return;
         }
         text(&p, 40. - g.x, 114. + g.top, "Accounts", 27., WHITE);
@@ -740,12 +793,32 @@ impl Connections {
             SURFACE,
         );
         if names.is_empty() {
-            text(
+            let cy = 403. + (g.top + g.bottom) * 0.5;
+            for (i, name) in crate::catalog::MONITORED.iter().enumerate() {
+                let center = pos2(438. + 54. * i as f32, cy - 38.);
+                p.circle_filled(center, 23., FIELD);
+                logos.paint(&p, name, center, 24.);
+            }
+            label(
                 &p,
-                260.,
-                398. + (g.top + g.bottom) * 0.5,
-                "No accounts linked. Select Add account to get started.",
-                16.,
+                492.,
+                cy + 12.,
+                Align2::CENTER_CENTER,
+                "No linked accounts",
+                20.,
+                WHITE,
+            );
+            label(
+                &p,
+                492.,
+                cy + 44.,
+                Align2::CENTER_CENTER,
+                if demo || self.passive {
+                    "Connections are read-only in this mode."
+                } else {
+                    "Choose Add account to check a local session or sign in."
+                },
+                14.,
                 GRAY,
             );
         }
@@ -785,6 +858,8 @@ impl Connections {
                 if status == "Connected" { MINT } else { GRAY },
             );
             if linked
+                && !demo
+                && !self.passive
                 && button(
                     ui,
                     area(658. + g.x, y - 22., 128., 44.),

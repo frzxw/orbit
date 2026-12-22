@@ -235,10 +235,11 @@ impl Manager {
             SURFACE,
         );
         if names.is_empty() {
-            text(
+            label(
                 &p,
-                238.,
-                448. + (g.top + g.bottom) * 0.5,
+                492.,
+                453. + (g.top + g.bottom) * 0.5,
+                Align2::CENTER_CENTER,
                 "Link an account in Accounts to see its quota here.",
                 16.,
                 GRAY,

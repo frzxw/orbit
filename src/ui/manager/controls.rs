@@ -71,6 +71,31 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
         p.rect_stroke(r, radius, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
     }
     let mut r = r;
+    if (search || id == "Find provider") && !s.is_empty() {
+        let clear = area(r.right() - 44., r.center().y - 22., 44., 44.);
+        let b = ui
+            .interact(clear, key.with("clear"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let ink = if b.hovered() || b.has_focus() {
+            WHITE
+        } else {
+            GRAY
+        };
+        p.circle_stroke(clear.center(), 8., Stroke::new(1.3, ink));
+        for y in [-3., 3.] {
+            let delta = vec2(3., y);
+            p.line_segment(
+                [clear.center() - delta, clear.center() + delta],
+                Stroke::new(1.4, ink),
+            );
+        }
+        if b.clicked() {
+            s.clear();
+            ui.memory_mut(|mem| mem.request_focus(key));
+            return true;
+        }
+        r.max.x -= 38.;
+    }
     if search {
         r.min.x += 29.;
     }
@@ -119,7 +144,7 @@ pub(in crate::ui) fn segments(
     let p = ui.painter().clone();
     p.rect_filled(rect, 22, FIELD);
     let width = (rect.width() - 8.) / options.len() as f32;
-    let id = Id::new(("segmented", rect.top() as i32, rect.left() as i32));
+    let id = ui.make_persistent_id(("segmented", rect.top() as i32, rect.left() as i32, options));
     let target = selected as f32;
     let offset = if ui.style().animation_time == 0. {
         target
@@ -188,10 +213,11 @@ pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize, g: Grid) {
         ) {
             *page = page.saturating_sub(1);
         }
-        text(
+        label(
             ui.painter(),
-            819. + g.x,
+            855.5 + g.x,
             660. + g.bottom,
+            Align2::CENTER_CENTER,
             format!("{} / {pages}", *page + 1),
             13.,
             WHITE,

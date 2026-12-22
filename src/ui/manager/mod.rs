@@ -7,8 +7,11 @@ pub(crate) mod grid;
 mod picker;
 use grid::Grid;
 mod preferences;
+mod profile_settings;
 mod rows;
 mod summary;
+#[cfg(windows)]
+mod tool_directory;
 mod welcome;
 use super::{logos::Logos, style::*};
 use crate::billing::{self, Cycle, Status, Store, Subscription};
@@ -45,7 +48,11 @@ impl Entry {
 #[derive(Default)]
 pub struct Manager {
     pub connections: connections::Connections,
+    #[cfg(windows)]
+    directory: Option<tool_directory::Directory>,
     settings_open: bool,
+    section: preferences::Section,
+    cli_status: profile_settings::CliStatus,
     widget_settings: bool,
     settings: capacity::Settings,
     states: Vec<capacity::State>,
@@ -161,8 +168,12 @@ impl Manager {
     }
 
     fn new_subscription(&mut self) {
+        self.new_for_provider("");
+    }
+    fn new_for_provider(&mut self, provider: &str) {
         self.editor = Some(Editor::new(Entry {
             record: Subscription {
+                provider: provider.into(),
                 started: Some(Local::now().date_naive()),
                 ..Default::default()
             },
@@ -282,21 +293,30 @@ impl Manager {
             }
             return false;
         }
+        let compact_nav = !cfg!(windows) && !demo;
         if let Some(index) = segments(
             ui,
             area(213. + (-rect.left()).clamp(0., 56.), y + 17., 446., 44.),
-            &["Plans", "Renewals", "Accounts", "Settings"],
+            if compact_nav {
+                &["Plans", "Renewals", "Settings"]
+            } else {
+                &["Plans", "Renewals", "Accounts", "Settings"]
+            },
             if self.connections.active {
                 2
             } else if self.settings_open {
-                3
+                if compact_nav { 2 } else { 3 }
             } else {
                 usize::from(self.renewals)
             },
         ) {
-            self.connections.active = index == 2;
-            self.settings_open = index == 3;
+            self.connections.active = !compact_nav && index == 2;
+            self.settings_open = index == if compact_nav { 2 } else { 3 };
             self.widget_settings = false;
+            #[cfg(windows)]
+            {
+                self.directory = None;
+            }
             self.renewals = index == 1;
             self.filter = None;
             self.page = 0;
@@ -313,10 +333,24 @@ impl Manager {
             return true;
         }
         if self.settings_open {
+            #[cfg(windows)]
+            if let Some(dir) = &mut self.directory {
+                match dir.show(ui, logos, demo || self.connections.passive) {
+                    tool_directory::Action::Stay => {}
+                    tool_directory::Action::Back => self.directory = None,
+                    tool_directory::Action::Track(name) => {
+                        self.directory = None;
+                        self.settings_open = false;
+                        self.renewals = false;
+                        self.new_for_provider(name);
+                    }
+                }
+                return false;
+            }
             if self.widget_settings {
                 self.capacity_view(ui, names, plans, demo, logos);
             } else {
-                self.preferences_view(ui, quota, demo);
+                self.preferences_view(ui, quota, demo, logos, names.len());
             }
             return false;
         }
@@ -423,8 +457,16 @@ impl Manager {
                 492.,
                 485. + (g.top + g.bottom) * 0.5,
                 Align2::CENTER_CENTER,
-                if self.store.items.is_empty() && !names.iter().any(|name| name.contains(' ')) {
-                    "Add a subscription or link an account to get started."
+                if !query.is_empty() {
+                    "No results. Clear the search or try another name."
+                } else if self.store.items.is_empty()
+                    && !names.iter().any(|name| name.contains(' '))
+                {
+                    if cfg!(windows) && !self.connections.passive {
+                        "Add a subscription or link an account to get started."
+                    } else {
+                        "Add a subscription to track expenses and renewals."
+                    }
                 } else if self.renewals {
                     "No upcoming renewals. Add a billing date to an active subscription."
                 } else {
