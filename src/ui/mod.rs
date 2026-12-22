@@ -2,6 +2,8 @@
 pub(crate) mod automatic;
 mod manager;
 mod quota;
+#[cfg(any(windows, test))]
+pub(crate) mod rail;
 mod widget;
 pub use manager::SIZE;
 mod format;

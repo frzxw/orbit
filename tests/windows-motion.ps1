@@ -50,7 +50,7 @@ public static class MonitorOrbit {
     }
 }
 '@
-$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo' -PassThru
+$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo --no-tray' -PassThru
 try {
     for($n=0;$n -lt 50;$n++){
         Start-Sleep -Milliseconds 100

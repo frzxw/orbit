@@ -1,7 +1,9 @@
 //! One transparent, per-pixel hit-tested Win32 surface. No GPU context or webview.
 mod layout;
 mod pacing;
+mod rail;
 mod transition;
+mod tray;
 use crate::ui::{
     self,
     automatic::{Action, Automatic, View},
@@ -32,6 +34,21 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     unsafe {
         // Activation and minimize messages are sent synchronously, bypassing
         // the queued input loop. Wake it to re-evaluate the navigation deadline.
+        if message == tray::RESTART.get() {
+            tray::install(hwnd);
+            if !tray::READY.get() {
+                PostMessageW(hwnd, tray::RESTORE, 0, 0);
+            }
+            return 0;
+        }
+        if message == tray::CALLBACK {
+            tray::click(hwnd, l as u32);
+            return 0;
+        }
+        if message == WM_CLOSE && tray::READY.get() {
+            PostMessageW(hwnd, tray::HIDE, 0, 0);
+            return 0;
+        }
         if message == WM_ACTIVATE {
             ACTIVE.set((w & 0xffff) != WA_INACTIVE as usize);
         }
@@ -39,6 +56,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
             PostMessageW(hwnd, WM_NULL, 0, 0);
         }
         if message == WM_DESTROY {
+            tray::remove(hwnd);
             PostQuitMessage(0);
             return 0;
         }
@@ -92,7 +110,7 @@ impl Surface {
         pixels.fill([0; 4]);
         BufferMutRef::new(pixels, w, h)
     }
-    fn present(&self, hwnd: HWND, size: SIZE, dock: f32, center: Vec2) {
+    fn present(&self, hwnd: HWND, size: SIZE, dock: f32, center: Vec2, edge: Vec2) {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
@@ -103,14 +121,11 @@ impl Surface {
         unsafe {
             let dst = POINT {
                 x: egui::lerp(
-                    center.x - size.cx as f32 * 0.5
-                        ..=(GetSystemMetrics(SM_CXSCREEN) - size.cx) as f32,
+                    center.x - size.cx as f32 * 0.5..=edge.x - size.cx as f32,
                     dock,
                 )
                 .round() as i32,
-                y: (egui::lerp(center.y..=GetSystemMetrics(SM_CYSCREEN) as f32 * 0.5, dock)
-                    - size.cy as f32 * 0.5)
-                    .round() as i32,
+                y: (egui::lerp(center.y..=edge.y, dock) - size.cy as f32 * 0.5).round() as i32,
             };
             UpdateLayeredWindow(
                 hwnd,
@@ -182,6 +197,11 @@ pub fn run() {
                 SendMessageW(hwnd, WM_SETICON, kind as usize, icon as isize);
             }
         }
+        if !std::env::args().any(|arg| arg == "--no-tray") {
+            tray::install(hwnd);
+        }
+        let mut hidden = false;
+        let mut rail = rail::Rail::new(hwnd);
         let ctx = egui::Context::default();
         let mut animations = 1i32;
         if SystemParametersInfoW(
@@ -229,9 +249,22 @@ pub fn run() {
             let scale = if app.managing {
                 zoom
             } else {
-                dpi.min((screen.1 as f32 - 56.) / logical.y)
-                    .min(screen.0 as f32 / logical.x)
+                dpi.min(available.y / logical.y)
+                    .min(available.x / logical.x)
             };
+            let compact = matches!(app.auto_view(false), View::Pill);
+            if !hidden
+                && (!app.managing || transition.is_some())
+                && rail.update(
+                    origin,
+                    available,
+                    dpi.min(available.y / ui::OPEN.y)
+                        .min(available.x / ui::OPEN.x),
+                    compact,
+                )
+            {
+                next = Instant::now();
+            }
             let bounds = (
                 screen,
                 app.managing,
@@ -290,6 +323,8 @@ pub fn run() {
             let focused = ACTIVE.get();
             let view = app.auto_view(focused);
             let suspended = first
+                || hidden
+                || rail.drag.is_some()
                 || layout.drag.is_some()
                 || iconic
                 || now < restoring_until
@@ -352,7 +387,10 @@ pub fn run() {
                     .iter()
                     .any(|c| matches!(c, egui::ViewportCommand::Close))
                 {
-                    break;
+                    if !tray::READY.get() {
+                        break;
+                    }
+                    PostMessageW(hwnd, tray::HIDE, 0, 0);
                 }
                 for cmd in &root.commands {
                     if let egui::ViewportCommand::Maximized(value) = cmd {
@@ -401,8 +439,8 @@ pub fn run() {
                     &out.textures_delta,
                     out.pixels_per_point,
                 );
-                if !iconic {
-                    surface.present(hwnd, size, dock, origin + available * 0.5);
+                if !iconic && !hidden {
+                    surface.present(hwnd, size, dock, origin + available * 0.5, rail.center);
                 }
                 for command in out.platform_output.commands {
                     if let egui::OutputCommand::CopyText(text) = command {
@@ -438,12 +476,39 @@ pub fn run() {
                 .remaining(start.elapsed())
                 .unwrap_or(Duration::MAX);
             let delay = next.saturating_duration_since(Instant::now()).min(deadline);
-            pacer.wait(delay);
+            pacer.wait(if !hidden && !app.managing {
+                delay.min(Duration::from_secs(1))
+            } else {
+                delay
+            });
             if PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) == 0 {
                 continue;
             }
             if message.message == WM_QUIT {
                 break;
+            }
+            if message.message == tray::HIDE {
+                ShowWindow(hwnd, SW_HIDE);
+                hidden = true;
+                transition = None;
+                dimensions = None;
+                input.events.clear();
+                automatic.reset();
+                continue;
+            }
+            if message.message == tray::RESTORE {
+                hidden = false;
+                transition = None;
+                dimensions = None;
+                app.managing = message.wParam != 2 || app.editing();
+                if !app.managing {
+                    app.navigate(Action::Expand);
+                }
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+                restoring_until = Instant::now() + Duration::from_millis(500);
+                next = Instant::now();
+                continue;
             }
             let pos = egui::pos2(
                 (message.lParam as i16) as f32 / scale,
@@ -451,6 +516,48 @@ pub fn run() {
             );
             let point = pos.to_vec2() * scale;
             let pos = pos - margin;
+            if rail.drag.is_some() && GetCapture() != hwnd {
+                rail.drag = None;
+            }
+            if !app.managing
+                && transition.is_none()
+                && matches!(
+                    message.message,
+                    WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP
+                )
+            {
+                let mut r = RECT::default();
+                GetWindowRect(hwnd, &mut r);
+                let y = r.top as f32 + point.y;
+                if let Some((start, center)) = rail.drag {
+                    let up = message.message == WM_LBUTTONUP;
+                    rail.moved |= (y - start).abs() > 4. * scale;
+                    if up {
+                        rail.drag = None;
+                        ReleaseCapture();
+                    }
+                    if rail.moved {
+                        rail.move_to(center + y - start, origin.y, available.y, up);
+                        next = Instant::now();
+                        input.events.clear();
+                        continue;
+                    }
+                    if up && compact {
+                        app.navigate(Action::Expand);
+                        next = Instant::now();
+                    }
+                    continue;
+                }
+                if compact || (pos.x < 56. && pos.y < 85.) || pos.y > 485. {
+                    SetCursor(LoadCursorW(null_mut(), IDC_SIZENS));
+                    if message.message == WM_LBUTTONDOWN {
+                        SetCapture(hwnd);
+                        rail.drag = Some((y, rail.center.y));
+                        rail.moved = false;
+                        continue;
+                    }
+                }
+            }
             if layout.drag.is_some() && GetCapture() != hwnd {
                 layout.drag = None;
             }

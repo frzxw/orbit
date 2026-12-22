@@ -56,7 +56,7 @@ function Set-TestFocus([int]$Active){
     if(![AutoUI]::PostMessage($h,6,$Active,0)){throw 'WM_ACTIVATE failed'}
     Start-Sleep -Milliseconds 120
 }
-$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo' -PassThru
+$p=Start-Process -FilePath (Resolve-Path $Executable).Path -ArgumentList '--demo --no-tray' -PassThru
 try{
     Start-Sleep -Milliseconds 850
     $p.Refresh()

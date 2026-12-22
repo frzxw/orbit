@@ -83,7 +83,7 @@ impl Island {
             self.managing = true;
             ui.ctx().request_repaint();
         }
-        for (id, s) in ["Refresh", "Collapse", "Quit"].iter().enumerate() {
+        for (id, s) in ["Refresh", "Collapse", "Close to tray"].iter().enumerate() {
             let center = pos2(400. + 44. * id as f32, 56. + dx * 0.25);
             let b = hit(
                 ui,
