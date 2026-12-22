@@ -64,7 +64,7 @@ impl Section {
 }
 
 fn section_icon(p: &Painter, c: Pos2, section: Section, color: Color32) {
-    let stroke = Stroke::new(1.65, color);
+    let stroke = Stroke::new(1.65_f32, color);
     let line = |a, b| p.line_segment([c + a, c + b], stroke);
     match section {
         Section::General => {
@@ -142,7 +142,7 @@ impl Manager {
                     );
                 }
                 if b.has_focus() {
-                    p.rect_stroke(r, 14, Stroke::new(1., MINT), StrokeKind::Inside);
+                    p.rect_stroke(r, 14, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
                 }
                 let ink = if selected {
                     MINT
@@ -188,7 +188,7 @@ impl Manager {
             p.hline(
                 start + 22. ..=end - 22.,
                 card.top() + pitch * i as f32,
-                Stroke::new(1., LINE),
+                Stroke::new(1.0_f32, LINE),
             );
         }
         let mut choice = |i: usize, title: &str, values: &[&str], selected: usize| {

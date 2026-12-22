@@ -81,12 +81,12 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
         } else {
             GRAY
         };
-        p.circle_stroke(clear.center(), 8., Stroke::new(1.3, ink));
+        p.circle_stroke(clear.center(), 8., Stroke::new(1.3_f32, ink));
         for y in [-3., 3.] {
             let delta = vec2(3., y);
             p.line_segment(
                 [clear.center() - delta, clear.center() + delta],
-                Stroke::new(1.4, ink),
+                Stroke::new(1.4_f32, ink),
             );
         }
         if b.clicked() {
