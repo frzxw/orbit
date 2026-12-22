@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/frzxw/orbit/releases/tag/v0.4.1)
+
+Orbit now offers 36 subscription providers across three searchable pages. The first two pages keep their existing order. New choices include JetBrains AI, Devin, Bolt, Factory, Augment Code, Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe and OpenRouter.
+
+Monthly estimates include starting prices for Bolt and Lovable. Review the invoice for usage charges, additional seats or discounts. These billing records do not create live quota connections.
+
+Windows x64 packages are unsigned. Verify the SHA-256 checksum before installing. Save open forms and close Orbit CLI before updating. Linux and macOS dashboards are available as experimental source builds.
+
 ## [0.4.0](https://github.com/frzxw/orbit/releases/tag/v0.4.0)
 
 Orbit now separates live quota connections from billing presets. Choose from 24 providers across two pages or enter your own.
