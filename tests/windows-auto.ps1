@@ -83,6 +83,19 @@ try{
     Start-Sleep -Milliseconds 1600
     Assert-OrbitView Widget
     Wait-OrbitPill
+    $start=New-Object AutoUI+RECT
+    [void][AutoUI]::GetWindowRect($h,[ref]$start)
+    if (![AutoUI]::PostMessage($h,513,1,(499+(280 -shl 16)))) { throw 'Pill press failed' }
+    Start-Sleep -Milliseconds 550
+    Assert-OrbitView Pill
+    if (![AutoUI]::PostMessage($h,512,1,(499+(340 -shl 16)))) { throw 'Pill drag failed' }
+    Start-Sleep -Milliseconds 250
+    $moved=New-Object AutoUI+RECT
+    [void][AutoUI]::GetWindowRect($h,[ref]$moved)
+    if ($moved.top -ne $start.top+60) {throw 'Pill did not track the drag'}
+    if (![AutoUI]::PostMessage($h,514,0,(499+(280 -shl 16)))) { throw 'Pill release failed' }
+    Start-Sleep -Milliseconds 650
+    Assert-OrbitView Pill
     Send-OrbitClick 499 280
     Start-Sleep -Milliseconds 500
     Assert-OrbitView Widget

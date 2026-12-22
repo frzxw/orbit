@@ -55,7 +55,7 @@ impl Automatic {
             View::Manager { focused: false } if self.seen_focus => Some((Action::Dock, 180)),
             View::Manager { .. } if !inside => Some((Action::Dock, 30_000)),
             View::Widget if !inside => Some((Action::Collapse, 2_000)),
-            View::Pill if inside && !self.wait_for_exit => Some((Action::Expand, 110)),
+            View::Pill if inside && !self.wait_for_exit => Some((Action::Expand, 400)),
             _ => None,
         };
         let Some((action, ms)) = intent else {
@@ -119,7 +119,8 @@ mod tests {
         a.step(ms(6100), Pill, true, false);
         assert_eq!(a.step(ms(6200), Pill, false, false), None);
         a.step(ms(7200), Pill, true, false);
-        assert_eq!(a.step(ms(7310), Pill, true, false), Some(Expand));
+        assert_eq!(a.step(ms(7310), Pill, true, false), None);
+        assert_eq!(a.step(ms(7600), Pill, true, false), Some(Expand));
     }
 
     #[test]
@@ -131,7 +132,7 @@ mod tests {
         }
         a.step(ms(4000), Pill, false, false);
         a.step(ms(4100), Pill, true, false);
-        assert_eq!(a.step(ms(4210), Pill, true, false), Some(Expand));
+        assert_eq!(a.step(ms(4500), Pill, true, false), Some(Expand));
         a.step(ms(5000), Widget, false, false);
         a.reset();
         assert_eq!(a.step(ms(9000), Widget, false, false), None);

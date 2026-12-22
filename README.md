@@ -84,7 +84,7 @@ By default, closing the window keeps Orbit running in the Windows notification a
 
 With Auto dock enabled, Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 
-After two seconds with the pointer outside, the widget contracts into a pill. Hover over the pill for 110 ms or click it to expand. After a manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
+After two seconds with the pointer outside, the widget contracts into a pill. Drag anywhere on the pill to reposition it without expanding. Click to open immediately or hover for 400 ms. After a drag or manual collapse, move the pointer out and back in to expand by hovering. Windows animation preferences apply at launch.
 
 Select **Open widget** from the manager. Click a row to reveal its plan and quota windows. Select **Remaining** or **Used** at the top of the widget. Each time window has its own denominator. If a provider reports 12% used for five hours and 60% used for the week, Orbit shows 88% and 40% remaining. The pill follows the selected view for the most constrained window. Amber warns when less than 20% remains in either view. Changing the view makes no network requests.
 
