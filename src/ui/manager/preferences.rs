@@ -17,7 +17,7 @@ pub(crate) struct Preferences {
     rows: usize,
 }
 impl Preferences {
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "portable-ui"))]
     pub fn scale(self) -> f32 {
         match self.scale {
             1 => 0.85,

@@ -2,7 +2,7 @@ use super::*;
 use std::{fs, path::PathBuf};
 
 fn marker() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Orbit/welcome-seen"))
+    Some(crate::local::data()?.join("Orbit/welcome-seen"))
 }
 impl Manager {
     pub(super) fn first_launch(demo: bool, store: &Store, names: &[String]) -> bool {
@@ -26,11 +26,16 @@ impl Manager {
         );
         center(
             336.,
-            "Start with a signed-in Windows CLI or track a subscription manually.",
+            if cfg!(windows) {
+                "Start with a signed-in Windows CLI or track a subscription manually."
+            } else {
+                "Track billing"
+            },
             15.,
             GRAY,
         );
-        let link = button(ui, area(334., 389., 316., 48.), "Link an account", MINT, BG);
+        let link =
+            cfg!(windows) && button(ui, area(334., 389., 316., 48.), "Link an account", MINT, BG);
         let add = button(
             ui,
             area(334., 450., 316., 48.),

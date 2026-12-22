@@ -32,8 +32,7 @@ impl Preference {
         let path = if demo {
             None
         } else {
-            std::env::var_os("LOCALAPPDATA")
-                .map(|root| PathBuf::from(root).join("Orbit/quota-view.json"))
+            crate::local::data().map(|root| root.join("Orbit/quota-view.json"))
         };
         Self::new(path, demo)
     }

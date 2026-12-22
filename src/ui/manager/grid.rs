@@ -2,7 +2,7 @@
 use super::{PAGE, SIZE};
 use egui::Vec2;
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "portable-ui"))]
 pub fn zoom(window: Vec2, dpi: f32, choice: f32) -> f32 {
     let fit = (window / SIZE).min_elem();
     // Let the type grow one step. Larger windows get more columns and rows.

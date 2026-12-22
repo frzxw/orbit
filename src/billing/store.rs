@@ -22,13 +22,13 @@ impl Store {
         if demo {
             return Self::default();
         }
-        let Some(dir) = std::env::var_os("LOCALAPPDATA") else {
+        let Some(dir) = crate::local::data() else {
             return Self {
                 error: Some("Local storage unavailable.".into()),
                 ..Self::default()
             };
         };
-        let path = PathBuf::from(dir).join("Orbit/subscriptions.json");
+        let path = dir.join("Orbit/subscriptions.json");
         Self::load(path)
     }
     pub(super) fn load(path: PathBuf) -> Self {

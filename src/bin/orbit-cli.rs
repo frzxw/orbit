@@ -3,6 +3,8 @@
 mod catalog;
 #[path = "orbit-cli/estimate.rs"]
 mod estimate;
+#[path = "../local.rs"]
+mod local;
 #[path = "../profiles.rs"]
 mod profiles;
 #[path = "../terminal.rs"]
@@ -22,7 +24,9 @@ type Result<T> = std::result::Result<T, &'static str>;
 
 fn identity(id: &str) -> Result<String> {
     let dir = profiles::folder("agy", id)?
-        .or_else(|| env::var_os("USERPROFILE").map(PathBuf::from))
+        .or_else(|| {
+            env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+        })
         .ok_or("No home.")?;
     let data = fs::read(dir.join(".gemini/antigravity-cli/antigravity-oauth-token"))
         .map_err(|_| "Sign in to this agy profile.")?;
@@ -133,7 +137,10 @@ fn plan(model: &str, n: usize) -> Result<Value> {
 }
 fn codex_models(id: &str) -> Result<Value> {
     let dir = profiles::folder("codex", id)?
-        .or_else(|| env::var_os("USERPROFILE").map(|v| PathBuf::from(v).join(".codex")))
+        .or_else(|| {
+            env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+                .map(|v| PathBuf::from(v).join(".codex"))
+        })
         .ok_or("No home.")?;
     let bytes = fs::read(dir.join("models_cache.json"))
         .map_err(|_| "Open Codex in this profile to populate its cache.")?;
@@ -179,7 +186,7 @@ fn run(args: &[&str]) -> Result<Value> {
         ["catalog","coding"]=>Ok(json!(catalog::CODING)),
         ["catalog"]=>Ok(Value::Array(catalog::CATALOG.iter().flat_map(|(name,tiers)|tiers.iter().map(move|tier|json!({"provider":name,"plan":tier,"monthly_usd_cents":catalog::usd(name,tier,false),"annual_usd_cents":catalog::usd(name,tier,true)}))).collect())),
         ["subscriptions"]=>{
-            let path=PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("No Windows profile.")?).join("Orbit/subscriptions.json");
+            let path=local::data().ok_or("No data directory.")?.join("Orbit/subscriptions.json");
             let value:Value=match fs::read(path){
                 Ok(data)=>serde_json::from_slice(&data).map_err(|_|"Invalid billing file.")?,
                 Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(json!([])),

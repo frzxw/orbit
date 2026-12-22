@@ -164,7 +164,11 @@ impl Manager {
         quota: &mut super::quota::Preference,
     ) -> bool {
         let p = ui.painter().clone();
-        let rect = ui.ctx().content_rect();
+        let rect = if cfg!(all(not(windows), feature = "portable-ui")) {
+            ui.max_rect()
+        } else {
+            ui.ctx().content_rect()
+        };
         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or_default());
         // Win32 layered windows pass clicks through zero-alpha pixels.
         // Only the four rounded corners need a nearly transparent hit surface.
@@ -280,13 +284,15 @@ impl Manager {
             self.filter = None;
             self.page = 0;
         }
-        if button(
-            ui,
-            area(right - 306., y + 17., 132., 44.),
-            "Open widget",
-            FIELD,
-            WHITE,
-        ) {
+        if (cfg!(windows) || demo)
+            && button(
+                ui,
+                area(right - 306., y + 17., 132., 44.),
+                "Open widget",
+                FIELD,
+                WHITE,
+            )
+        {
             return true;
         }
         if self.settings_open {
