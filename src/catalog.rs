@@ -123,7 +123,10 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Windsurf", &["Free", "Pro", "Max", "Teams", "Enterprise"]),
     ("Replit", &["Starter", "Core", "Pro", "Enterprise"]),
     ("Lovable", &["Free", "Pro", "Business", "Enterprise"]),
-    ("v0", &["Free", "Premium", "Team", "Business", "Enterprise"]),
+    (
+        "v0",
+        &["Free", "Premium", "Plus", "Team", "Business", "Enterprise"],
+    ),
     ("Midjourney", &["Basic", "Standard", "Pro", "Mega"]),
     (
         "ElevenLabs",
@@ -145,7 +148,15 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Pi", &["Custom"]),
     ("Muse Code", &["Custom"]),
     ("Hermes Agent", &["Custom"]),
-    ("Kilo Code", &["Kilo Pass", "Custom"]),
+    (
+        "Kilo Code",
+        &[
+            "Kilo Pass Starter",
+            "Kilo Pass Pro",
+            "Kilo Pass Expert",
+            "Custom",
+        ],
+    ),
     ("Kiro", &["Free", "Pro", "Pro+", "Pro Max", "Power"]),
     ("Qwen Code", &["Custom"]),
     (
@@ -196,7 +207,7 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Fireworks AI", &["Custom"]),
     ("xAI API", &["Pay as you go", "Custom"]),
     ("Poe", &["Free", "Daily points", "Monthly points"]),
-    ("Manus", &["Free", "Pro", "Team", "Custom"]),
+    ("Manus", &["Free", "Pro 4000", "Pro 8000", "Team", "Custom"]),
     (
         "Higgsfield",
         &["Free", "Starter", "Plus", "Ultra", "Enterprise"],
@@ -262,7 +273,10 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
     if provider.trim().eq_ignore_ascii_case("Cursor") && annual {
         return None;
     }
-    if tier == "Free" || (name, tier) == ("Figma", "Starter") {
+    if tier == "Free"
+        || (name, tier) == ("Figma", "Starter")
+        || (name, tier) == ("Replit", "Starter")
+    {
         return Some(0);
     }
     // Explicit annual invoices, never a multiple of the monthly cost.
@@ -272,6 +286,12 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
         ("JetBrains AI", "Pro") => Some((1000, 10000)),
         ("JetBrains AI", "Ultimate") => Some((3000, 30000)),
         ("Ollama", "Pro") => Some((2000, 20000)),
+        ("Claude", "Team Standard") => Some((2500, 24000)),
+        ("Claude", "Team Premium") => Some((12500, 120000)),
+        ("Runway", "Max") => Some((9500, 91200)),
+        ("Replit", "Core") => Some((2000, 21600)),
+        ("Replit", "Pro") => Some((10000, 108000)),
+        ("Kilo Code", "Kilo Pass Pro") => Some((4900, 58800)),
         ("Runway", "Standard") => Some((1500, 14400)),
         ("Runway", "Pro") => Some((3500, 33600)),
         ("Notion", "Plus") => Some((1200, 12000)),
@@ -313,9 +333,19 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
         };
     }
     Some(match (name, tier) {
-        ("Devin" | "Factory", "Pro") | ("Augment Code", "Standard") | ("MiniMax", "Plus") => 2000,
-        ("Devin" | "Factory", "Max") => 20000,
-        ("Devin", "Teams") => 8000,
+        ("Hugging Face", "Team") | ("Manus", "Pro 4000" | "Team") | ("v0", "Premium") => 2000,
+        ("Manus", "Pro 8000") => 4000,
+        ("v0", "Plus") => 3000,
+        ("Kilo Code", "Kilo Pass Starter") => 1900,
+        ("Kilo Code", "Kilo Pass Expert") => 19900,
+        ("Z.ai", "Lite") => 1800,
+        ("Z.ai", "Pro") => 8000,
+        ("Z.ai", "Max") => 16800,
+        ("Devin" | "Windsurf" | "Factory", "Pro")
+        | ("Augment Code", "Standard")
+        | ("MiniMax", "Plus") => 2000,
+        ("Devin" | "Windsurf" | "Factory", "Max") => 20000,
+        ("Devin" | "Windsurf", "Teams") => 8000,
         ("Factory", "Plus") | ("Augment Code", "Business") | ("Ollama", "Max") => 10000,
         ("Ollama", "Team") => 50000,
         ("Hugging Face", "Pro") => 900,
@@ -402,6 +432,23 @@ mod tests {
         assert_eq!(usd("Higgsfield", "Starter", false), Some(1900));
         assert_eq!(usd("instabox", "Pro", false), Some(2000));
         assert_eq!(usd("InstaBox", "Builder", true), None);
+    }
+    #[test]
+    fn priced_presets_are_selectable() {
+        for (name, plan, month, year) in [
+            ("Manus", "Pro 8000", 4000, None),
+            ("Kilo Code", "Kilo Pass Starter", 1900, None),
+            ("Claude", "Team Premium", 12500, Some(120000)),
+            ("Runway", "Max", 9500, Some(91200)),
+            ("v0", "Plus", 3000, None),
+            ("Replit", "Core", 2000, Some(21600)),
+            ("Z.ai", "Max", 16800, None),
+            ("Hugging Face", "Team", 2000, None),
+        ] {
+            assert_eq!(usd(name, plan, false), Some(month), "{name}");
+            assert_eq!(usd(name, plan, true), year, "{name}");
+        }
+        assert_eq!(usd("Manus", "Pro", false), None);
     }
     #[test]
     fn no_guesses() {
