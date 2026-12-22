@@ -56,7 +56,6 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | --- | --- |
 | Copilot | [GitHub OAuth and account commands](https://docs.github.com/en/copilot/reference/cli-command-reference) |
 | Gemini | [Google sign-in](https://geminicli.com/docs/get-started/authentication/) |
-| Cursor | [Cursor CLI](https://cursor.com/docs/cli/overview) |
 | OpenCode | [Provider selection](https://opencode.ai/docs/cli/providers/) |
 | Kiro | [Identity and device flow](https://kiro.dev/docs/cli/authentication/) |
 | Qwen | [Auth menu](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/) |
@@ -67,4 +66,12 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Amp | [Windows sign-in](https://ampcode.com/docs/apps/windows) |
 | Ollama | [Cloud sign-in](https://docs.ollama.com/faq) |
 | Hugging Face | [CLI authentication](https://huggingface.co/docs/huggingface_hub/guides/cli) |
-| Grok | [CLI authentication](https://cursor.com/docs/cli/reference/authentication) |
+| Grok Build | [CLI authentication](https://cursor.com/docs/cli/reference/authentication) |
+| Pi | [Sign in from the CLI](https://docs.pi.dev/latest/cli) |
+| Hermes Agent | [Select a provider](https://github.com/NousResearch/hermes-agent#readme) |
+| Muse Code | [Host sign-in](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-muse.md) |
+| Kilo Code | [Provider login](https://kilo.ai/docs/code-with-ai/platforms/cli-reference) |
+| Kimi | [Kimi CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command) |
+| Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
+
+Use `orbit-cli catalog coding` for the short list of coding tools. The existing `catalog` command still returns all billing suggestions.
