@@ -16,6 +16,11 @@ pub(crate) struct Connections {
     pub passive: bool,
     pub refreshing: bool,
     pub status: [Option<&'static str>; 6],
+    profiles: bool,
+    kind: usize,
+    profile: String,
+    available: Vec<String>,
+    page: usize,
     selected: Option<usize>,
     folder: String,
     confirm: bool,
@@ -24,8 +29,9 @@ pub(crate) struct Connections {
     job: Option<mpsc::Receiver<Outcome>>,
 }
 impl Connections {
+    #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.busy() || (self.active && self.selected.is_some())
+        self.busy() || (self.active && (self.selected.is_some() || self.profiles))
     }
     pub fn busy(&self) -> bool {
         self.job.is_some()
@@ -123,6 +129,135 @@ impl Connections {
         #[cfg(not(windows))]
         let _ = (i, name);
     }
+    fn load_profiles(&mut self) {
+        self.page = 0;
+        self.profile.clear();
+        self.note = None;
+        #[cfg(windows)]
+        {
+            match crate::profiles::list(crate::profiles::TYPES[self.kind]) {
+                Ok(items) => self.available = items,
+                Err(e) => {
+                    self.note = Some((e, true));
+                    self.available.clear();
+                }
+            }
+        }
+    }
+    fn profile_view(&mut self, ui: &mut Ui) {
+        let p = ui.painter().clone();
+        text(&p, 148., 110., "Open a profile", 27., WHITE);
+        if let Some(i) = segments(
+            ui,
+            area(148., 154., 688., 44.),
+            &["Codex", "Claude", "Antigravity CLI", "Antigravity app"],
+            self.kind,
+        ) {
+            self.kind = i;
+            self.load_profiles();
+        }
+        text(
+            &p,
+            148.,
+            232.,
+            "Choose a profile or create one. Check the signed-in account in the app.",
+            14.,
+            GRAY,
+        );
+        for (i, name) in self
+            .available
+            .iter()
+            .skip(self.page * 6)
+            .take(6)
+            .enumerate()
+        {
+            let r = area(
+                148. + 350. * (i % 2) as f32,
+                258. + 54. * (i / 2) as f32,
+                338.,
+                44.,
+            );
+            if button(
+                ui,
+                r,
+                "",
+                if *name == self.profile {
+                    SURFACE
+                } else {
+                    FIELD
+                },
+                WHITE,
+            ) {
+                self.profile.clone_from(name);
+            }
+            fit(
+                &p,
+                r.left() + 16.,
+                r.center().y,
+                306.,
+                name,
+                14.,
+                if *name == self.profile { MINT } else { WHITE },
+            );
+        }
+        if self.page > 0 && button(ui, area(148., 420., 105., 44.), "Previous", FIELD, WHITE) {
+            self.page -= 1;
+        }
+        if (self.page + 1) * 6 < self.available.len()
+            && button(ui, area(265., 420., 105., 44.), "Next", FIELD, WHITE)
+        {
+            self.page += 1;
+        }
+        field(
+            ui,
+            148.,
+            488.,
+            688.,
+            "Profile name",
+            &mut self.profile,
+            "Lowercase letters, numbers, underscores or hyphens",
+        );
+        if button(ui, area(148., 572., 110., 44.), "Back", FIELD, WHITE)
+            || ui.input(|i| i.key_pressed(Key::Escape))
+        {
+            self.profiles = false;
+            self.note = None;
+            return;
+        }
+        let login = button(
+            ui,
+            area(510., 572., 147., 44.),
+            if self.kind == 3 {
+                "New profile"
+            } else {
+                "Sign in"
+            },
+            FIELD,
+            WHITE,
+        );
+        if login || button(ui, area(669., 572., 167., 44.), "Open profile", MINT, BG) {
+            #[cfg(windows)]
+            {
+                let kind = crate::profiles::TYPES[self.kind];
+                let id = self.profile.trim().to_string();
+                if !login && !self.available.contains(&id) {
+                    self.note = Some(("Select a profile or sign in first.", true));
+                    return;
+                }
+                match crate::profiles::launch(kind, &id, login) {
+                    Ok(()) => {
+                        self.load_profiles();
+                        self.profile = id;
+                        self.note = Some((
+                            "Profile started. Check the account before sending a prompt.",
+                            false,
+                        ));
+                    }
+                    Err(e) => self.note = Some((e, true)),
+                }
+            }
+        }
+    }
     pub fn show(&mut self, ui: &mut Ui, names: &[String; 6], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
         if self.busy() {
@@ -146,6 +281,10 @@ impl Connections {
                 14.,
                 GRAY,
             );
+        }
+        if self.profiles {
+            self.profile_view(ui);
+            return;
         }
         if let Some(i) = self.selected {
             let linked = names[i].contains(' ');
@@ -254,12 +393,27 @@ impl Connections {
             }
             return;
         }
+        if !demo
+            && !self.passive
+            && !self.busy()
+            && button(
+                ui,
+                area(755., 101., 184., 44.),
+                "Open a profile",
+                FIELD,
+                MINT,
+            )
+        {
+            self.profiles = true;
+            self.load_profiles();
+            return;
+        }
         text(&p, 40., 114., "Accounts", 27., WHITE);
         text(
             &p,
             40.,
             151.,
-            "Open a Codex account in its own terminal. Existing terminals keep their current account.",
+            "Link accounts to check quota. Open a profile to switch sessions.",
             15.,
             GRAY,
         );

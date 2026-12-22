@@ -10,6 +10,8 @@ mod data;
 mod desktop;
 #[cfg(windows)]
 mod native;
+#[cfg(windows)]
+mod profiles;
 mod providers;
 mod ui;
 mod usage_cache;
