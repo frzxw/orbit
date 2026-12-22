@@ -24,6 +24,7 @@ pub(crate) struct Connections {
     pub refreshing: bool,
     pub status: Vec<Option<&'static str>>,
     adding: bool,
+    pub manual: Option<String>,
     provider: String,
     accounts_page: usize,
     detected: Vec<&'static str>,
@@ -457,6 +458,22 @@ impl Connections {
                     self.confirm = false;
                     self.note = None;
                 }
+            }
+            p.hline(148.0..=836., 394., Stroke::new(1.0_f32, LINE));
+            text(&p, 148., 414., "Track costs and renewal dates", 16., WHITE);
+            for (i, name) in crate::catalog::BILLING.iter().copied().enumerate() {
+                let r = area(
+                    148. + (i % 3) as f32 * 232.,
+                    437. + (i / 3) as f32 * 49.,
+                    222.,
+                    42.,
+                );
+                if button(ui, r, "", FIELD, WHITE) {
+                    self.manual = Some(name.into());
+                    self.adding = false;
+                }
+                logos.paint(&p, name, r.left_center() + vec2(24., 0.), 20.);
+                text(&p, r.left() + 45., r.center().y, name, 14., WHITE);
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))

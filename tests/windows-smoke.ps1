@@ -84,13 +84,17 @@ try{
  if((Get-FileHash $path).Hash -ne $invoiceHash){throw 'Display currency changed a saved invoice'}
  Send-OrbitClick 48 39
  Send-OrbitClick 599 39
- Send-OrbitClick 853 324
- Send-OrbitClick 858 460
- Send-OrbitClick 744 528
+ Send-OrbitClick 853 286
+ Send-OrbitClick 858 394
+ Send-OrbitClick 744 448
+ Send-OrbitClick 870 644
+ Send-OrbitClick 854 540
+ Send-OrbitClick 689 592
  Send-OrbitClick 830 110
  Send-OrbitClick 750 117
  Send-OrbitClick 315 204
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
+ if ($sidebar.preferences.language -ne "Indonesian" -or $sidebar.preferences.alerts -ne 2 -or $sidebar.preferences.scale -ne 2){throw "Language, alerts or zoom did not persist"}
  if (!$sidebar.preferences.reduce_motion -or !$sidebar.preferences.private_widget -or $sidebar.preferences.rows -ne 3){throw "Settings persistence failed"}
  if ($sidebar.hidden.Count -ne 0 -or $sidebar.sort -ne 1 -or $sidebar.reserve -ne 2){throw 'Sidebar preferences failed'}
  Send-OrbitClick 261 39
