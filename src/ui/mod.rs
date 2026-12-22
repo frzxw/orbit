@@ -1,4 +1,4 @@
-mod alerts;
+pub(crate) mod alerts;
 #[cfg(any(windows, test))]
 pub(crate) mod automatic;
 pub(crate) mod locale;
@@ -64,7 +64,7 @@ impl Island {
         let n = names.len();
         let passive = cfg!(not(windows)) || std::env::args().any(|a| a == "--passive");
         let mut app = Self {
-            alerts: Default::default(),
+            alerts: alerts::Alerts::new(!demo && !passive),
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),
             manager: manager::Manager::new(demo, &names),
@@ -144,6 +144,7 @@ impl Island {
         true
     }
     pub fn tick(&mut self) -> bool {
+        locale::apply(self.manager.preferences().language);
         let now = Utc::now().timestamp();
         let mut changed = false;
         if !self.demo {
@@ -151,7 +152,8 @@ impl Island {
             if let Some(due) = self.manager.payment_status(today) {
                 changed = true;
                 if !self.passive && self.manager.preferences().alerts == 0 {
-                    self.alerts.reminders(today, due);
+                    self.alerts
+                        .reminders(today, due, self.manager.preferences().renewal_days());
                 }
             }
             changed |= self.alerts.has_pending();
@@ -227,13 +229,35 @@ impl Island {
                         if plan.is_some() {
                             self.plans[i] = plan;
                         }
+                        let prefs = self.manager.preferences();
+                        if !self.demo && !self.passive {
+                            self.alerts.connection(
+                                &self.names[i],
+                                i,
+                                result.as_ref().err().copied(),
+                                prefs.alerts < 2 && prefs.connection_notifications,
+                            );
+                        }
                         if let Ok(pair) = result
-                            && self.manager.preferences().alerts < 2
                             && !self.demo
                             && !self.passive
                         {
-                            self.alerts
-                                .observe(&self.names[i], i, pair, Utc::now().timestamp());
+                            self.alerts.observe(
+                                &self.names[i],
+                                i,
+                                pair,
+                                Utc::now().timestamp(),
+                                if prefs.alerts >= 2 {
+                                    3
+                                } else {
+                                    prefs.quota_events
+                                },
+                                if prefs.alerts >= 2 {
+                                    0
+                                } else {
+                                    prefs.low_percent()
+                                },
+                            );
                         }
                         self.live[i] = result.is_ok();
                         if matches!(

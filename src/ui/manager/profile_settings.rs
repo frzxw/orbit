@@ -29,7 +29,7 @@ impl CliStatus {
 pub(super) fn setup_guide(url: &'static str) -> bool {
     use windows_sys::{Win32::UI::Shell::ShellExecuteW, core::w};
     let url: Vec<u16> = url.encode_utf16().chain([0]).collect();
-    // SAFETY: the fixed HTTPS URL and verb are null-terminated and live through the call.
+    // SAFETY: the fixed settings URI or HTTPS URL and verb are null-terminated and live through the call.
     unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),

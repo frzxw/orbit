@@ -8,6 +8,11 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Preferences {
     scale: u8,
     pub alerts: u8,
+    pub silent: bool,
+    pub quota_events: u8,
+    pub low: u8,
+    pub renewal_notice: u8,
+    pub connection_notifications: bool,
     pub language: crate::ui::locale::Language,
     pub manual_dock: bool,
     pub hover_expand: bool,
@@ -28,6 +33,17 @@ impl Preferences {
             4 => 1.3,
             _ => 0.,
         }
+    }
+    pub fn renewal_days(self) -> i64 {
+        match self.renewal_notice {
+            1 => 0,
+            2 => 3,
+            3 => 7,
+            _ => 1,
+        }
+    }
+    pub fn low_percent(self) -> u8 {
+        [0, 10, 20, 30][self.low.min(3) as usize]
     }
     pub fn page_size(self) -> usize {
         match self.rows {
@@ -51,6 +67,7 @@ pub(super) enum Section {
     General,
     Widget,
     Usage,
+    Notifications,
     Profiles,
 }
 impl Section {
@@ -58,7 +75,8 @@ impl Section {
         match self {
             Self::General => "General",
             Self::Widget => "Widget",
-            Self::Usage => "Usage and alerts",
+            Self::Usage => "Usage",
+            Self::Notifications => "Notifications",
             Self::Profiles => "CLI profiles",
         }
     }
@@ -88,6 +106,24 @@ fn section_icon(p: &Painter, c: Pos2, section: Section, color: Color32) {
             for (x, y) in [(-7., 1.), (0., -7.), (7., -3.)] {
                 line(vec2(x, 7.), vec2(x, y));
             }
+        }
+        Section::Notifications => {
+            p.add(Shape::line(
+                vec![
+                    c + vec2(-9., 5.),
+                    c + vec2(-7., 1.),
+                    c + vec2(-6., -5.),
+                    c + vec2(-4., -8.),
+                    c + vec2(0., -9.),
+                    c + vec2(4., -8.),
+                    c + vec2(6., -5.),
+                    c + vec2(7., 1.),
+                    c + vec2(9., 5.),
+                    c + vec2(-9., 5.),
+                ],
+                stroke,
+            ));
+            line(vec2(-2., 9.), vec2(2., 9.));
         }
         Section::Profiles => {
             line(vec2(-8., -6.), vec2(-2., 0.));
@@ -121,11 +157,18 @@ impl Manager {
         let top = 112. - dy;
         let start = if desktop { 280. - dx } else { left + 88. };
         let end = if desktop { right } else { right - 88. };
-        let pitch = 84. + dy * 0.22;
+        let pitch = if self.section == Notifications {
+            72.
+        } else {
+            84.
+        } + dy * 0.22;
         let first = top + 98.;
         if desktop {
             text(&p, left + 8., top, "Settings", 27., WHITE);
-            for (i, section) in [General, Widget, Usage, Profiles].into_iter().enumerate() {
+            for (i, section) in [General, Widget, Usage, Notifications, Profiles]
+                .into_iter()
+                .enumerate()
+            {
                 let r = area(left, top + 49. + i as f32 * 56., 224., 48.);
                 let selected = self.section == section;
                 let b = ui
@@ -180,7 +223,8 @@ impl Manager {
         let count = match self.section {
             General if !desktop => 2,
             General | Widget => 5,
-            Usage => 3,
+            Usage => 2,
+            Notifications => 5,
             Profiles => 3,
         };
         let card = area(start, first - pitch / 2., end - start, pitch * count as f32);
@@ -328,15 +372,7 @@ impl Manager {
                     prefs.slow_refresh = i == 2;
                     prefs.adaptive_refresh = i == 1;
                 }
-                if let Some(i) = choice(
-                    1,
-                    "Notifications",
-                    &["All alerts", "Quota", "Off"],
-                    prefs.alerts.min(2) as usize,
-                ) {
-                    prefs.alerts = i as u8;
-                }
-                let cy = first + 2. * pitch;
+                let cy = first + pitch;
                 text(
                     &p,
                     start + 22.,
@@ -365,18 +401,130 @@ impl Manager {
                     14.,
                     GRAY,
                 );
-                text(
-                    &p,
-                    start + 7.,
-                    card.bottom() + 28.,
-                    match prefs.alerts {
-                        1 => "Get alerts when quota runs out or returns.",
-                        2 => "Desktop notifications are off.",
-                        _ => "Get quota alerts and reminders for renewals due today or tomorrow.",
+            }
+            Notifications => {
+                if let Some(i) = choice(
+                    0,
+                    "Desktop",
+                    &["Sound", "Silent", "Off"],
+                    if prefs.alerts >= 2 {
+                        2
+                    } else {
+                        prefs.silent.into()
                     },
-                    14.,
-                    GRAY,
-                );
+                ) {
+                    if prefs.alerts == 1 {
+                        prefs.renewal_notice = 4;
+                    }
+                    if i == 2 {
+                        prefs.alerts = 2;
+                    } else {
+                        prefs.alerts = if prefs.renewal_notice == 4 { 1 } else { 0 };
+                        prefs.silent = i == 1;
+                    }
+                }
+                if let Some(i) = choice(
+                    1,
+                    "Quota events",
+                    &["Both", "Reset", "Empty", "Off"],
+                    prefs.quota_events.min(3) as usize,
+                ) {
+                    prefs.quota_events = i as u8;
+                }
+                if let Some(i) = choice(
+                    2,
+                    "Low quota",
+                    &["Off", "10%", "20%", "30%"],
+                    prefs.low.min(3) as usize,
+                ) {
+                    prefs.low = i as u8;
+                }
+                if let Some(i) = choice(
+                    3,
+                    "Renewals",
+                    &["Today", "1d", "3d", "7d", "Off"],
+                    if prefs.alerts == 1 {
+                        4
+                    } else {
+                        [1, 0, 2, 3, 4][prefs.renewal_notice.min(4) as usize]
+                    },
+                ) {
+                    prefs.renewal_notice = [1, 0, 2, 3, 4][i];
+                    if prefs.alerts < 2 {
+                        prefs.alerts = u8::from(i == 4);
+                    }
+                }
+                if let Some(i) = choice(
+                    4,
+                    "Sign-in issues",
+                    &["Off", "On"],
+                    prefs.connection_notifications.into(),
+                ) {
+                    prefs.connection_notifications = i == 1;
+                }
+                #[cfg(windows)]
+                {
+                    if button(
+                        ui,
+                        area(end - 180., top - 22., 180., 44.),
+                        "Send test",
+                        FIELD,
+                        MINT,
+                    ) {
+                        self.request_test = true;
+                        self.delivery = None;
+                    }
+                    if button(
+                        ui,
+                        area(end - 370., top - 22., 178., 44.),
+                        "Windows settings",
+                        FIELD,
+                        WHITE,
+                    ) {
+                        super::profile_settings::setup_guide("ms-settings:notifications");
+                    }
+                    let sample = crate::ui::alerts::Notification::test();
+                    let y = card.bottom() + 54.;
+                    p.rect_filled(area(start, y - 39., end - start, 78.), 20, SURFACE);
+                    logos.orbit(&p, pos2(start + 38., y), 34.);
+                    text(
+                        &p,
+                        start + 76.,
+                        y - 12.,
+                        format!("Orbit  ·  {}", crate::ui::locale::tr(sample.title)),
+                        16.,
+                        WHITE,
+                    );
+                    fit(
+                        &p,
+                        start + 76.,
+                        y + 12.,
+                        end - start - 100.,
+                        &sample.body,
+                        14.,
+                        GRAY,
+                    );
+                    let status = self.delivery.unwrap_or(if prefs.alerts >= 2 {
+                        "Notifications are off. You can still send a test."
+                    } else {
+                        "Windows may silence notifications during Do not disturb."
+                    });
+                    fit(
+                        &p,
+                        start + 6.,
+                        y + 63.,
+                        end - start - 10.,
+                        status,
+                        14.,
+                        match self.delivery {
+                            Some("Windows displayed the test notification.") => MINT,
+                            Some("Delivery failed. Check the Orbit tray icon and try again.") => {
+                                RED
+                            }
+                            _ => GRAY,
+                        },
+                    );
+                }
             }
             Profiles => {
                 self.profile_settings(ui, logos, demo, account_count, card);
