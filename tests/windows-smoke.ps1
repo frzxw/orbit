@@ -29,7 +29,7 @@ $psi.FileName=(Resolve-Path -LiteralPath $Executable).Path
 $psi.EnvironmentVariables["LOCALAPPDATA"]=$folder
 $psi.EnvironmentVariables["USERPROFILE"]=$folder
 $psi.EnvironmentVariables["APPDATA"]=$folder
-$psi.Arguments='--no-auto'
+$psi.Arguments='--no-auto --no-tray'
 $p=[Diagnostics.Process]::Start($psi)
 try{
  Start-Sleep -Milliseconds 1200
