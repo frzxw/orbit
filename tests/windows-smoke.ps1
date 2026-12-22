@@ -111,8 +111,17 @@ try{
  New-Item -ItemType Directory "$folder\agy\bin","$folder\.gemini\antigravity-cli" | Out-Null
  '{"id_token_email":"test@example.com"}'|Set-Content -Encoding ASCII "$folder\.gemini\antigravity-cli\antigravity-oauth-token"
  Add-Type -OutputAssembly "$folder\agy\bin\agy.exe" -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+using System.IO;
 public class FakeUsage {
     public static void Main(string[] args){
+        if (args.Length == 2 && args[0]=="login" && args[1]=="--no-browser"){
+            string root=Environment.GetEnvironmentVariable("USERPROFILE");
+            string dir=Path.Combine(root,".gemini","antigravity-cli");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir,"antigravity-oauth-token"),@"{""id_token_email"":""paired@example.com""}");
+            return;
+        }
         if (args.Length == 2 && args[0] == "usage" && args[1] == "--json")
             System.Console.WriteLine(@"{""command"":{""data"":{""groups"":[{""buckets"":[{""id"":""gemini-5h"",""remaining_fraction"":0.8}]}]}}}");
     }
@@ -121,6 +130,18 @@ public class FakeUsage {
  Send-OrbitClick 649 123
  Send-OrbitClick 748 352
  Send-OrbitClick 730 545
+ Start-Sleep -Milliseconds 500
+ if(Test-Path $file){throw "No link before review"}
+ '{"id_token_email":"changed@example.com"}'|Set-Content -Encoding ASCII "$folder\.gemini\antigravity-cli\antigravity-oauth-token"
+ Send-OrbitClick 730 545
+ Start-Sleep -Milliseconds 600
+ if(Test-Path $file){throw "Session changed after review"}
+ Send-OrbitClick 595 545
+ Send-OrbitClick 225 473
+ Start-Sleep -Milliseconds 1500
+ if(Test-Path $file){throw "No link before pairing review"}
+ if(!(Test-Path "$folder\Orbit\profiles\agy\profile-*\.gemini\antigravity-cli\antigravity-oauth-token")){throw "Missing paired profile"}
+ Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 1500
  Add-Type -AssemblyName System.Security
  function Get-TestEmail {
@@ -128,7 +149,7 @@ public class FakeUsage {
     $text=[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($blob,$null,'CurrentUser'))
     return @($text|ConvertFrom-Json)[0].email
  }
- if ((Get-TestEmail) -ne 'test@example.com'){throw 'link failed'}
+ if ((Get-TestEmail) -ne 'paired@example.com'){throw 'link failed'}
  Send-OrbitClick 489 39
  Send-OrbitClick 860 313
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json

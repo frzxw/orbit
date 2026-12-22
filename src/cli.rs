@@ -45,7 +45,7 @@ fn command(exe: &Path, home: &Path) -> Result<Command> {
         .args(["-c", "cli_auth_credentials_store=\"file\""]);
     Ok(cmd)
 }
-pub fn login(folder: &str) -> Result<()> {
+pub fn login(folder: &str) -> Result<std::process::Child> {
     let private = Path::new(folder);
     let exe = codex_exe()?;
     let parent = env("LOCALAPPDATA")?.join("Orbit");
@@ -59,8 +59,7 @@ pub fn login(folder: &str) -> Result<()> {
         .arg("login")
         .creation_flags(NEW_CONSOLE)
         .spawn()
-        .map_err(|_| "Cannot start Codex login.")?;
-    Ok(())
+        .map_err(|_| "Cannot start Codex login.")
 }
 pub fn open(slot: usize, check_only: bool) -> Result<()> {
     let profiles = native::profiles().ok_or("Link this account first.")?;
