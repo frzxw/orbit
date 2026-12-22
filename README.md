@@ -39,15 +39,19 @@ Orbit shows monthly averages and annual estimates for active, priced subscriptio
 
 ## Connect accounts
 
-Orbit supports four Codex connections, one Claude connection and one Antigravity connection. Manual tracking works with any provider.
+A new profile starts empty. Open **Accounts → Add account** to check common Windows locations for Codex, Claude, Antigravity, Cursor, Windsurf, GitHub Copilot, Gemini and Perplexity. **Detected** means a local app or profile was found. You decide what to link.
 
-Open **Accounts**. Use **Link account** for an empty slot or **Manage** for an existing one. **Verify and link** makes a usage request before saving. Use only your own trusted local CLI profiles.
+Codex, Claude and Antigravity support live quota checks across multiple profiles. Other providers open the subscription editor for manual tracking. Choose **Other provider** for any service missing from the list.
 
-- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in to Codex** starts Codex login in a separate folder for that slot. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex slot per email. A Team workspace appears as Business. The seat tier may differ.
+![Add account on Windows](docs/discovery.png)
+
+Use **Link account** for a new connection or **Manage** for an existing one. **Verify and link** makes a usage request before saving. Use only your own trusted local CLI profiles.
+
+- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Sign in to Codex** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
 - **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it.
 
-Choose **Open CLI** beside the desired Codex account to start a new Windows terminal. Orbit checks the identity and login status in the linked folder, the slot folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
+Choose **Open CLI** beside the desired Codex account to start a new Windows terminal. Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
 
 A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
 
@@ -61,7 +65,7 @@ The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) p
 
 ## Widget
 
-Use [**Sidebar**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which of the six quota slots appear. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Slot order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
+Use [**Sidebar**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The widget shows up to six per page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
 
 Choose a 0%, 10%, 20% or 30% reserve. **Ready only** requires both windows to have current readings above the reserve. Cached and partial readings stay out of this view. The reserve does not limit provider usage. See [multi-agent workflows](https://github.com/frzxw/orbit/blob/main/docs/workflows.md) for model planning and a local cost estimate.
 
@@ -81,7 +85,7 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
   <img src="docs/compact.png" width="49%" alt="Compact pill anchored to the screen edge">
 </p>
 
-The desktop captures show the widget before account setup. Linked accounts display available quota and reset times.
+The Windows screenshots use fictional accounts. The widget runs in passive mode with example cached readings.
 
 Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Online updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
@@ -92,7 +96,7 @@ Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no mode
 | `--widget` | Open the quota panel |
 | `--demo` | Use sample data without provider calls |
 | `--passive` | Read local quota cache only, disable linking and CLI launch |
-| `--check` | Query all six slots and print status and available plans |
+| `--check` | Query linked accounts and print status and available plans |
 | `--check-cli` | Check matching Codex CLI logins without starting interactive terminals |
 
 Run diagnostics separately. They take precedence over UI options.
@@ -112,7 +116,7 @@ Run diagnostics separately. They take precedence over UI options.
 - `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
 
 - `%LOCALAPPDATA%\Orbit\subscriptions.json` holds manual records, emails and notes in plain text. Keep secrets out of notes. To recover, close Orbit and restore `subscriptions.json.bak` after preserving a copy of the current file.
-- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` retains compatibility with existing installations. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
+- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` imports older installations automatically. Orbit drops empty placeholders and stores the provider with each link on the next edit. Back up the file before editing if you plan to downgrade. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
 - Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Sign in to Codex**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source

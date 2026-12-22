@@ -2,7 +2,9 @@
 
 ## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
 
-- Added sidebar ordering, slot visibility, quota reserves and a local agent cost estimator.
+- Replaced fixed account slots with paginated lists and local provider suggestions. Existing links keep their cache mappings.
+- Smoothed widget transitions and animated account reordering.
+- Added sidebar ordering, account visibility, quota reserves and a local agent cost estimator.
 - Added close-to-tray behavior and a draggable sidebar that adjusts to nearby panels.
 - Added named profile launchers, a JSON CLI, model discovery and a read-only session planner.
 - Expanded subscription suggestions and added optional list prices by tier and billing cycle.

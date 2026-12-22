@@ -8,7 +8,7 @@ The shell notification icon keeps the process available when the main window is 
 
 - `desktop` owns Windows messages, clipboard, scale, presentation and the transition. `ui` owns screen state and rendering. Both screens share type, icons, color and interaction styles.
 - `billing` owns validation, recurring dates, integer amounts and versioned JSON. The store locks the write, compares the version it read, saves the previous bytes and replaces the file. Invalid input blocks edits.
-- `accounts` reads the selected CLI session and checks identity before a quota probe. A failed probe leaves the saved profile unchanged. A new slot skips the previous Orca cache mapping.
+- `accounts` reads the selected CLI session and checks identity before a quota probe. A failed probe leaves the saved profile unchanged. Each linked account stores its provider. Legacy records keep their original cache index during migration. New links skip the legacy cache.
 - `native` handles Windows DPAPI and fixed-host WinHTTP. `providers` maps usage responses to two optional windows. `usage_cache` is a read-only cache adapter used only in passive mode. Workers send readings or short errors to the main loop.
 - `cli` opens a separate console with a per-process Codex profile. It never rewrites the global CLI login. The Codex CLI manages its own credentials.
 
