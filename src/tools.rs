@@ -148,6 +148,34 @@ pub const TOOLS: &[Tool] = &[
         "Follow the Devin authorization prompt.",
         "Check your account and team in Devin."
     ),
+    tool!(
+        "Augment Code",
+        "auggie",
+        ["login"],
+        "Follow the Auggie browser prompt.",
+        "Confirm your Augment account in the terminal."
+    ),
+    tool!(
+        "LM Studio",
+        "lms",
+        ["login"],
+        "Sign in to LM Studio when prompted.",
+        "Check your LM Studio account before publishing."
+    ),
+    tool!(
+        "DeepSeek",
+        "dsh",
+        ["--profile", "tui"],
+        "Configure the provider in DeepSeek Harness.",
+        "Confirm the selected provider and model in the terminal."
+    ),
+    tool!(
+        "Grok Build",
+        "cursor-agent",
+        ["login"],
+        "Complete the browser sign-in from the Grok Build terminal.",
+        "Confirm the active account in Grok Build."
+    ),
 ];
 pub use crate::executable::executable;
 impl Tool {

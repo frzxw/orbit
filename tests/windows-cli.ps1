@@ -19,7 +19,10 @@ public class Inventory {
     $env:LOCALAPPDATA=$dir
     $env:USERPROFILE=$dir
     $tools=& $Executable tools | ConvertFrom-Json
-    if ($tools.Count -lt 14 -or ($tools|Where-Object live_quota)) {throw 'Invalid tool capabilities'}
+    if ($tools.Count -lt 23 -or ($tools|Where-Object live_quota)) {throw 'Invalid tool capabilities'}
+    foreach ($bin in 'auggie','dsh','lms','cursor-agent') {
+        if ($tools.bin -notcontains $bin) {throw "Missing CLI $bin"}
+    }
     New-Item -ItemType Directory "$dir\.local\bin" | Out-Null
     Add-Type -OutputAssembly "$dir\.local\bin\copilot.exe" -OutputType ConsoleApplication -TypeDefinition @'
 using System;
