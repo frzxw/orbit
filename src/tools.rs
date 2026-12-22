@@ -6,12 +6,13 @@ pub struct Tool {
     pub name: &'static str,
     pub bin: &'static str,
     pub args: &'static [&'static str],
+    pub guide: &'static str,
     pub steps: &'static str,
     pub check: &'static str,
 }
 macro_rules! tool {
-    ($name:literal,$bin:literal,[$($arg:literal),*],$steps:literal,$check:literal) => {
-        Tool{name:$name,bin:$bin,args:&[$($arg),*],steps:$steps,check:$check}
+    ($name:literal,$bin:literal,[$($arg:literal),*],$guide:literal,$steps:literal,$check:literal) => {
+        Tool{name:$name,bin:$bin,args:&[$($arg),*],guide:$guide,steps:$steps,check:$check}
     }
 }
 pub const TOOLS: &[Tool] = &[
@@ -19,6 +20,7 @@ pub const TOOLS: &[Tool] = &[
         "GitHub Copilot",
         "copilot",
         ["login"],
+        "https://docs.github.com/en/copilot/reference/cli-command-reference",
         "Follow the GitHub device or browser prompt in the terminal.",
         "In Copilot, run /user show to confirm the account."
     ),
@@ -26,6 +28,7 @@ pub const TOOLS: &[Tool] = &[
         "Gemini",
         "gemini",
         [],
+        "https://geminicli.com/docs/get-started/authentication/",
         "Choose Sign in with Google. In an existing session, open /auth.",
         "Check the selected Google account in Gemini CLI."
     ),
@@ -33,6 +36,7 @@ pub const TOOLS: &[Tool] = &[
         "OpenCode",
         "opencode",
         ["auth", "login"],
+        "https://opencode.ai/docs/cli/providers/",
         "Choose a provider and complete its authorization steps.",
         "Run opencode auth list to check configured providers."
     ),
@@ -40,6 +44,7 @@ pub const TOOLS: &[Tool] = &[
         "Kiro",
         "kiro-cli",
         ["login"],
+        "https://kiro.dev/docs/cli/authentication/",
         "Select an identity provider and follow the browser or device prompt.",
         "Run kiro-cli whoami to check the active identity."
     ),
@@ -47,6 +52,7 @@ pub const TOOLS: &[Tool] = &[
         "Qwen Code",
         "qwen",
         [],
+        "https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/",
         "Enter /auth and choose the provider for your account.",
         "Review the active method in Qwen Code."
     ),
@@ -54,6 +60,7 @@ pub const TOOLS: &[Tool] = &[
         "Mistral Vibe",
         "vibe",
         ["--setup"],
+        "https://docs.mistral.ai/vibe/",
         "Complete the setup wizard in the Vibe terminal.",
         "Use /whoami in Vibe to check the account and workspace."
     ),
@@ -61,6 +68,7 @@ pub const TOOLS: &[Tool] = &[
         "Factory",
         "droid",
         [],
+        "https://docs.factory.ai/cli/getting-started/quickstart",
         "Sign in through the browser when Droid prompts you.",
         "Confirm the active organization in Droid."
     ),
@@ -68,6 +76,7 @@ pub const TOOLS: &[Tool] = &[
         "Cline",
         "cline",
         ["auth"],
+        "https://docs.cline.bot/cline-cli/overview",
         "Select a provider and complete its sign-in steps.",
         "Check the selected provider and model in Cline."
     ),
@@ -75,6 +84,7 @@ pub const TOOLS: &[Tool] = &[
         "Continue",
         "cn",
         ["login"],
+        "https://docs.continue.dev/cli/quickstart",
         "Approve the Continue sign-in request in the browser.",
         "Check your account in Continue."
     ),
@@ -82,6 +92,7 @@ pub const TOOLS: &[Tool] = &[
         "Amp",
         "amp",
         ["login"],
+        "https://ampcode.com/docs/apps/windows",
         "Complete the browser sign-in for your Amp account.",
         "Confirm the active account in Amp."
     ),
@@ -89,6 +100,7 @@ pub const TOOLS: &[Tool] = &[
         "Ollama",
         "ollama",
         ["signin"],
+        "https://docs.ollama.com/faq",
         "Use the terminal link to sign in for cloud models.",
         "Review the connected device in your Ollama account."
     ),
@@ -96,6 +108,7 @@ pub const TOOLS: &[Tool] = &[
         "Hugging Face",
         "hf",
         ["auth", "login"],
+        "https://huggingface.co/docs/huggingface_hub/guides/cli",
         "Use the Hugging Face token prompt in the terminal only.",
         "Run hf auth whoami to check the active identity."
     ),
@@ -103,6 +116,7 @@ pub const TOOLS: &[Tool] = &[
         "Grok Build",
         "grok",
         ["login"],
+        "https://cursor.com/docs/cli/reference/authentication",
         "Complete the browser sign-in from the Grok Build terminal.",
         "Confirm the active account in Grok Build."
     ),
@@ -110,6 +124,7 @@ pub const TOOLS: &[Tool] = &[
         "Pi",
         "pi",
         [],
+        "https://docs.pi.dev/latest/cli",
         "Enter /login, choose your provider and follow its prompts.",
         "Check the selected provider in Pi before starting a task."
     ),
@@ -117,6 +132,7 @@ pub const TOOLS: &[Tool] = &[
         "Hermes Agent",
         "hermes",
         ["model"],
+        "https://github.com/NousResearch/hermes-agent#readme",
         "Select a provider and follow its authentication prompts.",
         "Confirm your provider and model in Hermes."
     ),
@@ -124,6 +140,7 @@ pub const TOOLS: &[Tool] = &[
         "Muse Code",
         "muse",
         ["login"],
+        "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-muse.md",
         "Follow the sign-in instructions in the Muse terminal.",
         "Confirm the active account in Muse Code."
     ),
@@ -131,6 +148,7 @@ pub const TOOLS: &[Tool] = &[
         "Kilo Code",
         "kilo",
         ["auth", "login"],
+        "https://kilo.ai/docs/code-with-ai/platforms/cli-reference",
         "Choose a provider and complete its login.",
         "Check your provider in Kilo Code."
     ),
@@ -138,6 +156,7 @@ pub const TOOLS: &[Tool] = &[
         "Kimi",
         "kimi",
         ["login"],
+        "https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command",
         "Complete the Kimi Code sign-in in your browser.",
         "Confirm the active account in Kimi Code."
     ),
@@ -145,6 +164,7 @@ pub const TOOLS: &[Tool] = &[
         "Devin",
         "devin",
         ["auth", "login"],
+        "https://docs.devin.ai/get-started/devin-intro",
         "Follow the Devin authorization prompt.",
         "Check your account and team in Devin."
     ),
@@ -152,6 +172,7 @@ pub const TOOLS: &[Tool] = &[
         "Augment Code",
         "auggie",
         ["login"],
+        "https://docs.augmentcode.com/cli/setup-auggie/authentication",
         "Follow the Auggie browser prompt.",
         "Confirm your Augment account in the terminal."
     ),
@@ -159,6 +180,7 @@ pub const TOOLS: &[Tool] = &[
         "LM Studio",
         "lms",
         ["login"],
+        "https://lmstudio.ai/docs/cli/develop-and-publish/login",
         "Sign in to LM Studio when prompted.",
         "Check your LM Studio account before publishing."
     ),
@@ -166,6 +188,7 @@ pub const TOOLS: &[Tool] = &[
         "DeepSeek",
         "dsh",
         ["--profile", "tui"],
+        "https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md",
         "Configure the provider in DeepSeek Harness.",
         "Confirm the selected provider and model in the terminal."
     ),
@@ -173,6 +196,7 @@ pub const TOOLS: &[Tool] = &[
         "Grok Build",
         "cursor-agent",
         ["login"],
+        "https://cursor.com/docs/cli/reference/authentication",
         "Complete the browser sign-in from the Grok Build terminal.",
         "Confirm the active account in Grok Build."
     ),
@@ -205,6 +229,7 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for tool in TOOLS {
             assert!(ids.insert(tool.bin));
+            assert!(tool.guide.starts_with("https://"));
             assert!(
                 crate::catalog::CATALOG
                     .iter()

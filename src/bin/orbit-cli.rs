@@ -165,7 +165,7 @@ fn run(args: &[&str]) -> Result<Value> {
             let installed=executable::executable(kind).is_some();
             json!({"provider":provider,"kind":kind,"installed":installed,"profiles":profiles::list(kind).ok().map(|profiles|profiles.len()),"verified":false})
         }).collect())),
-        ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
+        ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"guide":t.guide,"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
         ["signin",bin]=>{
             let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;
             tool.launch()?;

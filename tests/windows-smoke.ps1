@@ -152,7 +152,6 @@ public class FakeUsage {
 '@
  Send-OrbitClick 649 123
  Send-OrbitClick 748 352
- Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 500
  if(Test-Path $file){throw "No link before review"}
  '{"id_token_email":"changed@example.com"}'|Set-Content -Encoding ASCII "$folder\.gemini\antigravity-cli\antigravity-oauth-token"

@@ -25,6 +25,8 @@ pub(crate) struct Connections {
     pub status: Vec<Option<&'static str>>,
     adding: bool,
     pub add_subscription: bool,
+    #[cfg(windows)]
+    pub more_tools: bool,
     provider: String,
     accounts_page: usize,
     detected: Vec<&'static str>,
@@ -196,6 +198,10 @@ impl Connections {
         self.folder.clear();
         self.confirm = false;
         self.note = None;
+        // The user selected this provider. Read local identity only until confirmation.
+        if crate::providers::detect().contains(&provider) {
+            self.start(slot, Action::Inspect, provider, false);
+        }
     }
     pub(super) fn open_profiles(&mut self, kind: usize, destination: usize) {
         self.active = true;
@@ -526,6 +532,14 @@ impl Connections {
             ) {
                 self.adding = false;
                 self.add_subscription = true;
+            }
+            #[cfg(windows)]
+            if !demo
+                && !self.passive
+                && button(ui, area(148., 592., 182., 44.), "More CLIs", FIELD, WHITE)
+            {
+                self.adding = false;
+                self.more_tools = true;
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))

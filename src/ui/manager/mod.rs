@@ -356,6 +356,14 @@ impl Manager {
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);
+            #[cfg(windows)]
+            if std::mem::take(&mut self.connections.more_tools) {
+                self.connections.active = false;
+                self.settings_open = true;
+                self.section = preferences::Section::Profiles;
+                self.cli_status.scan(ui.ctx());
+                self.directory = Some(tool_directory::Directory::scan(ui.ctx()));
+            }
             if std::mem::take(&mut self.connections.add_subscription) {
                 self.connections.active = false;
                 self.new_subscription();
