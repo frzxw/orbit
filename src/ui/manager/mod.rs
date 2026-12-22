@@ -140,23 +140,11 @@ impl Manager {
         let x = rect.left();
         let y = rect.top();
         brand(&p, logos, x, y);
-        if !self.editing()
-            && ui
-                .interact(
-                    area(x + 25., y + 16., 110., 46.),
-                    Id::new("welcome"),
-                    Sense::click(),
-                )
-                .on_hover_text("Getting started")
-                .clicked()
-        {
-            self.welcome = true;
-        }
         let right = rect.right();
         for (i, title) in [
             "Minimize",
             if maximized { "Restore" } else { "Maximize" },
-            "Close",
+            "Close to tray",
         ]
         .iter()
         .enumerate()
