@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0](https://github.com/frzxw/orbit/releases/tag/v0.5.0)
+
+Run Codex, Claude Code or Antigravity on a Linux VM, VPS or WSL2 distribution without installing the provider CLI on Windows.
+
+Open **Accounts → Add account → Remote profile**. Check an existing session, or choose **Set up** to install a missing CLI and complete provider sign-in on the destination. After a successful status check, Orbit remembers the host, provider and profile name. Use **Open profile** to return to it.
+
+Remote profiles are separate from billing and Windows quota connections. Orbit does not import remote tokens. Setup runs the provider's official installer on the selected machine when needed. Only use trusted hosts.
+
+The Windows installer and ZIP are unsigned. Verify the checksum before installing. Existing subscriptions and Windows links use their original files.
+
 ## [0.4.2](https://github.com/frzxw/orbit/releases/tag/v0.4.2)
 
 Windows Settings now groups preferences under General, Widget, Usage and alerts, and CLI profiles. Open a setup guide, link an account or choose a profile from the CLI section. The desktop and CLI share Microsoft Store Codex discovery. Run `orbit-cli connections` to check local installations.
