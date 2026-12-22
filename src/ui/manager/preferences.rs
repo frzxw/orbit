@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub(crate) struct Preferences {
     scale: u8,
+    pub alerts: u8,
     pub language: crate::ui::locale::Language,
     pub manual_dock: bool,
     pub hover_expand: bool,
@@ -117,20 +118,20 @@ impl Manager {
             ),
         ];
         for (i, (title, hint, choices, selected)) in rows.into_iter().enumerate() {
-            let cy = 182. + y + i as f32 * 60.;
+            let cy = 178. + y + i as f32 * 54.;
             if i == 0 || i == 3 {
                 p.rect_filled(
                     area(
                         26. - x,
-                        cy - 29.,
+                        cy - 26.,
                         932. + 2. * x,
-                        if i == 0 { 174. } else { 238. },
+                        if i == 0 { 156. } else { 214. },
                     ),
                     22,
                     SURFACE,
                 );
             } else {
-                p.hline((46. - x)..=(938. + x), cy - 30., Stroke::new(1.0_f32, LINE));
+                p.hline((46. - x)..=(938. + x), cy - 27., Stroke::new(1.0_f32, LINE));
             }
             text(&p, 48. - x, cy - 11., title, 15., WHITE);
             text(&p, 48. - x, cy + 12., hint, 13., GRAY);
@@ -148,6 +149,17 @@ impl Manager {
                     6 => prefs.slow_refresh = on,
                     _ => unreachable!(),
                 }
+            }
+        }
+        if cfg!(windows) {
+            text(&p, 48. - x, 540. + y, "Notifications", 15., WHITE);
+            if let Some(i) = segments(
+                ui,
+                area(454. + x, 518. + y, 480., 44.),
+                &["All alerts", "Quota", "Off"],
+                usize::from(prefs.alerts.min(2)),
+            ) {
+                prefs.alerts = i as u8;
             }
         }
         text(&p, 48. - x, 592. + y, "Zoom", 15., WHITE);

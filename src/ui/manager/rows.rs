@@ -109,7 +109,11 @@ impl Manager {
                 &p,
                 g.status(),
                 y,
-                format!("{:?}", s.status),
+                if s.paid_until.is_some() {
+                    "Paid".into()
+                } else {
+                    format!("{:?}", s.status)
+                },
                 13.,
                 if s.status == Status::Active {
                     MINT

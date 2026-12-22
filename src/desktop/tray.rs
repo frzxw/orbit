@@ -108,3 +108,19 @@ pub fn click(hwnd: HWND, event: u32) {
         }
     }
 }
+
+pub fn notify(hwnd: HWND, message: &str) {
+    let mut info = data(hwnd);
+    info.uFlags = NIF_INFO;
+    info.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    for (dst, c) in info.szInfoTitle.iter_mut().zip("Orbit".encode_utf16()) {
+        *dst = c;
+    }
+    for (dst, c) in info.szInfo.iter_mut().zip(message.encode_utf16().take(255)) {
+        *dst = c;
+    }
+    // SAFETY: same live icon ID and HWND as install. Both strings are terminated.
+    unsafe {
+        Shell_NotifyIconW(NIM_MODIFY, &info);
+    }
+}

@@ -1,3 +1,4 @@
+mod alerts;
 #[cfg(any(windows, test))]
 pub(crate) mod automatic;
 pub(crate) mod locale;
@@ -34,6 +35,7 @@ pub struct Island {
     pub managing: bool,
     pub(crate) manager: manager::Manager,
     quota: quota::Preference,
+    pub(crate) alerts: alerts::Alerts,
     demo: bool,
     names: Vec<String>,
     cache: Option<crate::usage_cache::Cache>,
@@ -61,6 +63,7 @@ impl Island {
         let n = names.len();
         let passive = cfg!(not(windows)) || std::env::args().any(|a| a == "--passive");
         let mut app = Self {
+            alerts: Default::default(),
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),
             manager: manager::Manager::new(demo, &names),
@@ -128,6 +131,16 @@ impl Island {
     pub fn tick(&mut self) -> bool {
         let now = Utc::now().timestamp();
         let mut changed = false;
+        if !self.demo {
+            let today = chrono::Local::now().date_naive();
+            if let Some(due) = self.manager.payment_status(today) {
+                changed = true;
+                if !self.passive && self.manager.preferences().alerts == 0 {
+                    self.alerts.reminders(today, due);
+                }
+            }
+            changed |= self.alerts.has_pending();
+        }
         if let Some(cache) = self.cache.as_mut()
             && cache.changed()
         {
@@ -176,6 +189,14 @@ impl Island {
                         }
                         if plan.is_some() {
                             self.plans[i] = plan;
+                        }
+                        if let Ok(pair) = result
+                            && self.manager.preferences().alerts < 2
+                            && !self.demo
+                            && !self.passive
+                        {
+                            self.alerts
+                                .observe(&self.names[i], i, pair, Utc::now().timestamp());
                         }
                         self.live[i] = result.is_ok();
                         if matches!(
