@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub(crate) struct Preferences {
     pub manual_dock: bool,
+    pub hover_expand: bool,
     pub quit_on_close: bool,
     pub reduce_motion: bool,
     pub private_widget: bool,
@@ -23,6 +24,8 @@ impl Preferences {
     pub fn close_title(self) -> &'static str {
         if self.quit_on_close {
             "Quit Orbit"
+        } else if !self.manual_dock {
+            "Dock to sidebar"
         } else {
             "Close to tray"
         }
@@ -49,6 +52,14 @@ impl Manager {
         ) {
             self.widget_settings = true;
         }
+        if let Some(i) = segments(
+            ui,
+            area(404. + x, 91. + y, 298., 44.),
+            &["Click pill", "Hover to open"],
+            prefs.hover_expand.into(),
+        ) {
+            prefs.hover_expand = i == 1;
+        }
         let rows: [(&str, &str, &[&str], usize); 7] = [
             (
                 "When focus changes",
@@ -58,8 +69,8 @@ impl Manager {
             ),
             (
                 "When closing Orbit",
-                "Keep quota checks running in the notification area.",
-                &["Keep in tray", "Quit"],
+                "Auto dock keeps the sidebar visible. Open forms stay in the tray.",
+                &["Keep running", "Quit"],
                 prefs.quit_on_close.into(),
             ),
             (

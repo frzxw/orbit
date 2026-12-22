@@ -37,6 +37,7 @@ impl Transition {
         scale: f32,
         layout: Vec2,
         widget: Vec2,
+        gap: f32,
     ) -> Frame {
         let progress =
             (self.start.elapsed().as_secs_f32() / if manager { 0.29 } else { 0.255 }).min(1.);
@@ -68,7 +69,9 @@ impl Transition {
         };
         let unit = egui::lerp(ms..=ws, t) / scale;
         let radius = (egui::lerp(30.0..=24., t) * unit).round() as u8;
+        let detached = ui::detachment(gap);
         let edge = (30. * unit * (1. - ease((phase - 0.55) / 0.37))).round() as u8;
+        let edge = edge.max((radius as f32 * detached).round() as u8);
         let inset = 19. * unit * t;
         let body = rect.shrink2(vec2(0., inset));
         let corners = CornerRadius {
@@ -81,7 +84,7 @@ impl Transition {
             clip_rect: rect,
             shape: Shape::rect_filled(body, corners, Color32::BLACK),
         });
-        let shoulders = ease((phase - 0.82) / 0.18);
+        let shoulders = ease((phase - 0.82) / 0.18) * (1. - detached);
         if shoulders > 0. {
             for bottom in [false, true] {
                 let mesh = ui::shoulder(rect, inset, scale, bottom);

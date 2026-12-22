@@ -158,11 +158,29 @@ pub fn run() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(null());
+        // An interactive launch restores the existing dashboard, including
+        // a hidden tray window. Test and read-only windows remain independent.
+        let primary = !std::env::args()
+            .any(|arg| matches!(arg.as_str(), "--demo" | "--passive" | "--no-tray"));
+        let class_name = if primary {
+            w!("Orbit.Primary.Window")
+        } else {
+            w!("OrbitWindow")
+        };
+        if primary {
+            let other = FindWindowW(class_name, null());
+            if !other.is_null() {
+                let widget = std::env::args().any(|arg| arg == "--widget");
+                PostMessageW(other, tray::RESTORE, if widget { 2 } else { 1 }, 0);
+                SetForegroundWindow(other);
+                return;
+            }
+        }
         let class = WNDCLASSW {
             lpfnWndProc: Some(procedure),
             hInstance: instance,
             hIcon: LoadIconW(instance, std::ptr::without_provenance(1)),
-            lpszClassName: w!("OrbitWindow"),
+            lpszClassName: class_name,
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             ..Default::default()
         };
@@ -231,6 +249,9 @@ pub fn run() {
         let mut first = true;
         let mut minimized = false;
         let mut restoring_until = start;
+        let mut dock_requested = false;
+        let mut shell_manager = true;
+        let mut resize: Option<(Instant, Vec2, Vec2)> = None;
         let mut dimensions = None;
         let mut surface: Option<Surface> = None;
         let mut layout = layout::Layout::default();
@@ -250,8 +271,49 @@ pub fn run() {
             let screen = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
             let (origin, available) = layout::work();
             let dpi = GetDpiForSystem() as f32 / 96.;
-            let window = layout.size(available, dpi);
-            let position = layout.position(window, available);
+            if shell_manager != app.managing {
+                // Explorer reevaluates taskbar eligibility on show. Keep the
+                // tray icon and the same HWND across both presentation modes.
+                shell_manager = app.managing;
+                let visible = IsWindowVisible(hwnd) != 0 && !hidden;
+                if visible {
+                    ShowWindow(hwnd, SW_HIDE);
+                }
+                let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32
+                    & !(WS_EX_APPWINDOW | WS_EX_TOOLWINDOW);
+                SetWindowLongW(
+                    hwnd,
+                    GWL_EXSTYLE,
+                    (ex | if shell_manager {
+                        WS_EX_APPWINDOW
+                    } else {
+                        WS_EX_TOOLWINDOW
+                    }) as i32,
+                );
+                if visible {
+                    ShowWindow(
+                        hwnd,
+                        if shell_manager {
+                            SW_SHOW
+                        } else {
+                            SW_SHOWNOACTIVATE
+                        },
+                    );
+                }
+            }
+            let mut window = layout.size(available, dpi);
+            let mut position = layout.position(window, available);
+            if let Some((since, from, at)) = resize {
+                let t = (since.elapsed().as_secs_f32() / 0.225).min(1.);
+                if t >= 1. || !app.managing || hidden || desired == 0. {
+                    resize = None;
+                    dimensions = None;
+                } else {
+                    let blend = t * t * (3. - 2. * t);
+                    window = (from + (window - from) * blend).round();
+                    position = (at + (position - at) * blend).round();
+                }
+            }
             let zoom = ui::zoom(window, dpi);
             let manager = window / zoom;
             let widget = app.widget_size(false);
@@ -268,16 +330,34 @@ pub fn run() {
                     .min(available.x / logical.x)
             };
             let compact = matches!(app.auto_view(false), View::Pill);
-            if !hidden
-                && (!app.managing || transition.is_some())
-                && rail.update(
+            let visible = app.widget_size(compact)
+                * dpi.min(available.y / widget.y).min(available.x / widget.x);
+            rail.publish(if hidden || app.managing {
+                Vec2::ZERO
+            } else {
+                visible
+            });
+            if !hidden && (!app.managing || transition.is_some()) {
+                let moving = rail.moving();
+                let changed = rail.update(
                     origin,
                     available,
-                    dpi.min(available.y / widget.y).min(available.x / widget.x),
-                    app.widget_size(compact).y,
-                )
-            {
-                next = Instant::now();
+                    visible,
+                    desired > 0. && transition.is_none(),
+                );
+                if moving != rail.moving() || (changed && !moving) {
+                    next = Instant::now();
+                }
+            }
+            if compact && rail.drag.is_none() && !hidden {
+                let mut point = POINT::default();
+                if GetCursorPos(&mut point) != 0 && WindowFromPoint(point) == hwnd {
+                    grab.show(false);
+                }
+            }
+            if !app.managing {
+                app.rail_position =
+                    egui::vec2(origin.x + available.x - rail.center.x, rail.center.y) / scale;
             }
             let bounds = (
                 screen,
@@ -290,8 +370,12 @@ pub fn run() {
                 logical,
                 position,
             );
-            if dimensions != Some(bounds) {
-                let mut allocation = logical * scale;
+            if dimensions != Some(bounds) && (resize.is_none() || dimensions.is_none()) {
+                let mut allocation = if resize.is_some() {
+                    available
+                } else {
+                    logical * scale
+                };
                 if transition.is_some()
                     && let Some(old) = surface.as_ref()
                 {
@@ -340,6 +424,7 @@ pub fn run() {
             let view = app.auto_view(focused);
             let suspended = first
                 || hidden
+                || resize.is_some()
                 || rail.drag.is_some()
                 || layout.drag.is_some()
                 || iconic
@@ -365,7 +450,13 @@ pub fn run() {
                 }) || (inside
                     && (focused || compact)
                     && GetAsyncKeyState(VK_LBUTTON as i32) < 0);
-                automatic.step(start.elapsed(), view, inside, app.editing() || interacting)
+                let hover_allowed = !compact || preferences.hover_expand;
+                automatic.step(
+                    start.elapsed(),
+                    view,
+                    inside && hover_allowed,
+                    app.editing() || interacting,
+                )
             };
             // Resizing a layered window can produce synthetic pointer motion.
             // Never let these messages drive a second render between deadlines.
@@ -388,7 +479,7 @@ pub fn run() {
                     .get_mut(&ViewportId::ROOT)
                     .unwrap()
                     .native_pixels_per_point = Some(scale);
-                if transition.is_some() {
+                if transition.is_some() || resize.is_some() {
                     input.events.clear();
                     input.events.push(Event::PointerGone);
                 }
@@ -411,6 +502,10 @@ pub fn run() {
                 }
                 for cmd in &root.commands {
                     if let egui::ViewportCommand::Maximized(value) = cmd {
+                        if layout.maximized != *value && desired > 0. {
+                            resize = Some((Instant::now(), window, position));
+                            dimensions = None;
+                        }
                         layout.maximized = *value;
                     }
                 }
@@ -422,20 +517,37 @@ pub fn run() {
                 // a complete source frame. Manual navigation takes priority.
                 if app.managing
                     && !app.editing()
-                    && (action == Some(Action::Dock) || (minimize && auto_enabled))
+                    && (action == Some(Action::Dock)
+                        || (minimize && auto_enabled)
+                        || dock_requested)
                 {
                     app.navigate(Action::Dock);
                 }
+                dock_requested = false;
                 if matches!(view, View::Widget)
                     && matches!(app.auto_view(focused), View::Pill)
                     && action.is_none()
                 {
                     automatic.manual_collapse();
                 }
-                let mut size = surface.size;
+                let mut size = if resize.is_some() {
+                    SIZE {
+                        cx: window.x as i32,
+                        cy: window.y as i32,
+                    }
+                } else {
+                    surface.size
+                };
                 let mut dock = if bounds.1 { 0. } else { 1. };
                 if let Some(motion) = &transition {
-                    let frame = motion.frame(&mut out.shapes, bounds.1, scale, manager, widget);
+                    let frame = motion.frame(
+                        &mut out.shapes,
+                        bounds.1,
+                        scale,
+                        manager,
+                        widget,
+                        app.rail_position.x,
+                    );
                     size.cx = (frame.size.x.round() as i32).min(surface.size.cx);
                     size.cy = (frame.size.y.round() as i32).min(surface.size.cy);
                     dock = frame.dock;
@@ -491,7 +603,7 @@ pub fn run() {
                     first = false;
                 }
                 next = now
-                    + if transition.is_some() {
+                    + if transition.is_some() || resize.is_some() || rail.moving() {
                         pacer.period
                     } else {
                         root.repaint_delay
@@ -503,7 +615,7 @@ pub fn run() {
                 .unwrap_or(Duration::MAX);
             let delay = next.saturating_duration_since(Instant::now()).min(deadline);
             pacer.wait(if !hidden && !app.managing {
-                delay.min(Duration::from_secs(1))
+                delay.min(Duration::from_millis(500))
             } else {
                 delay
             });
@@ -513,9 +625,21 @@ pub fn run() {
             if message.message == WM_QUIT {
                 break;
             }
+            if message.message == WM_APP + 5 && primary {
+                if !app.editing() {
+                    break;
+                }
+                PostMessageW(hwnd, tray::RESTORE, 1, 0);
+                continue;
+            }
             if message.message == tray::HIDE {
                 if app.manager.preferences().quit_on_close {
                     break;
+                }
+                if auto_enabled && app.managing && !app.editing() {
+                    dock_requested = true;
+                    next = Instant::now();
+                    continue;
                 }
                 ShowWindow(hwnd, SW_HIDE);
                 hidden = true;
@@ -602,6 +726,7 @@ pub fn run() {
                 layout.drag = None;
             }
             if app.managing
+                && resize.is_none()
                 && transition.is_none()
                 && matches!(
                     message.message,
@@ -734,6 +859,7 @@ pub fn run() {
             DispatchMessageW(&message);
         }
         if IsWindow(hwnd) != 0 {
+            rail.publish(Vec2::ZERO);
             DestroyWindow(hwnd);
         }
     }

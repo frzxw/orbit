@@ -20,7 +20,8 @@ impl Island {
         if self.detail.is_some_and(|i| !visible.contains(&i)) {
             self.detail = None;
         }
-        let rect = notch::paint(&p, t, count.max(1));
+        let stretch = self.motion.stretch(ui.ctx(), self.rail_position.y);
+        let rect = notch::paint(&p, t, count.max(1), self.rail_position.x, stretch);
         let mut text = p.with_clip_rect(rect.shrink(1.));
         let reveal = smoothstep(0.81, 1., t);
         text.set_opacity(reveal);

@@ -18,9 +18,10 @@ use chrono::Utc;
 use data::Reading;
 use egui::*;
 use format::*;
+#[cfg(not(windows))]
 pub use notch::OPEN;
 #[cfg(windows)]
-pub use notch::shoulder;
+pub use notch::{detachment, shoulder};
 use std::{
     sync::mpsc,
     thread,
@@ -41,6 +42,7 @@ pub struct Island {
     last_probe: Option<Instant>,
     open: bool,
     motion: notch::Motion,
+    pub(crate) rail_position: Vec2,
     logos: logos::Logos,
     rows: Vec<Reading>,
     rx: Option<mpsc::Receiver<providers::Update>>,
@@ -79,6 +81,7 @@ impl Island {
             },
             open: true,
             motion: notch::Motion::expanded(),
+            rail_position: Vec2::ZERO,
             logos: logos::Logos::new(ctx),
             rows: vec![Err("Loading…"); n],
             rx: None,
