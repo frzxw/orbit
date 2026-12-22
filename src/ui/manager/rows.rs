@@ -8,7 +8,7 @@ impl Manager {
         today: NaiveDate,
     ) {
         let p = ui.painter().clone();
-        let g = Grid::new(ui.ctx().content_rect().size(), 52.);
+        let g = Grid::subscriptions(ui.ctx().content_rect().size());
         for (i, e) in entries
             .iter()
             .skip(self.page * g.rows)

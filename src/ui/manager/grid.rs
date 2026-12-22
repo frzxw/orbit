@@ -29,16 +29,19 @@ impl Grid {
             rows: PAGE + rows,
         }
     }
-    pub fn for_count(self, count: usize, pitch: f32) -> Self {
+    pub fn for_count(mut self, count: usize, pitch: f32) -> Self {
         if self.x > 0. || self.top < 0. {
-            self.fit_rows(count.max(3), pitch)
-        } else {
-            self
+            self.bottom -= self.rows.saturating_sub(count.max(3)) as f32 * pitch;
         }
-    }
-    pub fn fit_rows(mut self, count: usize, pitch: f32) -> Self {
-        self.bottom -= self.rows.saturating_sub(count) as f32 * pitch;
         self
+    }
+    pub fn subscriptions(size: Vec2) -> Self {
+        let mut grid = Self::new(size, 52.);
+        // Keep partial row space inside the table and the footer at the bottom.
+        grid.top = -(size.y - SIZE.y).max(0.) * 0.5;
+        grid.bottom = -grid.top;
+        grid.rows = PAGE + (grid.height() / 52.).floor() as usize;
+        grid
     }
     pub fn height(self) -> f32 {
         self.bottom - self.top
@@ -62,12 +65,12 @@ mod tests {
     use super::*;
     use egui::vec2;
     #[test]
-    fn short_table_footer_stays_in_place_on_resize() {
-        for width in [0., 1., 400.] {
-            for count in [1, 3, 5, 6, 20] {
-                let g = Grid::new(SIZE + vec2(width, 0.), 52.).fit_rows(count, 52.);
-                assert_eq!(314. + g.height(), 2. + 52. * count.min(PAGE) as f32);
-            }
+    fn subscriptions_fill_available_height_without_clipping_rows() {
+        for height in [0., 1., 51., 52., 320., 1080., 1600.] {
+            let grid = Grid::subscriptions(SIZE + vec2(0., height));
+            assert_eq!(grid.height(), height);
+            let gap = 314. + height - grid.rows as f32 * 52.;
+            assert!((2. ..54.).contains(&gap));
         }
     }
     #[test]
