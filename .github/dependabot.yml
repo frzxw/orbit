@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # egui_software_backend 0.0.3 consumes egui 0.34 display lists.
+    # Upgrade both crates together when the renderer supports newer lists.
+    ignore:
+      - dependency-name: egui
+        versions: [">=0.35"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

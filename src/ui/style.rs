@@ -75,12 +75,12 @@ pub(super) fn icon(p: &Painter, center: Pos2, index: usize, hover: bool) {
                 .map(|k| center + Vec2::angled(-0.8 - k as f32 * 0.16) * 6.)
                 .collect();
             p.add(Shape::line(points, stroke));
-            line(vec2(4.7, -8.), vec2(4.7, -3.6));
+            line(vec2(4.7, -6.), vec2(4.7, -3.6));
             line(vec2(4.7, -3.6), vec2(0.3, -3.6));
         }
         1 => {
-            line(vec2(-3., -5.), vec2(2., 0.));
-            line(vec2(2., 0.), vec2(-3., 5.));
+            line(vec2(-2.5, -5.), vec2(2.5, 0.));
+            line(vec2(2.5, 0.), vec2(-2.5, 5.));
         }
         _ => {
             line(vec2(-4.5, -4.5), vec2(4.5, 4.5));
