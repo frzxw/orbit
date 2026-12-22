@@ -2,6 +2,8 @@
 
 ## [0.3.0](https://github.com/frzxw/orbit/releases/tag/v0.3.0)
 
+- Setup adds Orbit to Start and offers a desktop shortcut. Updates remember the choice. Uninstall from Windows Settings to remove the app and its shortcuts while keeping records and profiles.
+- Expanded the terms and privacy notice with account access, billing, data removal and support guidance.
 - Fixed diagonal resizing at all four rounded window corners.
 - Moved widget visibility into Settings and added motion, tray, privacy, paging and refresh preferences.
 - Made maximized tables fit more rows. Expanded widgets now fit the current page.
