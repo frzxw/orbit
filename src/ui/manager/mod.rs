@@ -5,6 +5,7 @@ mod editor;
 mod picker;
 mod rows;
 mod summary;
+mod welcome;
 use super::{logos::Logos, style::*};
 use crate::billing::{self, Cycle, Status, Store, Subscription};
 use chrono::{Local, NaiveDate};
@@ -35,6 +36,7 @@ impl Entry {
 #[derive(Default)]
 pub struct Manager {
     pub connections: connections::Connections,
+    welcome: bool,
     store: Store,
     editor: Option<Editor>,
     search: String,
@@ -44,9 +46,8 @@ pub struct Manager {
     currency: String,
 }
 impl Manager {
-    #[cfg(windows)]
     pub fn editing(&self) -> bool {
-        self.editor.is_some() || self.connections.editing()
+        self.welcome || self.editor.is_some() || self.connections.editing()
     }
     pub fn new(demo: bool, names: &[String; 6]) -> Self {
         let mut store = Store::open(demo);
@@ -66,6 +67,7 @@ impl Manager {
             }
         }
         Self {
+            welcome: Self::first_launch(demo, &store, names),
             store,
             ..Default::default()
         }
@@ -112,6 +114,17 @@ impl Manager {
         entries
     }
 
+    fn new_subscription(&mut self) {
+        self.editor = Some(Editor::new(Entry {
+            record: Subscription {
+                started: Some(Local::now().date_naive()),
+                ..Default::default()
+            },
+            slot: None,
+            index: None,
+            detected: None,
+        }));
+    }
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -121,11 +134,86 @@ impl Manager {
         demo: bool,
     ) -> bool {
         let p = ui.painter().clone();
-        p.rect_filled(area(0., 0., SIZE.x, SIZE.y), 30, BG);
-        brand(&p, logos);
-
+        let rect = ui.ctx().content_rect();
+        let maximized = ui.input(|i| i.viewport().maximized.unwrap_or_default());
+        p.rect_filled(rect, if maximized { 0 } else { 30 }, BG);
+        let x = rect.left();
+        let y = rect.top();
+        brand(&p, logos, x, y);
+        if !self.editing()
+            && ui
+                .interact(
+                    area(x + 25., y + 16., 110., 46.),
+                    Id::new("welcome"),
+                    Sense::click(),
+                )
+                .on_hover_text("Getting started")
+                .clicked()
+        {
+            self.welcome = true;
+        }
+        let right = rect.right();
+        for (i, title) in [
+            "Minimize",
+            if maximized { "Restore" } else { "Maximize" },
+            "Close",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let r = area(right - 164. + 48. * i as f32, y + 17., 44., 44.);
+            let c = r.center();
+            let response = ui
+                .interact(r, Id::new(("window", i)), Sense::click())
+                .on_hover_text(*title);
+            let active = response.hovered() || response.has_focus();
+            p.circle_filled(
+                c,
+                19.,
+                if active {
+                    if i == 2 { RED } else { Color32::from_gray(60) }
+                } else {
+                    FIELD
+                },
+            );
+            let stroke = Stroke::new(1.5_f32, WHITE);
+            match i {
+                0 => {
+                    p.line_segment([c - vec2(6., 0.), c + vec2(6., 0.)], stroke);
+                }
+                1 => {
+                    let d = if maximized {
+                        vec2(1.5, -1.5)
+                    } else {
+                        Vec2::ZERO
+                    };
+                    let r = Rect::from_center_size(c + d, Vec2::splat(12.));
+                    p.rect_stroke(r, 2, stroke, StrokeKind::Middle);
+                    if maximized {
+                        p.rect(r.translate(-2. * d), 2, FIELD, stroke, StrokeKind::Middle);
+                    }
+                }
+                _ => {
+                    for dy in [-5., 5.] {
+                        let d = vec2(5., dy);
+                        p.line_segment([c - d, c + d], stroke);
+                    }
+                }
+            }
+            if response.clicked() {
+                ui.ctx().send_viewport_cmd(match i {
+                    0 => ViewportCommand::Minimized(true),
+                    1 => ViewportCommand::Maximized(!maximized),
+                    _ => ViewportCommand::Close,
+                });
+            }
+        }
+        if self.welcome {
+            self.welcome(ui, logos, demo);
+            return false;
+        }
         if demo {
-            text(&p, 139., 39., "Demo", 12., GOLD);
+            text(&p, x + 139., y + 39., "Demo", 12., GOLD);
         }
         if let Some(editor) = &mut self.editor {
             if editor.show(ui, &mut self.store, names) {
@@ -135,7 +223,7 @@ impl Manager {
         }
         if let Some(index) = segments(
             ui,
-            area(226., 17., 446., 44.),
+            area(213., y + 17., 446., 44.),
             &["Subscriptions", "Renewals", "Accounts"],
             if self.connections.active {
                 2
@@ -148,14 +236,14 @@ impl Manager {
             self.filter = None;
             self.page = 0;
         }
-        if button(ui, area(710., 17., 136., 44.), "Quota widget", FIELD, WHITE) {
+        if button(
+            ui,
+            area(right - 306., y + 17., 132., 44.),
+            "Quota widget",
+            FIELD,
+            WHITE,
+        ) {
             return true;
-        }
-        if button(ui, area(858., 17., 44., 44.), "−", FIELD, WHITE) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
-        }
-        if button(ui, area(908., 17., 44., 44.), "×", FIELD, WHITE) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);
@@ -204,15 +292,7 @@ impl Manager {
             MINT,
             BG,
         ) {
-            self.editor = Some(Editor::new(Entry {
-                record: Subscription {
-                    started: Some(today),
-                    ..Default::default()
-                },
-                slot: None,
-                index: None,
-                detected: None,
-            }));
+            self.new_subscription();
         }
         let query = self.search.trim().to_lowercase();
         entries.retain(|e| {

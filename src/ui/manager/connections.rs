@@ -23,7 +23,6 @@ pub(crate) struct Connections {
     job: Option<mpsc::Receiver<Outcome>>,
 }
 impl Connections {
-    #[cfg(windows)]
     pub fn editing(&self) -> bool {
         self.busy() || (self.active && self.selected.is_some())
     }
