@@ -58,6 +58,25 @@ if ! signed_in >/dev/null 2>&1; then
     esac
     signed_in >/dev/null 2>&1 || exit 42
 fi
+if [ "$action" = models ]; then
+    if [ "$provider" = agy ]; then exec agy models; fi
+    # Filter locally. Never send settings, credentials or full caches to the client.
+    exec python3 -I - "$provider" <<'PYTHON'
+import json, os, pathlib, sys
+codex = sys.argv[1] == "codex"
+key, default, file = ("CODEX_HOME", ".codex", "models_cache.json") if codex else ("CLAUDE_CONFIG_DIR", ".claude", "settings.json")
+folder = pathlib.Path(os.getenv(key) or pathlib.Path.home() / default)
+with (folder / file).open("rb") as stream:
+    data = json.loads(stream.read(4 * 1024 * 1024))
+for model in data.get("models" if codex else "availableModels", []):
+    if codex:
+        if model.get("visibility") != "list":
+            continue
+        model = model.get("slug")
+    if isinstance(model, str) and model.isprintable() and len(model) <= 128:
+        print(model, "model", sep="\t")
+PYTHON
+fi
 if [ "$action" = open ]; then
     case "$provider" in
         codex) run_codex ;;

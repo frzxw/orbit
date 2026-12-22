@@ -12,6 +12,8 @@ mod data;
 mod desktop;
 #[cfg(windows)]
 mod executable;
+#[cfg(windows)]
+mod inventory;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;

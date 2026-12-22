@@ -71,12 +71,18 @@ try{
  Send-OrbitClick 350 214
  Send-OrbitClick 460 431
  Send-OrbitClick 239 214
+ Send-OrbitClick 740 103
+ Send-OrbitClick 300 270
+ Send-OrbitText 'sample-model'
+ Send-OrbitClick 740 270
+ Send-OrbitClick 190 105
  Send-OrbitClick 746 427
  Send-OrbitClick 780 620
  $path=Join-Path $folder 'Orbit\subscriptions.json'
  if(!(Test-Path $path)){throw "save failed"}
  $record=(Get-Content -Raw $path|ConvertFrom-Json).subscriptions[0]
  $record|ConvertTo-Json
+ if($record.models[0] -ne "sample-model"){throw "Missing saved model"}
  if(!$record.anchor -or $record.anchor -ne $record.started){throw 'calendar selection failed'}
  if($record.provider -ne 'Codex' -or $record.plan -ne 'Business Standard' -or $record.cents -ne 24000 -or $record.cycle -ne 'Yearly'){throw 'data mismatch'}
  $invoiceHash=(Get-FileHash $path).Hash

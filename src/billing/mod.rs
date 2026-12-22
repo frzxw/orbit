@@ -32,6 +32,8 @@ pub struct Subscription {
     pub cents: Option<u64>,
     pub status: Status,
     pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
 }
 impl Default for Subscription {
     fn default() -> Self {
@@ -47,6 +49,7 @@ impl Default for Subscription {
             cents: None,
             status: Status::Active,
             notes: String::new(),
+            models: Vec::new(),
         }
     }
 }
