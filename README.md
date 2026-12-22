@@ -39,9 +39,9 @@ Orbit shows monthly averages and annual estimates for active, priced subscriptio
 
 ## Connect accounts
 
-A new profile starts empty. Open **Accounts → Add account** to check common Windows locations for Codex, Claude, Antigravity, Cursor, Windsurf, GitHub Copilot, Gemini and Perplexity. **Detected** means a local app or profile was found. You decide what to link.
+A new profile starts empty. Open **Accounts → Add account** to check common Windows locations for Codex, Claude, Antigravity, Grok Build (formerly Cursor), Windsurf, GitHub Copilot, Gemini and Perplexity. **Detected** means a local app or profile was found. You decide what to link.
 
-Codex, Claude and Antigravity support live quota checks across multiple profiles. Choose **Browse providers** to search the rest of the catalog, launch a supported CLI or track billing. **Other provider** accepts a custom name. CLI launchers can change the provider’s active account. Verify it in the provider terminal.
+Codex, Claude and Antigravity support live quota checks across multiple profiles. The **Coding** picker starts with 12 tools. **Browse providers** shows the other nine and prioritizes detected CLIs. Search by name or choose **All providers** for the full billing catalog. **Other provider** accepts a custom name. CLI launchers can change the provider’s active account. Verify it in the provider terminal.
 
 ![Add account on Windows](docs/discovery.png)
 

@@ -34,3 +34,19 @@ Each new live adapter needs fixtures for success, missing credentials, changed i
 Run the [contributor checks](../CONTRIBUTING.md) and the [release checklist](releases.md) before publishing. Use isolated Windows profiles for the install, upgrade, UI and CLI tests. Restore a known working version if a connection regression appears. Back up local data before downgrading.
 
 Next, observe consenting users completing the stories with fictional profiles. Record completion time, wrong-account selections and recovery from an expired code. Do not record email addresses, authorization URLs or terminal contents. Review failure patterns before expanding automation. See [agent workflows](workflows.md) for budget and concurrency questions.
+
+## Provider selection
+
+A long subscription list slows the first account decision. The Coding view gives the provider picker one page of twelve choices. Three of them have dedicated quota flows. Browse providers shows the other nine, plus detected tools that have sign-in support. Search and All providers keep existing billing records and specialized services reachable. A local installation takes priority over alphabetical order.
+
+The following public projects informed this selection. A product listing shows compatibility, not active users or market share.
+
+| Reference | Evidence used |
+| --- | --- |
+| [T3 Code](https://github.com/pingdotgg/t3code/blob/6bee9cfa022327c41ac9422ca7cc2ec9e433c6b9/README.md) | Lists Codex, Claude Code, OpenCode, Grok Build, Antigravity, Kiro, Pi and Muse Code among its drivers. |
+| [Orca](https://github.com/stablyai/orca/blob/39d051c669bffde122024be568e8ac525f1f1589/README.md) | Includes those agents and also lists Cursor, GitHub Copilot, Hermes Agent, Kimi, Devin and Kilo Code. |
+| [OpenBot](https://github.com/openbot-hub/openbot/blob/30577f1c825e76b6fcccc33ad69b6fc231d81f8b/docs/architecture/providers.md) | Describes native sessions and ACP, including OpenCode, Google runtimes, Pi and Muse. The [README](https://github.com/openbot-hub/openbot/blob/30577f1c825e76b6fcccc33ad69b6fc231d81f8b/README.md) highlights Codex, Claude Code, Gemini and Grok. |
+
+The default set favors cross-project coverage, existing quota links and distinct sign-in paths. Gemini CLI and Antigravity have separate authentication paths. Pi and Hermes can use another provider's subscription. Avoid recording that invoice twice. Validate the shortlist in user sessions by measuring how often users have to search or switch to All providers.
+
+[Cursor and Grok Build now share a product name](https://forum.cursor.com/t/cursor-is-now-grok-build/179623). Orbit uses the Cursor mark, offers one Grok Build choice and recognizes both previous names. Kimi occupies the remaining position in the twelve-item picker. Saved invoice identifiers and amounts stay intact. Two old records with the same email may still represent separate invoices. Review them before cancelling either record.

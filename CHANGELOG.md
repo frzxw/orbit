@@ -5,7 +5,7 @@
 - Moved widget visibility into Settings and added motion, tray, privacy, paging and refresh preferences.
 - Made maximized tables fit more rows. Expanded widgets now fit the current page.
 - Added account review and Antigravity code pairing through the provider terminal.
-- Added a searchable provider catalog with logos and guided sign-in for 14 additional CLIs.
+- Added a coding shortlist and searchable catalog with logos and guided sign-in for 19 additional CLIs.
 
 ## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
 

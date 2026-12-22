@@ -12,6 +12,8 @@ Reviewed on 22 December 2026. Estimates use US web pricing for one user before t
 | Claude | [Pro](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan), [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) | Max 5x and 20x are different monthly tiers. API charges are separate. |
 | Google AI | [Google One plans](https://one.google.com/about/google-ai-plans/) | Plus, Pro and Ultra variants are separate. Trials have no assumed renewal price or guaranteed model access. |
 | Cursor | [Plan comparison](https://prod.cursor.com/help/account-and-billing/pricing) | Monthly prices apply to the selected tier. Check region and included usage. |
+| Grok Build | [X subscription](https://docs.x.ai/x-subscription/pricing) | Individual monthly and annual prices. Existing Cursor and SuperGrok subscriptions may have different terms. |
+| Kiro | [Individual plans](https://kiro.dev/pricing/) | Free, Pro, Pro+, Pro Max and Power use monthly list prices. |
 | GitHub Copilot | [Individual plans](https://github.com/features/copilot/plans) | A monthly fee differs from the amount of included usage credits. |
 
 Use `orbit-cli catalog` to read the bundled snapshot. Unknown rates are JSON null. When changing a rate, verify the seller page and update the review date, cycle and unit tests. Check your invoice before saving. The catalog does not update over the network.
