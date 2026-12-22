@@ -16,18 +16,7 @@ fn env(name: &str) -> Result<PathBuf> {
 }
 fn codex_exe() -> Result<PathBuf> {
     let err = "Install Codex for Windows or the Codex CLI.";
-    if let Some(path) = crate::executable::executable("codex") {
-        return Ok(path);
-    }
-    let output=Command::new(env("SystemRoot")?.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
-        .args(["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-AppxPackage OpenAI.Codex).InstallLocation"])
-        .creation_flags(NO_WINDOW).output().map_err(|_|err)?;
-    let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-    let exe = root.join("app/resources/codex.exe");
-    if !root.is_absolute() || !exe.is_file() {
-        return Err(err);
-    }
-    Ok(exe)
+    crate::executable::executable("codex").ok_or(err)
 }
 fn command(exe: &Path, home: &Path) -> Result<Command> {
     let mut cmd = Command::new(exe);
@@ -72,7 +61,7 @@ pub fn open(slot: usize, check_only: bool) -> Result<()> {
             .filter(|s| !s.is_empty())
             .unwrap_or("default");
         return if check_only {
-            Ok(())
+            crate::profiles::command(kind, id, false).map(|_| ())
         } else {
             crate::profiles::launch(kind, id, false)
         };
