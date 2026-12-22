@@ -1,11 +1,12 @@
 //! One transparent, per-pixel hit-tested Win32 surface. No GPU context or webview.
+mod layout;
 mod pacing;
 mod transition;
 use crate::ui::{
     self,
     automatic::{Action, Automatic, View},
 };
-use egui::{Event, Pos2, RawInput, Rect, ViewportId};
+use egui::{Event, Pos2, RawInput, Rect, Vec2, ViewportId};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use std::{
     ptr::{null, null_mut},
@@ -91,7 +92,7 @@ impl Surface {
         pixels.fill([0; 4]);
         BufferMutRef::new(pixels, w, h)
     }
-    fn present(&self, hwnd: HWND, size: SIZE, dock: f32) {
+    fn present(&self, hwnd: HWND, size: SIZE, dock: f32, center: Vec2) {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
@@ -101,9 +102,15 @@ impl Surface {
         // SAFETY: all pointers refer to live values throughout the synchronous copy.
         unsafe {
             let dst = POINT {
-                x: ((GetSystemMetrics(SM_CXSCREEN) - size.cx) as f32 * (0.5 + 0.5 * dock)).round()
-                    as i32,
-                y: (GetSystemMetrics(SM_CYSCREEN) - size.cy) / 2,
+                x: egui::lerp(
+                    center.x - size.cx as f32 * 0.5
+                        ..=(GetSystemMetrics(SM_CXSCREEN) - size.cx) as f32,
+                    dock,
+                )
+                .round() as i32,
+                y: (egui::lerp(center.y..=GetSystemMetrics(SM_CYSCREEN) as f32 * 0.5, dock)
+                    - size.cy as f32 * 0.5)
+                    .round() as i32,
             };
             UpdateLayeredWindow(
                 hwnd,
@@ -203,17 +210,38 @@ pub fn run() {
         let mut restoring_until = start;
         let mut dimensions = None;
         let mut surface: Option<Surface> = None;
-        let mut scale = 1.0;
+        let mut layout = layout::Layout::default();
         let mut surrogate = None;
         let mut transition: Option<transition::Transition> = None;
         loop {
-            let logical = if app.managing { ui::SIZE } else { ui::OPEN };
             let screen = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            let bounds = (screen, app.managing, GetDpiForSystem());
+            let (origin, available) = layout::work();
+            let dpi = GetDpiForSystem() as f32 / 96.;
+            let window = layout.size(available, dpi);
+            let zoom = (window.x / ui::SIZE.x).min(window.y / ui::SIZE.y);
+            let manager = window / zoom;
+            let logical = if app.managing { manager } else { ui::OPEN };
+            let margin = if app.managing {
+                (manager - ui::SIZE) * 0.5
+            } else {
+                Vec2::ZERO
+            };
+            let scale = if app.managing {
+                zoom
+            } else {
+                dpi.min((screen.1 as f32 - 56.) / logical.y)
+                    .min(screen.0 as f32 / logical.x)
+            };
+            let bounds = (
+                screen,
+                app.managing,
+                window,
+                origin,
+                available,
+                dpi,
+                layout.maximized,
+            );
             if dimensions != Some(bounds) {
-                scale = (bounds.2 as f32 / 96.)
-                    .min((screen.1 as f32 - 56.) / logical.y)
-                    .min(screen.0 as f32 / logical.x);
                 let mut allocation = logical * scale;
                 if transition.is_some()
                     && let Some(old) = surface.as_ref()
@@ -261,8 +289,12 @@ pub fn run() {
             minimized = iconic;
             let focused = ACTIVE.get();
             let view = app.auto_view(focused);
-            let suspended =
-                first || iconic || now < restoring_until || transition.is_some() || !auto_enabled;
+            let suspended = first
+                || layout.drag.is_some()
+                || iconic
+                || now < restoring_until
+                || transition.is_some()
+                || !auto_enabled;
             let action = if suspended {
                 automatic.reset();
                 None
@@ -292,7 +324,12 @@ pub fn run() {
                 if let Some(a @ (Action::Expand | Action::Collapse)) = action {
                     app.navigate(a);
                 }
-                input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, logical));
+                input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO - margin, logical));
+                input
+                    .viewports
+                    .get_mut(&ViewportId::ROOT)
+                    .unwrap()
+                    .maximized = Some(layout.maximized);
                 input.time = Some(start.elapsed().as_secs_f64());
                 input
                     .viewports
@@ -304,6 +341,11 @@ pub fn run() {
                     input.events.push(Event::PointerGone);
                 }
                 let mut out = ctx.run_ui(input.take(), |ui| app.update(ui));
+                if margin != Vec2::ZERO {
+                    for item in &mut out.shapes {
+                        item.transform(egui::emath::TSTransform::from_translation(margin));
+                    }
+                }
                 let root = &out.viewport_output[&ViewportId::ROOT];
                 if root
                     .commands
@@ -311,6 +353,11 @@ pub fn run() {
                     .any(|c| matches!(c, egui::ViewportCommand::Close))
                 {
                     break;
+                }
+                for cmd in &root.commands {
+                    if let egui::ViewportCommand::Maximized(value) = cmd {
+                        layout.maximized = *value;
+                    }
                 }
                 let minimize = root
                     .commands
@@ -333,7 +380,7 @@ pub fn run() {
                 let mut size = surface.size;
                 let mut dock = if bounds.1 { 0. } else { 1. };
                 if let Some(motion) = &transition {
-                    let frame = motion.frame(&mut out.shapes, bounds.1, scale);
+                    let frame = motion.frame(&mut out.shapes, bounds.1, scale, manager);
                     size.cx = (frame.size.x.round() as i32).min(surface.size.cx);
                     size.cy = (frame.size.y.round() as i32).min(surface.size.cy);
                     dock = frame.dock;
@@ -355,17 +402,17 @@ pub fn run() {
                     out.pixels_per_point,
                 );
                 if !iconic {
-                    surface.present(hwnd, size, dock);
+                    surface.present(hwnd, size, dock, origin + available * 0.5);
                 }
                 for command in out.platform_output.commands {
                     if let egui::OutputCommand::CopyText(text) = command {
                         let _ = clipboard_win::set_clipboard_string(&text);
                     }
                 }
-                if minimize && !auto_enabled {
+                if minimize && (!auto_enabled || app.editing()) {
                     ShowWindow(hwnd, SW_MINIMIZE);
                 }
-                if app.managing != bounds.1 {
+                if app.managing != bounds.1 || layout.maximized != bounds.6 {
                     continue;
                 }
                 if first {
@@ -402,6 +449,48 @@ pub fn run() {
                 (message.lParam as i16) as f32 / scale,
                 ((message.lParam >> 16) as i16) as f32 / scale,
             );
+            let point = pos.to_vec2() * scale;
+            let pos = pos - margin;
+            if layout.drag.is_some() && GetCapture() != hwnd {
+                layout.drag = None;
+            }
+            if app.managing
+                && transition.is_none()
+                && matches!(
+                    message.message,
+                    WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP
+                )
+            {
+                let edges = layout.edges(point, window, dpi);
+                let mut rect = RECT::default();
+                GetWindowRect(hwnd, &mut rect);
+                let cursor = point + egui::vec2(rect.left as f32, rect.top as f32);
+                if layout.drag.is_some() {
+                    layout.resize(cursor, available, dpi);
+                    if message.message == WM_LBUTTONUP {
+                        layout.drag = None;
+                        ReleaseCapture();
+                    }
+                    continue;
+                }
+                if edges != Vec2::ZERO && message.message != WM_LBUTTONUP {
+                    let kind = if edges.x == 0. {
+                        IDC_SIZENS
+                    } else if edges.y == 0. {
+                        IDC_SIZEWE
+                    } else if edges.x == edges.y {
+                        IDC_SIZENWSE
+                    } else {
+                        IDC_SIZENESW
+                    };
+                    SetCursor(LoadCursorW(null_mut(), kind));
+                    if message.message == WM_LBUTTONDOWN {
+                        SetCapture(hwnd);
+                        layout.drag = Some((cursor, window, edges));
+                    }
+                    continue;
+                }
+            }
             match message.message {
                 WM_MOUSEMOVE => {
                     let mut track = TRACKMOUSEEVENT {

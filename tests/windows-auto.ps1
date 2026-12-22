@@ -92,7 +92,7 @@ try{
     [void][AutoUI]::ShowWindowAsync($h,9)
     Start-Sleep -Milliseconds 1100
     Assert-OrbitView Manager
-    Send-OrbitClick 878 39
+    Send-OrbitClick 842 39
     Start-Sleep -Milliseconds 450
     Assert-OrbitView Widget
     Wait-OrbitPill

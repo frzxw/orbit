@@ -105,9 +105,9 @@ pub(super) fn field(ui: &mut Ui, x: f32, y: f32, w: f32, title: &str, s: &mut St
     text(ui.painter(), x, y, title, 13., GRAY);
     input(ui, area(x, y + 15., w, 44.), title, s, hint);
 }
-pub(super) fn brand(p: &Painter, logos: &Logos) {
-    logos.orbit(p, pos2(48., 39.), 32.);
-    text(p, 73., 39., "Orbit", 21., WHITE);
+pub(super) fn brand(p: &Painter, logos: &Logos, x: f32, y: f32) {
+    logos.orbit(p, pos2(x + 48., y + 39.), 32.);
+    text(p, x + 73., y + 39., "Orbit", 21., WHITE);
 }
 
 pub(in crate::ui) fn segments(

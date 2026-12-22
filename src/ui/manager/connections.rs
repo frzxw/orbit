@@ -20,10 +20,10 @@ pub(crate) struct Connections {
     folder: String,
     confirm: bool,
     note: Option<(&'static str, bool)>,
+    progress: &'static str,
     job: Option<mpsc::Receiver<Outcome>>,
 }
 impl Connections {
-    #[cfg(windows)]
     pub fn editing(&self) -> bool {
         self.busy() || (self.active && self.selected.is_some())
     }
@@ -88,6 +88,12 @@ impl Connections {
             return;
         }
         self.note = None;
+        self.progress = match action {
+            Action::Link => "Checking quota and linking the account…",
+            Action::Unlink => "Unlinking the account…",
+            Action::Open => "Opening Codex…",
+            Action::Login => "Starting Codex sign-in…",
+        };
         #[cfg(windows)]
         {
             let folder = self.folder.clone();
@@ -120,7 +126,7 @@ impl Connections {
     pub fn show(&mut self, ui: &mut Ui, names: &[String; 6], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
         if self.busy() {
-            text(&p, 42., 657., "Working…", 14., GRAY);
+            text(&p, 42., 657., self.progress, 14., GRAY);
         } else if let Some((message, error)) = self.note {
             fit(
                 &p,
@@ -157,8 +163,13 @@ impl Connections {
                     &mut self.folder,
                     "Default Windows profile (.codex)",
                 );
-                if button(ui, area(148., 334., 136., 44.), "Sign in once", FIELD, MINT)
-                    && !self.busy()
+                if button(
+                    ui,
+                    area(148., 334., 136., 44.),
+                    "Sign in to Codex",
+                    FIELD,
+                    MINT,
+                ) && !self.busy()
                 {
                     #[cfg(windows)]
                     if let Some(base) = std::env::var_os("LOCALAPPDATA") {
@@ -174,7 +185,7 @@ impl Connections {
                     &p,
                     302.,
                     356.,
-                    "Finish login in the browser, then choose Verify & link.",
+                    "Finish login in the browser, then choose Verify and link.",
                     14.,
                     GRAY,
                 );
@@ -204,7 +215,11 @@ impl Connections {
                 &p,
                 148.,
                 451.,
-                "Unlinking removes this connection from Orbit. Your CLI stays signed in.",
+                if linked {
+                    "Unlinking keeps your CLI signed in and preserves your billing history."
+                } else {
+                    ""
+                },
                 14.,
                 GRAY,
             );
@@ -215,7 +230,7 @@ impl Connections {
                     if self.confirm {
                         "Confirm unlink"
                     } else {
-                        "Unlink"
+                        "Unlink account"
                     },
                     FIELD,
                     RED,
@@ -234,7 +249,7 @@ impl Connections {
                 self.selected = None;
                 self.note = None;
             }
-            if button(ui, area(668., 525., 168., 44.), "Verify & link", MINT, BG) {
+            if button(ui, area(668., 525., 168., 44.), "Verify and link", MINT, BG) {
                 self.start(i, Action::Link, name, demo);
             }
             return;
