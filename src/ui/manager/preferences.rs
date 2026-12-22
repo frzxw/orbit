@@ -44,163 +44,357 @@ impl Preferences {
         }
     }
 }
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Section {
+    #[default]
+    General,
+    Widget,
+    Usage,
+    Profiles,
+}
+impl Section {
+    fn title(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Widget => "Widget",
+            Self::Usage => "Usage and alerts",
+            Self::Profiles => "CLI profiles",
+        }
+    }
+}
+
+fn section_icon(p: &Painter, c: Pos2, section: Section, color: Color32) {
+    let stroke = Stroke::new(1.65, color);
+    let line = |a, b| p.line_segment([c + a, c + b], stroke);
+    match section {
+        Section::General => {
+            for (y, x) in [(-5., -3.), (5., 3.)] {
+                line(vec2(-9., y), vec2(x - 3., y));
+                line(vec2(x + 3., y), vec2(9., y));
+                p.circle_stroke(c + vec2(x, y), 2.8, stroke);
+            }
+        }
+        Section::Widget => {
+            p.rect_stroke(
+                Rect::from_center_size(c, vec2(20., 16.)),
+                4,
+                stroke,
+                StrokeKind::Inside,
+            );
+            line(vec2(3., -7.), vec2(3., 7.));
+        }
+        Section::Usage => {
+            for (x, y) in [(-7., 1.), (0., -7.), (7., -3.)] {
+                line(vec2(x, 7.), vec2(x, y));
+            }
+        }
+        Section::Profiles => {
+            line(vec2(-8., -6.), vec2(-2., 0.));
+            line(vec2(-2., 0.), vec2(-8., 6.));
+            line(vec2(1., 6.), vec2(9., 6.));
+        }
+    }
+}
+
 impl Manager {
     pub fn preferences(&self) -> Preferences {
         self.settings.preferences
     }
-    pub(super) fn preferences_view(&mut self, ui: &mut Ui, quota: &mut Preference, demo: bool) {
+    pub(super) fn preferences_view(
+        &mut self,
+        ui: &mut Ui,
+        quota: &mut Preference,
+        demo: bool,
+        logos: &Logos,
+        account_count: usize,
+    ) {
+        use crate::ui::locale::Language;
+        use Section::*;
         let p = ui.painter().clone();
-        let g = Grid::new(ui.ctx().content_rect().size(), 64.);
-        let x = g.x.min(72.);
-        let y = g.top.max(-60.);
-        let old = self.preferences();
-        let prefs = &mut self.settings.preferences;
-        text(&p, 42. - x, 112. + y, "Settings", 28., WHITE);
-        if button(
-            ui,
-            area(715. + x, 91. + y, 226., 44.),
-            "Widget accounts  ›",
-            FIELD,
-            MINT,
-        ) {
-            self.widget_settings = true;
-        }
-        if let Some(i) = segments(
-            ui,
-            area(404. + x, 91. + y, 298., 44.),
-            &["Click pill", "Hover to open"],
-            prefs.hover_expand.into(),
-        ) {
-            prefs.hover_expand = i == 1;
-        }
-        let rows: [(&str, &str, &[&str], usize); 7] = [
-            (
-                "When focus changes",
-                "Dock the manager when you switch apps.",
-                &["Auto dock", "Stay open"],
-                prefs.manual_dock.into(),
-            ),
-            (
-                "When closing Orbit",
-                "Auto dock keeps the sidebar visible. Open forms stay in the tray.",
-                &["Keep running", "Quit"],
-                prefs.quit_on_close.into(),
-            ),
-            (
-                "Motion",
-                "Follow Windows animation settings or reduce motion.",
-                &["System", "Reduced"],
-                prefs.reduce_motion.into(),
-            ),
-            (
-                "Quota display",
-                "Choose what the widget percentages mean.",
-                &["Remaining", "Used"],
-                usize::from(quota.mode == Mode::Used),
-            ),
-            (
-                "Widget identity",
-                "Replace email addresses with local account numbers.",
-                &["Email", "Private"],
-                prefs.private_widget.into(),
-            ),
-            (
-                "Accounts per page",
-                "The widget shrinks to fit the visible accounts.",
-                &["1", "2", "3", "4", "5", "6"],
-                prefs.page_size() - 1,
-            ),
-            (
-                "Quota refresh",
-                "Use 90 seconds when open and 5 minutes when compact.",
-                &["Adaptive", "5 minutes"],
-                prefs.slow_refresh.into(),
-            ),
-        ];
-        for (i, (title, hint, choices, selected)) in rows.into_iter().enumerate() {
-            let cy = 178. + y + i as f32 * 54.;
-            if i == 0 || i == 3 {
-                p.rect_filled(
-                    area(
-                        26. - x,
-                        cy - 26.,
-                        932. + 2. * x,
-                        if i == 0 { 156. } else { 214. },
-                    ),
-                    22,
-                    SURFACE,
-                );
-            } else {
-                p.hline((46. - x)..=(938. + x), cy - 27., Stroke::new(1.0_f32, LINE));
-            }
-            text(&p, 48. - x, cy - 11., title, 15., WHITE);
-            text(&p, 48. - x, cy + 12., hint, 13., GRAY);
-            if let Some(value) =
-                segments(ui, area(605. + x, cy - 22., 330., 44.), choices, selected)
-            {
-                let on = value == 1;
-                match i {
-                    0 => prefs.manual_dock = on,
-                    1 => prefs.quit_on_close = on,
-                    2 => prefs.reduce_motion = on,
-                    3 => quota.select(if on { Mode::Used } else { Mode::Remaining }),
-                    4 => prefs.private_widget = on,
-                    5 => prefs.rows = value + 1,
-                    6 => prefs.slow_refresh = on,
-                    _ => unreachable!(),
+        let desktop = cfg!(windows) || demo;
+        let extra = (ui.ctx().content_rect().size() - SIZE).max(Vec2::ZERO);
+        let dx = (extra.x * 0.5).min(110.);
+        let dy = (extra.y * 0.5).min(72.);
+        let left = 30. - dx;
+        let right = 954. + dx;
+        let top = 112. - dy;
+        let start = if desktop { 280. - dx } else { left + 88. };
+        let end = if desktop { right } else { right - 88. };
+        let pitch = 84. + dy * 0.22;
+        let first = top + 98.;
+        if desktop {
+            text(&p, left + 8., top, "Settings", 27., WHITE);
+            for (i, section) in [General, Widget, Usage, Profiles].into_iter().enumerate() {
+                let r = area(left, top + 49. + i as f32 * 56., 224., 48.);
+                let selected = self.section == section;
+                let b = ui
+                    .interact(r, Id::new(("settings section", i)), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                if selected || b.hovered() {
+                    p.rect_filled(
+                        r,
+                        14,
+                        if selected {
+                            Color32::from_rgb(20, 44, 40)
+                        } else {
+                            SURFACE
+                        },
+                    );
+                }
+                if b.has_focus() {
+                    p.rect_stroke(r, 14, Stroke::new(1., MINT), StrokeKind::Inside);
+                }
+                let ink = if selected {
+                    MINT
+                } else if b.hovered() {
+                    WHITE
+                } else {
+                    GRAY
+                };
+                section_icon(&p, r.left_center() + vec2(26., 0.), section, ink);
+                text(&p, r.left() + 49., r.center().y, section.title(), 15., ink);
+                if b.clicked() {
+                    self.section = section;
+                    ui.ctx().request_repaint();
+                    if section == Profiles && !demo && self.cli_status.pending.is_none() {
+                        self.cli_status.scan(ui.ctx());
+                    }
                 }
             }
         }
-        if cfg!(windows) {
-            text(&p, 48. - x, 540. + y, "Notifications", 15., WHITE);
-            if let Some(i) = segments(
-                ui,
-                area(454. + x, 518. + y, 480., 44.),
-                &["All alerts", "Quota", "Off"],
-                usize::from(prefs.alerts.min(2)),
-            ) {
-                prefs.alerts = i as u8;
+        text(
+            &p,
+            start + 6.,
+            top,
+            if desktop {
+                self.section.title()
+            } else {
+                "Settings"
+            },
+            25.,
+            WHITE,
+        );
+        let old = self.preferences();
+        let prefs = &mut self.settings.preferences;
+        let count = match self.section {
+            General if !desktop => 2,
+            General | Widget => 5,
+            Usage => 3,
+            Profiles => 3,
+        };
+        let card = area(start, first - pitch / 2., end - start, pitch * count as f32);
+        p.rect_filled(card, 22, SURFACE);
+        for i in 1..count {
+            p.hline(
+                start + 22. ..=end - 22.,
+                card.top() + pitch * i as f32,
+                Stroke::new(1., LINE),
+            );
+        }
+        let mut choice = |i: usize, title: &str, values: &[&str], selected: usize| {
+            let cy = first + pitch * i as f32;
+            text(&p, start + 22., cy, title, 15., WHITE);
+            let w = if values.len() == 2 { 300. } else { 390. };
+            ui.push_id((self.section.title(), i), |ui| {
+                segments(ui, area(end - 20. - w, cy - 22., w, 44.), values, selected)
+            })
+            .inner
+        };
+        match self.section {
+            General => {
+                if let Some(i) = choice(
+                    0,
+                    "Language",
+                    &["System", "English", "Indonesian"],
+                    prefs.language as usize,
+                ) {
+                    prefs.language = [Language::System, Language::English, Language::Indonesian][i];
+                    crate::ui::locale::apply(prefs.language);
+                }
+                if let Some(i) = choice(
+                    1,
+                    "Zoom",
+                    &["Auto", "85%", "100%", "115%", "130%"],
+                    prefs.scale.min(4) as usize,
+                ) {
+                    prefs.scale = i as u8;
+                }
+                if desktop {
+                    if let Some(i) = choice(
+                        2,
+                        "Motion",
+                        &["System", "Reduced"],
+                        prefs.reduce_motion.into(),
+                    ) {
+                        prefs.reduce_motion = i == 1;
+                    }
+                    if let Some(i) = choice(
+                        3,
+                        "When focus changes",
+                        &["Auto dock", "Stay open"],
+                        prefs.manual_dock.into(),
+                    ) {
+                        prefs.manual_dock = i == 1;
+                    }
+                    if let Some(i) = choice(
+                        4,
+                        "When closing Orbit",
+                        &["Keep running", "Quit"],
+                        prefs.quit_on_close.into(),
+                    ) {
+                        prefs.quit_on_close = i == 1;
+                    }
+                    text(
+                        &p,
+                        start + 7.,
+                        card.bottom() + 28.,
+                        if prefs.quit_on_close {
+                            "Closing Orbit stops background updates."
+                        } else if prefs.manual_dock {
+                            "Close Orbit to keep it running in the tray."
+                        } else {
+                            "Closing docks Orbit. Open forms stay in the tray."
+                        },
+                        14.,
+                        GRAY,
+                    );
+                }
             }
-        }
-        text(&p, 48. - x, 592. + y, "Zoom", 15., WHITE);
-        if let Some(i) = segments(
-            ui,
-            area(454. + x, 570. + y, 480., 44.),
-            &["Auto", "85%", "100%", "115%", "130%"],
-            usize::from(prefs.scale.min(4)),
-        ) {
-            prefs.scale = i as u8;
-        }
-        use crate::ui::locale::Language;
-        text(&p, 48. - x, 644. + y, "Language", 15., WHITE);
-        if let Some(i) = segments(
-            ui,
-            area(454. + x, 622. + y, 480., 44.),
-            &["System", "English", "Bahasa Indonesia"],
-            prefs.language as usize,
-        ) {
-            prefs.language = [Language::System, Language::English, Language::Indonesian][i];
-            crate::ui::locale::apply(prefs.language);
+            Widget => {
+                if let Some(i) = choice(
+                    0,
+                    "Open widget",
+                    &["Click pill", "Hover to open"],
+                    prefs.hover_expand.into(),
+                ) {
+                    prefs.hover_expand = i == 1;
+                }
+                if let Some(i) = choice(
+                    1,
+                    "Quota display",
+                    &["Remaining", "Used"],
+                    usize::from(quota.mode == Mode::Used),
+                ) {
+                    quota.select(if i == 1 { Mode::Used } else { Mode::Remaining });
+                }
+                if let Some(i) = choice(
+                    2,
+                    "Widget identity",
+                    &["Email", "Private"],
+                    prefs.private_widget.into(),
+                ) {
+                    prefs.private_widget = i == 1;
+                }
+                if let Some(i) = choice(
+                    3,
+                    "Accounts per page",
+                    &["1", "2", "3", "4", "5", "6"],
+                    prefs.page_size() - 1,
+                ) {
+                    prefs.rows = i + 1;
+                }
+                let cy = first + 4. * pitch;
+                text(&p, start + 22., cy, "Widget accounts", 15., WHITE);
+                if button(
+                    ui,
+                    area(end - 202., cy - 22., 182., 44.),
+                    "Visibility and order",
+                    FIELD,
+                    MINT,
+                ) {
+                    self.widget_settings = true;
+                }
+                text(
+                    &p,
+                    start + 7.,
+                    card.bottom() + 28.,
+                    "Private hides account emails in the widget.",
+                    14.,
+                    GRAY,
+                );
+            }
+            Usage => {
+                if let Some(i) = choice(
+                    0,
+                    "Quota refresh",
+                    &["Adaptive", "5 minutes"],
+                    prefs.slow_refresh.into(),
+                ) {
+                    prefs.slow_refresh = i == 1;
+                }
+                if let Some(i) = choice(
+                    1,
+                    "Notifications",
+                    &["All alerts", "Quota", "Off"],
+                    prefs.alerts.min(2) as usize,
+                ) {
+                    prefs.alerts = i as u8;
+                }
+                let cy = first + 2. * pitch;
+                text(
+                    &p,
+                    start + 22.,
+                    cy - 12.,
+                    if prefs.slow_refresh {
+                        "5 minutes"
+                    } else {
+                        "Adaptive"
+                    },
+                    15.,
+                    MINT,
+                );
+                text(
+                    &p,
+                    start + 22.,
+                    cy + 13.,
+                    if prefs.slow_refresh {
+                        "Check every five minutes in both views."
+                    } else {
+                        "Use 90 seconds when open and 5 minutes when compact."
+                    },
+                    14.,
+                    GRAY,
+                );
+                text(
+                    &p,
+                    start + 7.,
+                    card.bottom() + 28.,
+                    match prefs.alerts {
+                        1 => "Get alerts when quota runs out or returns.",
+                        2 => "Desktop notifications are off.",
+                        _ => "Get quota alerts and reminders for renewals due today or tomorrow.",
+                    },
+                    14.,
+                    GRAY,
+                );
+            }
+            Profiles => {
+                self.profile_settings(ui, logos, demo, account_count, card);
+            }
         }
         if old != self.preferences() {
             self.settings_failed = !demo && self.settings.save().is_err();
             ui.ctx().request_repaint();
         }
-        let failed = self.settings_failed || quota.failed;
-        text(
-            &p,
-            42. - x,
-            683. + y,
-            if failed {
-                "Could not save settings. Check Windows file permissions."
-            } else if demo {
-                "Demo preferences last until you close Orbit."
-            } else {
-                "Changes are saved on this device. Startup options can override these settings."
-            },
-            13.,
-            if failed { RED } else { GRAY },
-        );
+        if self.settings_failed || quota.failed {
+            text(
+                &p,
+                start + 6.,
+                666. + dy,
+                "Could not save settings. Check Windows file permissions.",
+                14.,
+                RED,
+            );
+        } else if demo {
+            text(
+                &p,
+                start + 6.,
+                666. + dy,
+                "Demo preferences last until you close Orbit.",
+                13.,
+                GRAY,
+            );
+        }
     }
 }
 #[cfg(test)]

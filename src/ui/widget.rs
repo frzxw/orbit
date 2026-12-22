@@ -61,7 +61,7 @@ impl Island {
                     if self.names.is_empty() {
                         "Open Manage, then Accounts to link a provider."
                     } else {
-                        "No visible accounts. Open Settings, then Widget accounts."
+                        "Check visibility in Settings → Widget."
                     },
                     15.,
                     GRAY,

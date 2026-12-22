@@ -84,13 +84,15 @@ try{
  if((Get-FileHash $path).Hash -ne $invoiceHash){throw 'Display currency changed a saved invoice'}
  Send-OrbitClick 48 39
  Send-OrbitClick 599 39
- Send-OrbitClick 853 286
- Send-OrbitClick 858 394
- Send-OrbitClick 744 448
- Send-OrbitClick 870 644
- Send-OrbitClick 854 540
- Send-OrbitClick 689 592
- Send-OrbitClick 830 110
+ Send-OrbitClick 864 378
+ Send-OrbitClick 865 210
+ Send-OrbitClick 740 294
+ Send-OrbitClick 125 297
+ Send-OrbitClick 860 294
+ Send-OrbitClick 125 241
+ Send-OrbitClick 857 378
+ Send-OrbitClick 705 462
+ Send-OrbitClick 830 546
  Send-OrbitClick 750 117
  Send-OrbitClick 315 204
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
@@ -172,7 +174,8 @@ public class FakeUsage {
  }
  if ((Get-TestEmail) -ne 'paired@example.com'){throw 'link failed'}
  Send-OrbitClick 599 39
- Send-OrbitClick 830 110
+ Send-OrbitClick 125 241
+ Send-OrbitClick 830 546
  Send-OrbitClick 860 313
  $sidebar=Get-Content -Raw "$folder\Orbit\sidebar.json" | ConvertFrom-Json
  if (!$sidebar.hidden[0]) {throw 'Hide first account failed'}
