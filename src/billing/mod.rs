@@ -2,6 +2,7 @@
 pub mod fx;
 use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
+pub mod receipts;
 mod store;
 pub use store::Store;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -19,6 +20,8 @@ pub enum Status {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Subscription {
+    #[serde(skip)]
+    pub paid_until: Option<NaiveDate>,
     pub provider: String,
     pub email: String,
     pub plan: String,
@@ -33,6 +36,7 @@ pub struct Subscription {
 impl Default for Subscription {
     fn default() -> Self {
         Self {
+            paid_until: None,
             provider: String::new(),
             email: String::new(),
             plan: String::new(),
@@ -82,6 +86,7 @@ impl Subscription {
         if self.status != Status::Active {
             return None;
         }
+        let today = today.max(self.paid_until.unwrap_or(today));
         let origin = self.anchor.or(self.started)?;
         let step = match self.cycle {
             Cycle::Monthly => 1,

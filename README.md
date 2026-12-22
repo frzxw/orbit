@@ -160,3 +160,9 @@ Orbit follows the Windows display language, using Indonesian for Bahasa Indonesi
 Run `cargo run --locked --features portable-ui --bin orbit` to manage local subscriptions, prices, settings and renewals. This optional desktop uses the OS window manager. The Windows installer, live links, account switching, tray notifications and edge widget require Windows. The Linux dashboard has been launched on X11. The macOS target still needs native validation.
 
 Data lives under `$XDG_DATA_HOME/Orbit` (normally `~/.local/share/Orbit`) or `~/Library/Application Support/Orbit` on macOS. The development preview still runs with `--preview`.
+
+## Notifications and receipts
+
+On Windows, **Settings → Notifications** selects all alerts, quota only or off. Orbit compares fresh readings with the last confirmed readings and can notify you when a limit is exhausted or replenished. Expired timers alone never trigger a reset alert. Quota alerts identify the provider and local account number. A daily reminder summarizes priced renewals due today or tomorrow. Restarting Orbit resets the reminder history. Windows can suppress alerts.
+
+Orbit calculates renewal dates automatically. It can also read an optional local [payment feed](docs/payments.md). A plan label or available quota alone cannot prove that an invoice was paid.

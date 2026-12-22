@@ -33,6 +33,11 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         return s.into();
     }
     match s {
+        "Paid"=>"Lunas",
+        "Notifications"=>"Notifikasi",
+        "Off"=>"Nonaktif",
+        "Quota"=>"Kuota",
+        "All alerts"=>"Semua",
         "Auto"=>"Otomatis",
         "Zoom"=>"Skala tampilan",
         "1 active plan"=>"1 paket aktif",

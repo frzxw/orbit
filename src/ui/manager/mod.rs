@@ -54,6 +54,7 @@ pub struct Manager {
     settings_failed: bool,
     welcome: bool,
     store: Store,
+    receipts: billing::receipts::Receipts,
     editor: Option<Editor>,
     search: String,
     page: usize,
@@ -89,6 +90,23 @@ impl Manager {
             store,
             ..Default::default()
         }
+    }
+    pub(super) fn payment_status(&mut self, today: NaiveDate) -> Option<usize> {
+        if !self.receipts.refresh() {
+            return None;
+        }
+        let mut due = 0;
+        for s in &mut self.store.items {
+            s.paid_until = None;
+            s.paid_until = self.receipts.paid_until(s, today);
+            if s.cents.is_some_and(|c| c > 0)
+                && s.renewal(today)
+                    .is_some_and(|date| (date - today).num_days() <= 1)
+            {
+                due += 1;
+            }
+        }
+        Some(due)
     }
     pub fn override_plan(&self, name: &str) -> Option<&str> {
         self.store

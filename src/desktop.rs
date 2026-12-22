@@ -485,6 +485,11 @@ pub fn run() {
                     input.events.push(Event::PointerGone);
                 }
                 let mut out = ctx.run_ui(input.take(), |ui| app.update(ui));
+                if let Some(message) = app.alerts.take()
+                    && tray::READY.get()
+                {
+                    tray::notify(hwnd, &message);
+                }
                 if margin != Vec2::ZERO {
                     for item in &mut out.shapes {
                         item.transform(egui::emath::TSTransform::from_translation(margin));
