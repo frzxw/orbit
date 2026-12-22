@@ -1,4 +1,5 @@
 //! One transparent, per-pixel hit-tested Win32 surface. No GPU context or webview.
+mod grab;
 mod layout;
 mod pacing;
 mod rail;
@@ -202,6 +203,7 @@ pub fn run() {
         }
         let mut hidden = false;
         let mut rail = rail::Rail::new(hwnd);
+        let grab = grab::Grab::new();
         let ctx = egui::Context::default();
         let mut animations = 1i32;
         if SystemParametersInfoW(
@@ -352,16 +354,17 @@ pub fn run() {
                 // Hit testing its bounding rectangle would trap the pointer.
                 let mut cursor = POINT::default();
                 let inside = GetCursorPos(&mut cursor) != 0 && WindowFromPoint(cursor) == hwnd;
-                let interacting =
-                    input.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            Event::Key { .. }
-                                | Event::PointerButton { .. }
-                                | Event::Paste(_)
-                                | Event::Text(_)
-                        )
-                    }) || (inside && focused && GetAsyncKeyState(VK_LBUTTON as i32) < 0);
+                let interacting = input.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        Event::Key { .. }
+                            | Event::PointerButton { .. }
+                            | Event::Paste(_)
+                            | Event::Text(_)
+                    )
+                }) || (inside
+                    && (focused || compact)
+                    && GetAsyncKeyState(VK_LBUTTON as i32) < 0);
                 automatic.step(start.elapsed(), view, inside, app.editing() || interacting)
             };
             // Resizing a layered window can produce synthetic pointer motion.
@@ -544,6 +547,9 @@ pub fn run() {
             let pos = pos - margin;
             if rail.drag.is_some() && GetCapture() != hwnd {
                 rail.drag = None;
+                if compact {
+                    automatic.manual_collapse();
+                }
             }
             if !app.managing
                 && transition.is_none()
@@ -562,7 +568,11 @@ pub fn run() {
                         rail.drag = None;
                         ReleaseCapture();
                     }
+                    grab.show(!up);
                     if rail.moved {
+                        if up && compact {
+                            automatic.manual_collapse();
+                        }
                         rail.move_to(center + y - start, origin.y, available.y, up);
                         next = Instant::now();
                         input.events.clear();
@@ -578,11 +588,12 @@ pub fn run() {
                     || (pos.x < 56. && pos.y < 85.)
                     || (pos.y > widget.y - 75. && !(200.0..=316.).contains(&pos.x))
                 {
-                    SetCursor(LoadCursorW(null_mut(), IDC_SIZENS));
+                    grab.show(message.message == WM_LBUTTONDOWN);
                     if message.message == WM_LBUTTONDOWN {
                         SetCapture(hwnd);
                         rail.drag = Some((y, rail.center.y));
                         rail.moved = false;
+                        input.events.push(Event::PointerGone);
                         continue;
                     }
                 }
