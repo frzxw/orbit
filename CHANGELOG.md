@@ -2,6 +2,7 @@
 
 ## [0.2.2](https://github.com/frzxw/orbit/releases/tag/v0.2.2)
 
+- Added a per-user Windows installer, upgrade support and an uninstaller that preserves user data.
 - Added a first-run guide, a resizable manager and controls for maximizing and restoring the window.
 - Added editable selectors and billing suggestions based on saved plans.
 - Updated the window controls and clarified account and billing actions.
