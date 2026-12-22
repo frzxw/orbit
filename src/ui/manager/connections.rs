@@ -24,7 +24,7 @@ pub(crate) struct Connections {
     pub refreshing: bool,
     pub status: Vec<Option<&'static str>>,
     adding: bool,
-    pub manual: Option<String>,
+    pub add_subscription: bool,
     provider: String,
     accounts_page: usize,
     detected: Vec<&'static str>,
@@ -460,20 +460,24 @@ impl Connections {
                 }
             }
             p.hline(148.0..=836., 394., Stroke::new(1.0_f32, LINE));
-            text(&p, 148., 414., "Track costs and renewal dates", 16., WHITE);
-            for (i, name) in crate::catalog::BILLING.iter().copied().enumerate() {
-                let r = area(
-                    148. + (i % 3) as f32 * 232.,
-                    437. + (i / 3) as f32 * 49.,
-                    222.,
-                    42.,
-                );
-                if button(ui, r, "", FIELD, WHITE) {
-                    self.manual = Some(name.into());
-                    self.adding = false;
-                }
-                logos.paint(&p, name, r.left_center() + vec2(24., 0.), 20.);
-                text(&p, r.left() + 45., r.center().y, name, 14., WHITE);
+            text(&p, 148., 438., "Track costs and renewal dates", 18., WHITE);
+            text(
+                &p,
+                148.,
+                478.,
+                "Add Grok Build and other subscriptions without live quota.",
+                14.,
+                GRAY,
+            );
+            if button(
+                ui,
+                area(641., 416., 195., 44.),
+                "Add subscription",
+                FIELD,
+                MINT,
+            ) {
+                self.adding = false;
+                self.add_subscription = true;
             }
             if button(ui, area(710., 592., 126., 44.), "Cancel", FIELD, WHITE)
                 || ui.input(|i| i.key_pressed(Key::Escape))

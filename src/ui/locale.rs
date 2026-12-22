@@ -163,6 +163,8 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Enter a valid account email."=>"Masukkan email akun yang valid.",
         "Enter a valid date in YYYY-MM-DD format."=>"Gunakan tanggal valid dengan format TTTT-BB-HH.",
         "Enter the amount on your invoice or leave the price blank."=>"Masukkan nominal tagihan atau kosongkan harga.",
+        "No matches. Enter a custom provider in the form."=>"Tidak ada hasil. Ketik nama penyedia di formulir.",
+        "Add Grok Build and other subscriptions without live quota."=>"Catat Grok Build dan langganan lain tanpa kuota langsung.",
         "Find provider"=>"Cari penyedia",
         "Finish signing in"=>"Selesaikan proses masuk",
         "First renewal"=>"Perpanjangan pertama",

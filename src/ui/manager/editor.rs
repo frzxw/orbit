@@ -26,9 +26,6 @@ impl Entry {
 }
 
 impl Editor {
-    pub(super) fn provider(&mut self, name: String) {
-        self.entry.record.provider = name;
-    }
     pub(super) fn new(entry: Entry) -> Self {
         let s = &entry.record;
         let rates = Rates::current();

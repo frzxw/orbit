@@ -322,12 +322,9 @@ impl Manager {
         }
         if self.connections.active {
             self.connections.show(ui, names, logos, demo);
-            if let Some(name) = self.connections.manual.take() {
+            if std::mem::take(&mut self.connections.add_subscription) {
                 self.connections.active = false;
                 self.new_subscription();
-                if let Some(editor) = &mut self.editor {
-                    editor.provider(name);
-                }
             }
             return false;
         }
