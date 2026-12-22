@@ -16,7 +16,7 @@ Commands return JSON on stdout. Failures return a nonzero exit status and a JSON
 
 ## Select a profile
 
-Use **Accounts → Open a profile** or select a provider with the CLI. Valid types are `codex`, `claude`, `agy` and `desktop` (Antigravity app). Names accept 1–48 lowercase ASCII letters, digits, underscores and hyphens. The reserved name `default` opens the provider's normal Windows profile. A named profile is independent of the six quota slots. It does not change the identity linked to a slot.
+Use **Accounts → Open a profile** or select a provider with the CLI. Valid types are `codex`, `claude`, `agy` and `desktop` (Antigravity app). Names accept 1–48 lowercase ASCII letters, digits, underscores and hyphens. The reserved name `default` opens the provider's normal Windows profile. Opening a named profile leaves existing links unchanged. Use **Accounts → Add account** to verify and link it separately.
 
 ```powershell
 .\orbit-cli.exe login claude work
