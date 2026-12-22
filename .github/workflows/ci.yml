@@ -31,6 +31,10 @@ jobs:
       - if: runner.os == 'Windows'
         run: ./scripts/package.ps1
       - if: runner.os == 'Windows'
+        name: Test model planning with isolated profiles
+        shell: powershell
+        run: ./tests/windows-cli.ps1 -Executable ./target/x86_64-pc-windows-msvc/release/orbit-cli.exe
+      - if: runner.os == 'Windows'
         name: Build and test the Windows installer
         shell: pwsh
         run: |

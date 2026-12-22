@@ -1,0 +1,203 @@
+//! JSON interface for local tools. Commands never accept shell fragments.
+#[path = "../catalog.rs"]
+mod catalog;
+#[path = "../profiles.rs"]
+mod profiles;
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    env, fs,
+    io::Read,
+    path::PathBuf,
+    process::Stdio,
+    time::{Duration, Instant},
+};
+type Result<T> = std::result::Result<T, &'static str>;
+
+fn identity(id: &str) -> Result<String> {
+    let dir = profiles::folder("agy", id)?
+        .or_else(|| env::var_os("USERPROFILE").map(PathBuf::from))
+        .ok_or("No home.")?;
+    let data = fs::read(dir.join(".gemini/antigravity-cli/antigravity-oauth-token"))
+        .map_err(|_| "Sign in to this agy profile.")?;
+    let value: Value = serde_json::from_slice(&data).map_err(|_| "Unreadable login.")?;
+    value["id_token_email"]
+        .as_str()
+        .filter(|s| s.contains('@'))
+        .map(str::to_ascii_lowercase)
+        .ok_or("Account identity unknown.")
+}
+fn models(id: &str) -> Result<(String, Vec<String>)> {
+    let who = identity(id)?;
+    let mut cmd = profiles::command("agy", id, false)?;
+    let mut child = cmd
+        .arg("models")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Could not start agy.")?;
+    let stdout = child.stdout.take().ok_or("Missing output.")?;
+    let reader = std::thread::spawn(move || {
+        let mut data = Vec::new();
+        stdout
+            .take(1024 * 1024)
+            .read_to_end(&mut data)
+            .map(|_| data)
+    });
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) if s.success() => break,
+            Ok(None) if start.elapsed() < Duration::from_secs(30) => {
+                std::thread::sleep(Duration::from_millis(60))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Model discovery failed or timed out.");
+            }
+        }
+    }
+    let output = reader
+        .join()
+        .ok()
+        .and_then(|r| r.ok())
+        .ok_or("No model response.")?;
+    if identity(id)? != who {
+        return Err("Account changed during discovery.");
+    }
+    let ids = parse_models(&String::from_utf8_lossy(&output));
+    if ids.is_empty() {
+        return Err("No supported model list returned.");
+    }
+    Ok((who, ids))
+}
+fn parse_models(text: &str) -> Vec<String> {
+    let mut ids: Vec<_> = text
+        .lines()
+        .filter_map(|l| l.split_once('\t').map(|p| p.0))
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+        .map(str::to_string)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+fn plan(model: &str, n: usize) -> Result<Value> {
+    if !(1..=100).contains(&n) {
+        return Err("Choose between 1 and 100 profiles.");
+    }
+    let ids = profiles::list("agy")?;
+    let mut seen = HashSet::new();
+    let mut chosen = Vec::new();
+    let mut unknown = Vec::new();
+    for chunk in ids.chunks(4) {
+        std::thread::scope(|scope| {
+            let tasks: Vec<_> = chunk
+                .iter()
+                .map(|id| (id, scope.spawn(move || models(id))))
+                .collect();
+            for (id, task) in tasks {
+                match task.join() {
+                    Ok(Ok((email, models))) => {
+                        if chosen.len() < n
+                            && models.iter().any(|v| v == model)
+                            && seen.insert(email)
+                        {
+                            chosen.push(id)
+                        }
+                    }
+                    _ => unknown.push(id),
+                }
+            }
+        });
+        if chosen.len() == n {
+            break;
+        }
+    }
+    Ok(
+        json!({"model":model,"requested":n,"shortfall":n-chosen.len(),"profiles":chosen,"unverified":unknown,"executed":false}),
+    )
+}
+fn codex_models(id: &str) -> Result<Value> {
+    let dir = profiles::folder("codex", id)?
+        .or_else(|| env::var_os("USERPROFILE").map(|v| PathBuf::from(v).join(".codex")))
+        .ok_or("No home.")?;
+    let bytes = fs::read(dir.join("models_cache.json"))
+        .map_err(|_| "Open Codex in this profile to populate its cache.")?;
+    let data: Value = serde_json::from_slice(&bytes).map_err(|_| "Unreadable model cache.")?;
+    let entries = data["models"].as_array().ok_or("Unsupported cache.")?;
+    let models: Vec<_> = entries
+        .iter()
+        .filter(|m| m["visibility"] == "list")
+        .filter_map(|m| m["slug"].as_str())
+        .collect();
+    Ok(
+        json!({"profile":id,"source":"Codex cache","verified":false,"as_of":data["fetched_at"].as_str(),"models":models}),
+    )
+}
+fn run(args: &[&str]) -> Result<Value> {
+    match args{
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["profiles KIND","login KIND ID","open KIND ID","models agy ID","models codex ID","open agy ID MODEL","plan MODEL COUNT","catalog","subscriptions"]})),
+        ["--version"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
+        ["profiles",kind]=>Ok(json!({"provider":kind,"profiles":profiles::list(kind)?})),
+        [action @ ("login"|"open"),kind,id]=>{profiles::launch(kind,id,*action=="login")?;Ok(json!({"started":true,"profile":id,"provider":kind}))},
+        ["models","codex",id]=>codex_models(id),
+        ["open","agy",id,model]=>{
+            if !models(id)?.1.iter().any(|v|v==model){return Err("Model not listed for this profile.")}
+            let mut cmd=profiles::command("agy",id,false)?;
+            cmd.args(["--no-server","--model",model]);
+            #[cfg(windows)]{
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x10);
+            }
+            cmd.spawn().map_err(|_|"Could not open the profile.")?;
+            Ok(json!({"started":true,"profile":id,"model":model}))
+        }
+        ["models","agy",id]=>Ok(json!({"source":"agy models","profile":id,"models":models(id)?.1})),
+        ["plan",model,count]=>plan(model,count.parse().map_err(|_|"Expected a profile count.")?),
+        ["catalog"]=>Ok(Value::Array(catalog::CATALOG.iter().flat_map(|(name,tiers)|tiers.iter().map(move|tier|json!({"provider":name,"plan":tier,"monthly_usd_cents":catalog::usd(name,tier,false),"annual_usd_cents":catalog::usd(name,tier,true)}))).collect())),
+        ["subscriptions"]=>{
+            let path=PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("No Windows profile.")?).join("Orbit/subscriptions.json");
+            let value:Value=match fs::read(path){
+                Ok(data)=>serde_json::from_slice(&data).map_err(|_|"Invalid billing file.")?,
+                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(json!([])),
+                _=>return Err("Could not read billing file.")
+            };
+            let rows=value["subscriptions"].as_array().ok_or("Unknown billing format.")?;
+            Ok(Value::Array(rows.iter().map(|r|json!({"provider":r["provider"],"plan":r["plan"],"cycle":r["cycle"],"status":r["status"],"currency":r["currency"],"cents":r["cents"]})).collect()))
+        }
+        _=>Err("Unknown command. Run orbit-cli --help.")
+    }
+}
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    match run(&args.iter().map(String::as_str).collect::<Vec<_>>()) {
+        Ok(value) => println!("{value}"),
+        Err(e) => {
+            eprintln!("{}", json!({"error":e}));
+            std::process::exit(1)
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn model_lines() {
+        assert_eq!(
+            parse_models("Banner\nabc\tName\r\nabc\tName\nx y\tbad"),
+            ["abc"]
+        );
+    }
+    #[test]
+    fn invalid_count() {
+        assert!(run(&["plan", "m", "0"]).is_err());
+    }
+}

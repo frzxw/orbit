@@ -54,6 +54,7 @@ Section "Orbit"
   write:
   ClearErrors
   File /oname=orbit.exe "${EXE}"
+  File /oname=orbit-cli.exe "${CLI}"
   File "..\LICENSE"
   File "..\TERMS.md"
   File "..\THIRD_PARTY_NOTICES.md"
@@ -94,6 +95,7 @@ Section "Uninstall"
   remove:
   Delete "$SMPROGRAMS\Orbit.lnk"
   DeleteRegKey HKCU "${KEY}"
+  Delete "$INSTDIR\orbit-cli.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\TERMS.md"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"

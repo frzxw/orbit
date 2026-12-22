@@ -15,6 +15,7 @@ try {
         $run = Start-Process (Resolve-Path $Installer).Path -ArgumentList "/S /D=$folder" -Wait -PassThru
         if ($run.ExitCode -ne 0 -or !(Test-Path $link)) { throw "Install pass $pass failed" }
         if ((Get-FileHash $binary).Hash -ne $expected) { throw 'Installed binary mismatch' }
+        if ((& "$folder\orbit-cli.exe" --version | ConvertFrom-Json).version -ne (Get-Item $binary).VersionInfo.ProductVersion) {throw 'CLI version mismatch'}
         if (!(Test-Path "$folder\TERMS.md")) { throw 'Missing terms' }
         if ((Get-ItemProperty $key).DisplayVersion -ne (Get-Item $binary).VersionInfo.ProductVersion) { throw 'Version mismatch' }
         if ($pass -eq 1) { Set-Content $sentinel 'unrelated file' }

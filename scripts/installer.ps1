@@ -13,7 +13,7 @@ try {
     $nsis = if ($compiler) { $compiler.Source } else { "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
     if (!(Test-Path -LiteralPath $nsis)) { throw 'Install NSIS 3 before packaging.' }
     New-Item -ItemType Directory -Force dist | Out-Null
-    & $nsis /V2 /WX "/DVERSION=$version" "/DEXE=$($exe.FullName)" installer\orbit.nsi
+    & $nsis /V2 /WX "/DVERSION=$version" "/DEXE=$($exe.FullName)" "/DCLI=$($exe.DirectoryName)\orbit-cli.exe" installer\orbit.nsi
     if ($LASTEXITCODE -ne 0) { throw 'NSIS failed' }
     $hash = (Get-FileHash dist\Orbit-Setup-x64.exe).Hash.ToLowerInvariant()
     Set-Content dist\Orbit-Setup-x64.exe.sha256 "$hash  Orbit-Setup-x64.exe" -Encoding Ascii

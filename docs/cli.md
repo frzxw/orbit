@@ -1,0 +1,39 @@
+# Orbit CLI
+
+The installer places `orbit-cli.exe` beside Orbit in `%LOCALAPPDATA%\Programs\Orbit`. The portable package includes the same commands. Run the following examples from that directory in PowerShell. The installer leaves PATH unchanged.
+
+```powershell
+.\orbit-cli.exe --help
+.\orbit-cli.exe profiles agy
+.\orbit-cli.exe models agy default
+.\orbit-cli.exe models codex default
+.\orbit-cli.exe plan gemini-4-hydrogen-high 20
+.\orbit-cli.exe subscriptions
+.\orbit-cli.exe catalog
+```
+
+Commands return JSON on stdout. Failures return a nonzero exit status and a JSON error on stderr. Profile names may identify a person. Avoid sending output to public logs. The subscriptions command exports manual billing fields without account emails or notes.
+
+## Select a profile
+
+Use **Accounts → Open a profile** or select a provider with the CLI. Valid types are `codex`, `claude`, `agy` and `desktop` (Antigravity app). Names accept 1–48 lowercase ASCII letters, digits, underscores and hyphens. The reserved name `default` opens the provider's normal Windows profile. A named profile is independent of the six quota slots. It does not change the identity linked to a slot.
+
+```powershell
+.\orbit-cli.exe login claude work
+.\orbit-cli.exe open claude work
+.\orbit-cli.exe login desktop project-a
+.\orbit-cli.exe open desktop project-a
+.\orbit-cli.exe login agy project-a
+.\orbit-cli.exe models agy project-a
+.\orbit-cli.exe open agy project-a gemini-4-hydrogen-high
+```
+
+Install each provider first. Codex and Claude require native executables in the Windows user bin directory or PATH. Antigravity uses the standard per-user install paths. Complete sign-in in the provider. A successful launch only confirms process startup. Check the account in the new window before working.
+
+Orbit stores named profiles in `%LOCALAPPDATA%\Orbit\profiles`. Codex uses CODEX_HOME and file-backed login. Claude uses CLAUDE_CONFIG_DIR. Antigravity CLI uses a separate home and launches named interactive sessions without a shared server. The desktop launcher requests a separate user-data directory and home. This is an experimental launch option. Some versions can reuse a running instance or OS credentials. The CLI and desktop use separate sign-ins even for matching profile names. Orbit does not replace credentials in a running app. Profile directories can contain secrets. Sign out through the provider before deleting them.
+
+## Plan agent sessions
+
+`plan MODEL COUNT` checks at most four profiles concurrently, deduplicates signed-in email addresses and selects profiles that list the exact Antigravity model ID. It returns the selected aliases, remaining shortfall and unreadable profiles. Only inspected profiles are reported. Counts range from 1 to 100. No sessions are launched, no prompt is sent and no capacity is reserved. Review the result before starting sessions. Respect workspace authorization and provider limits.
+
+`models codex ID` reports visible cached models and the fetch timestamp, when available. Claude and desktop model availability must be checked in the provider UI. See [plan sources](plans.md).
