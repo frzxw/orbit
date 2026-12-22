@@ -20,7 +20,7 @@ pub(super) fn label(
     p.text(
         pos2(x, y),
         a,
-        s.to_string(),
+        super::locale::tr(&s.to_string()).as_ref(),
         FontId::new(
             size,
             FontFamily::Name(

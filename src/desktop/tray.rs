@@ -52,10 +52,37 @@ pub fn click(hwnd: HWND, event: u32) {
                 if menu.is_null() {
                     return;
                 }
-                AppendMenuW(menu, MF_STRING, 1, w!("Open Orbit"));
-                AppendMenuW(menu, MF_STRING, 2, w!("Show widget"));
+                AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    1,
+                    if ui::locale::id() {
+                        w!("Buka Orbit")
+                    } else {
+                        w!("Open Orbit")
+                    },
+                );
+                AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    2,
+                    if ui::locale::id() {
+                        w!("Tampilkan widget")
+                    } else {
+                        w!("Show widget")
+                    },
+                );
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                AppendMenuW(menu, MF_STRING, 3, w!("Quit Orbit"));
+                AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    3,
+                    if ui::locale::id() {
+                        w!("Keluar dari Orbit")
+                    } else {
+                        w!("Quit Orbit")
+                    },
+                );
                 let mut point = POINT::default();
                 GetCursorPos(&mut point);
                 SetForegroundWindow(hwnd);

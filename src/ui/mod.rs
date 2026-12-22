@@ -1,5 +1,6 @@
 #[cfg(any(windows, test))]
 pub(crate) mod automatic;
+pub(crate) mod locale;
 mod manager;
 mod quota;
 #[cfg(any(windows, test))]
@@ -162,6 +163,7 @@ impl Island {
         changed
     }
     pub fn update(&mut self, ui: &mut Ui) {
+        locale::apply(self.manager.preferences().language);
         let ctx = ui.ctx().clone();
         if let Some(rx) = &self.rx {
             loop {

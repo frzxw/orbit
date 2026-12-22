@@ -3,10 +3,10 @@ use super::{PAGE, SIZE};
 use egui::Vec2;
 
 #[cfg(any(windows, test))]
-pub fn zoom(window: Vec2, dpi: f32) -> f32 {
+pub fn zoom(window: Vec2, dpi: f32, choice: f32) -> f32 {
     let fit = (window / SIZE).min_elem();
     // Let the type grow one step. Larger windows get more columns and rows.
-    fit.min(dpi * 1.125)
+    fit.min(dpi * if choice == 0. { 1.125 } else { choice })
 }
 
 #[derive(Clone, Copy)]
@@ -67,7 +67,12 @@ mod tests {
                 vec2(3840., 2112.),
                 vec2(960., 1600.),
             ] {
-                let z = zoom(size, dpi);
+                let z = zoom(size, dpi, 0.);
+                for choice in [0.85, 1., 1.15, 1.3] {
+                    let scale = zoom(size, dpi, choice);
+                    assert!((size / scale - SIZE).min_elem() >= -0.001);
+                    assert!(scale <= dpi * choice);
+                }
                 let logical = size / z;
                 assert!(z <= dpi * 1.125 && (logical - SIZE).min_elem() >= -0.001);
                 for pitch in [52., 56., 72.] {
@@ -82,7 +87,7 @@ mod tests {
             }
         }
         let full = vec2(1920., 1032.);
-        let g = Grid::new(full / zoom(full, 1.), 52.);
+        let g = Grid::new(full / zoom(full, 1., 0.), 52.);
         assert!(g.rows >= 10 && g.x > 150.);
     }
 }

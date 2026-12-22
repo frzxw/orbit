@@ -150,3 +150,7 @@ The package script writes the ZIP and SHA-256 checksum under `dist`. See the [ar
 See the [changelog](CHANGELOG.md), [code of conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md) and [visual identity](https://github.com/frzxw/orbit/tree/main/docs/brand). Use fictional accounts in bug reports and screenshots.
 
 Orbit is independent of the providers it displays. Source code is available under the [MIT license](LICENSE).
+
+### Language and zoom
+
+Orbit follows the Windows display language, using Indonesian for Bahasa Indonesia and English otherwise. Switch immediately in **Settings → Language** or **Pengaturan → Bahasa**. Choose **Auto**, **85%**, **100%**, **115%** or **130%** under Zoom. Orbit limits the scale when a form would extend beyond the work area. The compact widget keeps its original proportions.

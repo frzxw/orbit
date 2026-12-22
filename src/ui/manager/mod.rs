@@ -199,7 +199,7 @@ impl Manager {
             let c = r.center();
             let response = ui
                 .interact(r, Id::new(("window", i)), Sense::click())
-                .on_hover_text(*title);
+                .on_hover_text(crate::ui::locale::tr(title).into_owned());
             let active = response.hovered() || response.has_focus();
             p.circle_filled(
                 c,

@@ -7,7 +7,7 @@ pub(super) fn text(p: &Painter, x: f32, y: f32, s: impl ToString, size: f32, c: 
 }
 pub(super) fn fit(p: &Painter, x: f32, y: f32, w: f32, s: &str, size: f32, color: Color32) {
     let mut layout = egui::text::LayoutJob::simple_singleline(
-        s.to_owned(),
+        crate::ui::locale::tr(s).into_owned(),
         FontId::new(size, FontFamily::Name("medium".into())),
         color,
     );
