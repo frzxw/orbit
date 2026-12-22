@@ -229,7 +229,7 @@ impl Manager {
             text(&p, x + 139., y + 39., "Demo", 12., GOLD);
         }
         if let Some(editor) = &mut self.editor {
-            if editor.show(ui, &mut self.store, names) {
+            if editor.show(ui, &mut self.store, names, logos) {
                 self.editor = None;
             }
             return false;
@@ -264,7 +264,7 @@ impl Manager {
         }
         if self.settings_open {
             if self.widget_settings {
-                self.capacity_view(ui, names, plans, demo);
+                self.capacity_view(ui, names, plans, demo, logos);
             } else {
                 self.preferences_view(ui, quota, demo);
             }

@@ -136,9 +136,15 @@ impl Editor {
         }
         store.save(items)
     }
-    pub(super) fn show(&mut self, ui: &mut Ui, store: &mut Store, names: &[String]) -> bool {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        store: &mut Store,
+        names: &[String],
+        logos: &Logos,
+    ) -> bool {
         if let Some(picker) = &mut self.picker {
-            if let Some(choice) = picker.show(ui) {
+            if let Some(choice) = picker.show(ui, logos) {
                 let field = picker.field;
                 self.picker = None;
                 if let Some(value) = choice {

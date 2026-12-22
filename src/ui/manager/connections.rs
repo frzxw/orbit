@@ -347,7 +347,7 @@ impl Connections {
             return;
         }
         if let Some(dir) = &mut self.directory {
-            if dir.show(ui, &self.detected, &mut self.manual) {
+            if dir.show(ui, &self.detected, &mut self.manual, logos) {
                 self.directory = None;
                 self.adding = self.manual.is_none();
             }
@@ -365,7 +365,7 @@ impl Connections {
             );
             for (k, name) in ["Codex", "Claude", "Antigravity"].into_iter().enumerate() {
                 let y = 198. + k as f32 * 66.;
-                logos.paint(&p, crate::ui::logos::index(name), pos2(173., y + 22.), 27.);
+                logos.paint(&p, name, pos2(173., y + 22.), 27.);
                 text(&p, 206., y + 22., name, 16., WHITE);
                 text(
                     &p,
@@ -420,7 +420,7 @@ impl Connections {
             let name = names.get(i).unwrap_or(&self.provider).clone();
             let name = &name;
             let codex = name.split_whitespace().next() == Some("Codex");
-            logos.paint(&p, crate::ui::logos::index(name), pos2(172., 147.), 34.);
+            logos.paint(&p, name, pos2(172., 147.), 34.);
             fit(&p, 203., 147., 632., name, 22., WHITE);
             let agy = name.starts_with("Antigravity");
             if self.stop.is_some() {
@@ -680,7 +680,7 @@ impl Connections {
                     Stroke::new(1.0_f32, LINE),
                 );
             }
-            logos.paint(&p, crate::ui::logos::index(name), pos2(61. - g.x, y), 27.);
+            logos.paint(&p, name, pos2(61. - g.x, y), 27.);
             fit(&p, 93. - g.x, y, 337. + g.x, name, 15., WHITE);
             let status = if demo {
                 "Demo"

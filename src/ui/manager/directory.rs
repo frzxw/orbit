@@ -13,10 +13,17 @@ pub(super) struct Directory {
     note: Option<Result<(), &'static str>>,
 }
 impl Directory {
-    pub fn show(&mut self, ui: &mut Ui, detected: &[&str], manual: &mut Option<String>) -> bool {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        detected: &[&str],
+        manual: &mut Option<String>,
+        logos: &Logos,
+    ) -> bool {
         let p = ui.painter().clone();
         if let Some(tool) = self.selected {
-            text(&p, 148., 118., tool.name, 28., WHITE);
+            logos.paint(&p, tool.name, pos2(166., 118.), 33.);
+            text(&p, 198., 118., tool.name, 28., WHITE);
             text(
                 &p,
                 148.,
@@ -118,7 +125,8 @@ impl Directory {
             if row > 0 {
                 p.hline(148.0..=836., y - 28., Stroke::new(1.0_f32, LINE));
             }
-            fit(&p, 148., y, 260., name, 16., WHITE);
+            logos.paint(&p, name, pos2(162., y), 25.);
+            fit(&p, 187., y, 230., name, 16., WHITE);
             text(
                 &p,
                 429.,
