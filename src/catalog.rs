@@ -26,6 +26,18 @@ const GOOGLE: &[&str] = &[
     "Pay as you go",
 ];
 pub const MONITORED: &[&str] = &["Codex", "Claude", "Antigravity"];
+/// Providers with billing presets but no direct quota connection.
+pub const BILLING: &[&str] = &[
+    "Grok Build",
+    "GitHub Copilot",
+    "Gemini",
+    "ChatGPT",
+    "Kiro",
+    "OpenCode",
+    "Perplexity",
+    "Mistral Vibe",
+    "v0",
+];
 pub const CATALOG: &[(&str, &[&str])] = &[
     ("Codex", OPENAI),
     (
@@ -222,14 +234,14 @@ mod tests {
     #[test]
     fn curated_catalog() {
         let mut seen = std::collections::HashSet::new();
-        assert_eq!(MONITORED.len(), 3);
+        assert!(BILLING.contains(&"Grok Build"));
         assert_eq!(canonical(" cursor "), "Grok Build");
         assert_eq!(canonical("Grok"), "Grok Build");
         assert_eq!(usd("Grok Build", "Premium", false), Some(3000));
         assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
         assert_eq!(usd("Cursor", "Pro", false), Some(2000));
         assert_eq!(usd("Cursor", "Ultra", true), None);
-        for name in MONITORED {
+        for name in MONITORED.iter().chain(BILLING) {
             assert!(seen.insert(*name));
             assert!(CATALOG.iter().any(|(n, _)| n == name));
         }

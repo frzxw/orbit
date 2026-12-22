@@ -43,7 +43,7 @@ In the editor, changing currency converts the original price, including any disc
 
 ## Connect accounts
 
-**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. For a separate invoice, type a provider in **Plans → Add subscription**. Manual records never appear as live quota.
+**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Detection checks local files. Choose which sessions to link. For Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe and v0, select a billing preset to track cost and renewal dates. **Plans → Add subscription** labels each provider **Live quota** or **Billing**. Type a custom name for another service. Manual records never appear as live quota.
 
 Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
 

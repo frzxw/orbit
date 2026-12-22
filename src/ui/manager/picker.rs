@@ -70,7 +70,7 @@ impl Picker {
         };
         match field {
             Field::Provider => {
-                for name in MONITORED {
+                for name in MONITORED.iter().chain(crate::catalog::BILLING) {
                     add(name)
                 }
             }
@@ -189,6 +189,19 @@ impl Picker {
                 0.
             };
             let mut width = 300. - offset;
+            if self.field == Field::Provider {
+                let live = MONITORED.contains(&value.as_str());
+                width -= 108.;
+                label(
+                    &p,
+                    r.right() - 19.,
+                    r.center().y,
+                    Align2::RIGHT_CENTER,
+                    if live { "Live quota" } else { "Billing" },
+                    13.,
+                    if live { MINT } else { GRAY },
+                );
+            }
             if let Some(Some(cents)) = self.prices.get(self.page * 12 + i) {
                 width -= 90.;
                 label(
