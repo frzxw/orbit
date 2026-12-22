@@ -168,7 +168,7 @@ impl Island {
                     _ => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
                 }
             }
-            b.on_hover_text(*s);
+            b.on_hover_text(crate::ui::locale::tr(s).into_owned());
         }
         label(
             p,
@@ -230,8 +230,9 @@ impl Island {
         let private;
         let name = if self.manager.preferences().private_widget {
             private = format!(
-                "{} Account {}",
+                "{} {} {}",
                 self.names[i].split_whitespace().next().unwrap_or_default(),
+                crate::ui::locale::tr("Account"),
                 i + 1
             );
             &private

@@ -301,7 +301,8 @@ pub fn run() {
                     );
                 }
             }
-            let mut window = layout.size(available, dpi);
+            let choice = preferences.scale();
+            let mut window = layout.size(available, if choice > 1. { dpi * choice } else { dpi });
             let mut position = layout.position(window, available);
             if let Some((since, from, at)) = resize {
                 let t = (since.elapsed().as_secs_f32() / 0.225).min(1.);
@@ -314,7 +315,7 @@ pub fn run() {
                     position = (at + (position - at) * blend).round();
                 }
             }
-            let zoom = ui::zoom(window, dpi);
+            let zoom = ui::zoom(window, dpi, choice);
             let manager = window / zoom;
             let widget = app.widget_size(false);
             let logical = if app.managing { manager } else { widget };

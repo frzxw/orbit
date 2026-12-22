@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(default)]
 pub(crate) struct Preferences {
+    scale: u8,
+    pub language: crate::ui::locale::Language,
     pub manual_dock: bool,
     pub hover_expand: bool,
     pub quit_on_close: bool,
@@ -15,6 +17,16 @@ pub(crate) struct Preferences {
     rows: usize,
 }
 impl Preferences {
+    #[cfg(windows)]
+    pub fn scale(self) -> f32 {
+        match self.scale {
+            1 => 0.85,
+            2 => 1.,
+            3 => 1.15,
+            4 => 1.3,
+            _ => 0.,
+        }
+    }
     pub fn page_size(self) -> usize {
         match self.rows {
             1..=6 => self.rows,
@@ -105,20 +117,20 @@ impl Manager {
             ),
         ];
         for (i, (title, hint, choices, selected)) in rows.into_iter().enumerate() {
-            let cy = 188. + y + i as f32 * 68.;
+            let cy = 182. + y + i as f32 * 60.;
             if i == 0 || i == 3 {
                 p.rect_filled(
                     area(
                         26. - x,
-                        cy - 33.,
+                        cy - 29.,
                         932. + 2. * x,
-                        if i == 0 { 198. } else { 270. },
+                        if i == 0 { 174. } else { 238. },
                     ),
                     22,
                     SURFACE,
                 );
             } else {
-                p.hline((46. - x)..=(938. + x), cy - 34., Stroke::new(1.0_f32, LINE));
+                p.hline((46. - x)..=(938. + x), cy - 30., Stroke::new(1.0_f32, LINE));
             }
             text(&p, 48. - x, cy - 11., title, 15., WHITE);
             text(&p, 48. - x, cy + 12., hint, 13., GRAY);
@@ -138,6 +150,26 @@ impl Manager {
                 }
             }
         }
+        text(&p, 48. - x, 592. + y, "Zoom", 15., WHITE);
+        if let Some(i) = segments(
+            ui,
+            area(454. + x, 570. + y, 480., 44.),
+            &["Auto", "85%", "100%", "115%", "130%"],
+            usize::from(prefs.scale.min(4)),
+        ) {
+            prefs.scale = i as u8;
+        }
+        use crate::ui::locale::Language;
+        text(&p, 48. - x, 644. + y, "Language", 15., WHITE);
+        if let Some(i) = segments(
+            ui,
+            area(454. + x, 622. + y, 480., 44.),
+            &["System", "English", "Bahasa Indonesia"],
+            prefs.language as usize,
+        ) {
+            prefs.language = [Language::System, Language::English, Language::Indonesian][i];
+            crate::ui::locale::apply(prefs.language);
+        }
         if old != self.preferences() {
             self.settings_failed = !demo && self.settings.save().is_err();
             ui.ctx().request_repaint();
@@ -146,7 +178,7 @@ impl Manager {
         text(
             &p,
             42. - x,
-            662. + y,
+            683. + y,
             if failed {
                 "Could not save settings. Check Windows file permissions."
             } else if demo {
