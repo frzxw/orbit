@@ -22,7 +22,7 @@ impl Manager {
         let annual = prices.iter().map(|v| *v as u128).sum::<u128>();
         p.rect_filled(area(24., 78., 936., 132.), 22, SURFACE);
         for x in [313., 599.] {
-            p.vline(x, 99.0..=189., Stroke::new(1., LINE));
+            p.vline(x, 99.0..=189., Stroke::new(1.0_f32, LINE));
         }
         for (x, title, total) in [
             (48., "Monthly average", (annual + 6) / 12),
@@ -103,7 +103,7 @@ impl Manager {
                 p.circle_filled(center, 16., MINT);
             }
             if i == 0 {
-                p.circle_stroke(center, 18., Stroke::new(1., WHITE));
+                p.circle_stroke(center, 18., Stroke::new(1.0_f32, WHITE));
             }
             label(
                 &p,
