@@ -33,7 +33,7 @@ impl Models {
             }
             if let Some(slot) = _entry.slot {
                 let name = _entry.record.name();
-                view.fetch(_ctx, "Windows".into(), move || {
+                view.fetch(_ctx, "Linked profile".into(), move || {
                     crate::cli::linked_models(slot, &name)
                 });
             }

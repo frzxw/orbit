@@ -47,6 +47,14 @@ pub fn login(folder: &str) -> Result<std::process::Child> {
 pub fn open(slot: usize, check_only: bool) -> Result<()> {
     let profiles = native::profiles().ok_or("Link this account first.")?;
     let expected = profiles.get(slot).ok_or("Link this account first.")?;
+    if let Some(host) = crate::host_session::linked(expected)? {
+        crate::host_session::verify(expected, &crate::host_session::identity(&host)?)?;
+        return if check_only {
+            host.apply("check")
+        } else {
+            host.open_terminal()
+        };
+    }
     if expected["provider"] != "Codex" {
         let kind = match expected["provider"].as_str() {
             Some("Claude") => "claude",
@@ -119,6 +127,10 @@ pub fn linked_models(slot: usize, name: &str) -> Result<Vec<String>> {
     let (provider, email) = name.split_once(' ').ok_or("Account changed")?;
     if p["provider"] != provider || p["email"] != email {
         return Err("Account changed");
+    }
+    if let Some(host) = crate::host_session::linked(p)? {
+        crate::host_session::verify(p, &crate::host_session::identity(&host)?)?;
+        return host.models();
     }
     let id = p["home"]
         .as_str()

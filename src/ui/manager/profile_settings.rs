@@ -109,7 +109,7 @@ impl Manager {
             } else if installed {
                 "Installed"
             } else {
-                "Not found"
+                "Not on Windows"
             };
             text(
                 &p,
@@ -119,8 +119,7 @@ impl Manager {
                 14.,
                 if installed { MINT } else { GRAY },
             );
-            if installed
-                && !blocked
+            if !blocked
                 && button(
                     ui,
                     area(end - 332., cy - 22., 148., 44.),
@@ -138,7 +137,7 @@ impl Manager {
                 && self.cli_status.pending.is_none()
                 && button(
                     ui,
-                    area(end - 200., cy - 22., 180., 44.),
+                    area(end - 174., cy - 22., 156., 44.),
                     "Setup guide",
                     FIELD,
                     PERIWINKLE,
@@ -181,7 +180,7 @@ impl Manager {
                 if self.cli_status.found == Some([true; 3]) {
                     "Link an account for quota or open a profile to use its CLI."
                 } else {
-                    "Install missing CLIs on Windows, then rescan."
+                    "Link an account on Windows, WSL2 or SSH."
                 }
             },
             14.,

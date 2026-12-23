@@ -9,6 +9,8 @@ enum Action {
     Open,
     Login(bool),
     Inspect,
+    #[cfg(windows)]
+    Host(&'static str),
 }
 #[cfg_attr(not(windows), allow(dead_code))]
 enum Completed {
@@ -40,6 +42,12 @@ pub(crate) struct Connections {
     page: usize,
     selected: Option<usize>,
     folder: String,
+    #[cfg(windows)]
+    host: String,
+    #[cfg(windows)]
+    host_id: String,
+    #[cfg(windows)]
+    saved_host: bool,
     confirm: bool,
     review: Option<(String, Option<String>)>,
     stop: Option<mpsc::Sender<()>>,
@@ -127,6 +135,12 @@ impl Connections {
                 self.pairing = pairing;
                 "Waiting for sign-in in the provider terminal…"
             }
+            #[cfg(windows)]
+            Action::Host("login" | "setup" | "pair") => {
+                "Finish signing in or close the terminal to cancel."
+            }
+            #[cfg(windows)]
+            Action::Host(_) => "Checking the selected host…",
             Action::Inspect => "Checking the selected Windows session…",
         };
         #[cfg(windows)]
@@ -163,10 +177,37 @@ impl Connections {
                 .map(|v| v.1)
                 .unwrap_or_default()
                 .to_owned();
+            let remote =
+                if self.destination != 0 && matches!(action, Action::Host(_) | Action::Link) {
+                    let target = if self.destination == 1 { "wsl" } else { "ssh" };
+                    match crate::host_session::kind(&provider).and_then(|kind| {
+                        crate::remote::Profile::new(target, &self.host, kind, &self.host_id)
+                    }) {
+                        Ok(v) => Some(v),
+                        Err(e) => {
+                            self.note = Some((e, true));
+                            return;
+                        }
+                    }
+                } else {
+                    None
+                };
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
             std::thread::spawn(move || {
                 let result = match action {
+                    Action::Host(action) => {
+                        remote.as_ref().ok_or("Invalid profile").and_then(|host| {
+                            if action != "identity" {
+                                host.apply(action)?;
+                            }
+                            let data = crate::host_session::identity(host)?;
+                            Ok(Completed::Review(
+                                data["email"].as_str().unwrap_or_default().into(),
+                                data["account"].as_str().map(str::to_owned),
+                            ))
+                        })
+                    }
                     Action::Open => crate::cli::open(i, false).map(|_| Completed::Opened),
                     Action::Login(pairing) => {
                         crate::sign_in::login(&provider, &folder, pairing, stopped)
@@ -181,6 +222,7 @@ impl Connections {
                         matches!(action, Action::Unlink),
                         &expected,
                         reviewed,
+                        remote.as_ref(),
                     )
                     .map(Completed::Saved),
                 };
@@ -199,9 +241,29 @@ impl Connections {
         self.folder.clear();
         self.confirm = false;
         self.note = None;
-        // The user selected this provider. Read local identity only until confirmation.
-        if crate::providers::detect().contains(&provider) {
-            self.start(slot, Action::Inspect, provider, false);
+        self.destination = 0;
+        #[cfg(windows)]
+        self.choose_host(provider, None);
+    }
+    #[cfg(windows)]
+    fn choose_host(&mut self, provider: &str, saved: Option<crate::remote::Profile>) {
+        self.host.clear();
+        self.host_id = "default".into();
+        self.destination = 0;
+        self.saved_host = saved.is_some();
+        if let Some(host) = saved {
+            self.destination = if host.target == "wsl" { 1 } else { 2 };
+            self.host = host.host;
+            self.host_id = host.name;
+        } else if let Ok(kind) = crate::host_session::kind(provider)
+            && crate::executable::executable(kind).is_none()
+            && std::env::var_os("SystemRoot").is_some_and(|r| {
+                std::path::PathBuf::from(r)
+                    .join("System32/wsl.exe")
+                    .exists()
+            })
+        {
+            self.destination = 1;
         }
     }
     pub(super) fn open_profiles(&mut self, kind: usize, destination: usize) {
@@ -480,7 +542,7 @@ impl Connections {
                 &p,
                 148.,
                 160.,
-                "Select a provider to verify its local session. Detection checks files only.",
+                "Choose a provider, then select Windows, WSL2 or SSH.",
                 14.,
                 GRAY,
             );
@@ -495,7 +557,7 @@ impl Connections {
                     if self.detected.contains(&name) {
                         "Detected"
                     } else {
-                        "Set up manually"
+                        "Choose host"
                     },
                     14.,
                     GRAY,
@@ -613,19 +675,7 @@ impl Connections {
                     171.,
                     337.,
                     641.,
-                    &workspace
-                        .as_ref()
-                        .map(|w| format!("Workspace  {w}"))
-                        .unwrap_or_else(|| {
-                            format!(
-                                "Profile  {}",
-                                if self.folder.trim().is_empty() {
-                                    "default"
-                                } else {
-                                    self.folder.trim()
-                                }
-                            )
-                        }),
+                    &self.review_location(workspace.as_deref()),
                     14.,
                     GRAY,
                 );
@@ -649,91 +699,220 @@ impl Connections {
                 }
                 return;
             }
-            text(&p, 148., 205., "Use a signed-in session", 18., WHITE);
-            field(
-                ui,
-                148.,
-                252.,
-                520.,
-                if codex {
-                    "Codex profile folder"
-                } else {
-                    "Orbit CLI profile"
-                },
-                &mut self.folder,
-                if codex {
-                    "Default Windows profile (.codex)"
-                } else {
-                    "default"
-                },
-            );
-            if button(ui, area(680., 267., 156., 44.), "Use profile", FIELD, MINT) && !self.busy() {
-                self.provider = name
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned();
-                self.kind = if codex {
-                    0
-                } else if agy {
-                    2
-                } else {
-                    1
-                };
-                self.destination = 0;
-                self.profiles = true;
-                self.load_profiles();
-                self.note = None;
-                return;
-            }
-            text(
-                &p,
-                148.,
-                338.,
-                "Leave blank to check your default Windows session.",
-                14.,
-                GRAY,
-            );
-            p.hline(148.0..=836., 366., Stroke::new(1.0_f32, LINE));
-            text(&p, 148., 396., "Sign in to a separate profile", 18., WHITE);
-            text(
-                &p,
-                148.,
-                428.,
-                if agy {
-                    "Pair with an authorization code in the agy terminal or sign in through your browser."
-                } else if codex {
-                    "Sign in with ChatGPT in the browser. Your current Codex login stays active."
-                } else {
-                    "Sign in with Claude Code in the browser. Your current login stays active."
-                },
-                14.,
-                GRAY,
-            );
-            if !self.busy() {
-                let pair = agy
-                    && button(
-                        ui,
-                        area(148., 455., 159., 44.),
-                        "Pair with code",
-                        FIELD,
-                        MINT,
-                    );
-                if pair
-                    || button(
-                        ui,
-                        area(if agy { 319. } else { 148. }, 455., 178., 44.),
-                        "Browser sign-in",
-                        FIELD,
-                        WHITE,
-                    )
+            #[cfg(windows)]
+            if !demo && !self.passive {
+                if self.busy() {
+                    text(&p, 148., 235., "Checking account", 17., WHITE);
+                    if self.destination != 0 {
+                        fit(
+                            &p,
+                            148.,
+                            283.,
+                            688.,
+                            if self.destination == 1 {
+                                "Use your Windows browser. If it stays closed, open the link in the terminal."
+                            } else {
+                                "Open the link in the terminal and follow the provider’s instructions."
+                            },
+                            14.,
+                            GRAY,
+                        );
+                    }
+                    return;
+                }
+                if let Some(dest) = segments(
+                    ui,
+                    area(148., 183., 688., 44.),
+                    &["Windows", "WSL2", "SSH"],
+                    self.destination,
+                ) && dest != self.destination
                 {
+                    self.destination = dest;
+                    self.host.clear();
+                    self.host_id = "default".into();
+                    self.note = None;
                     self.confirm = false;
-                    self.start(i, Action::Login(pair), name, demo);
+                }
+            }
+            if self.destination == 0 {
+                field(
+                    ui,
+                    148.,
+                    252.,
+                    520.,
+                    if codex {
+                        "Codex profile folder"
+                    } else {
+                        "Orbit CLI profile"
+                    },
+                    &mut self.folder,
+                    if codex {
+                        "Default Windows profile (.codex)"
+                    } else {
+                        "default"
+                    },
+                );
+                if button(ui, area(680., 267., 156., 44.), "Use profile", FIELD, MINT)
+                    && !self.busy()
+                {
+                    self.provider = name
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned();
+                    self.kind = if codex {
+                        0
+                    } else if agy {
+                        2
+                    } else {
+                        1
+                    };
+                    self.destination = 0;
+                    self.profiles = true;
+                    self.load_profiles();
+                    self.note = None;
+                    return;
+                }
+                text(
+                    &p,
+                    148.,
+                    338.,
+                    "Leave blank to check your default Windows session.",
+                    14.,
+                    GRAY,
+                );
+                p.hline(148.0..=836., 366., Stroke::new(1.0_f32, LINE));
+                text(&p, 148., 396., "Sign in to a separate profile", 18., WHITE);
+                text(
+                    &p,
+                    148.,
+                    428.,
+                    if agy {
+                        "Pair with an authorization code in the agy terminal or sign in through your browser."
+                    } else if codex {
+                        "Sign in with ChatGPT in the browser. Your current Codex login stays active."
+                    } else {
+                        "Sign in with Claude Code in the browser. Your current login stays active."
+                    },
+                    14.,
+                    GRAY,
+                );
+                if !self.busy() {
+                    let pair = agy
+                        && button(
+                            ui,
+                            area(148., 455., 159., 44.),
+                            "Pair with code",
+                            FIELD,
+                            MINT,
+                        );
+                    if pair
+                        || button(
+                            ui,
+                            area(if agy { 319. } else { 148. }, 455., 178., 44.),
+                            if linked {
+                                "Sign in again"
+                            } else {
+                                "Browser sign-in"
+                            },
+                            FIELD,
+                            WHITE,
+                        )
+                    {
+                        self.confirm = false;
+                        self.start(i, Action::Login(pair), name, demo);
+                        return;
+                    }
+                } else {
                     return;
                 }
             } else {
-                return;
+                #[cfg(windows)]
+                {
+                    let ssh = self.destination == 2;
+                    field(
+                        ui,
+                        148.,
+                        252.,
+                        392.,
+                        if ssh { "SSH host" } else { "WSL distribution" },
+                        &mut self.host,
+                        if ssh { "user@server" } else { "default" },
+                    );
+                    field(
+                        ui,
+                        556.,
+                        252.,
+                        280.,
+                        "Profile name",
+                        &mut self.host_id,
+                        "default",
+                    );
+                    fit(
+                        &p,
+                        148.,
+                        339.,
+                        688.,
+                        "Use default for an existing login or name a separate profile.",
+                        14.,
+                        GRAY,
+                    );
+                    p.hline(148.0..=836., 366., Stroke::new(1.0_f32, LINE));
+                    text(&p, 148., 396., "Sign in on this host", 18., WHITE);
+                    fit(
+                        &p,
+                        148.,
+                        428.,
+                        688.,
+                        if ssh {
+                            "Open the link in the terminal and follow the provider’s instructions."
+                        } else {
+                            "Use your Windows browser. If it stays closed, open the link in the terminal."
+                        },
+                        14.,
+                        GRAY,
+                    );
+                    if button(
+                        ui,
+                        area(148., 455., 187., 44.),
+                        if linked {
+                            "Sign in again"
+                        } else {
+                            "Browser sign-in"
+                        },
+                        FIELD,
+                        MINT,
+                    ) {
+                        self.start(i, Action::Host("login"), name, demo);
+                        return;
+                    }
+                    if !ssh
+                        && (codex || agy)
+                        && button(
+                            ui,
+                            area(347., 455., 157., 44.),
+                            "Pair with code",
+                            FIELD,
+                            WHITE,
+                        )
+                    {
+                        self.start(i, Action::Host("pair"), name, demo);
+                        return;
+                    }
+                    if button(ui, area(686., 455., 150., 44.), "Set up", FIELD, WHITE) {
+                        self.start(i, Action::Host("setup"), name, demo);
+                        return;
+                    }
+                    fit(
+                        &p,
+                        148.,
+                        607.,
+                        688.,
+                        "Set up installs the missing CLI and checks sign-in on this host.",
+                        13.,
+                        GRAY,
+                    );
+                }
             }
             if linked
                 && !demo
@@ -764,6 +943,11 @@ impl Connections {
                 self.note = None;
             }
             if button(ui, area(668., 525., 168., 44.), "Check session", MINT, BG) {
+                #[cfg(windows)]
+                if self.destination != 0 {
+                    self.start(i, Action::Host("identity"), name, demo);
+                    return;
+                }
                 self.start(i, Action::Inspect, name, demo);
             }
             return;
@@ -836,7 +1020,7 @@ impl Connections {
                 if demo || self.passive {
                     "Connections are read-only in this mode."
                 } else {
-                    "Choose Add account to check a local session or sign in."
+                    "Choose Add account to connect a CLI profile."
                 },
                 14.,
                 GRAY,
@@ -877,18 +1061,44 @@ impl Connections {
                 14.,
                 if status == "Connected" { MINT } else { GRAY },
             );
+            let needs_login = matches!(
+                status,
+                "Sign in required" | "Sign in to agy" | "Check agy login" | "Check CLI login"
+            );
             if linked
                 && !demo
                 && !self.passive
+                && !self.busy()
                 && button(
                     ui,
                     area(658. + g.x, y - 22., 128., 44.),
-                    "Open CLI",
+                    if needs_login {
+                        "Sign in again"
+                    } else {
+                        "Open CLI"
+                    },
                     FIELD,
                     MINT,
                 )
             {
-                self.start(i, Action::Open, name, demo);
+                if !needs_login {
+                    self.start(i, Action::Open, name, demo);
+                    return;
+                }
+                self.manage(i, name, demo);
+                #[cfg(windows)]
+                if self.destination != 0 {
+                    if self.saved_host {
+                        self.start(i, Action::Host("login"), name, demo);
+                    }
+                } else if crate::host_session::kind(
+                    name.split_whitespace().next().unwrap_or_default(),
+                )
+                .is_ok_and(|kind| crate::executable::executable(kind).is_some())
+                {
+                    self.start(i, Action::Login(false), name, demo);
+                }
+                return;
             }
             if button(
                 ui,
@@ -898,19 +1108,57 @@ impl Connections {
                 WHITE,
             ) && !self.busy()
             {
-                self.review = None;
-                self.selected = Some(i);
-                self.folder.clear();
-                #[cfg(windows)]
-                if !demo
-                    && let Some(p) = crate::native::profiles()
-                    && let Some(path) = p.get(i).and_then(|v| v["home"].as_str())
-                {
-                    self.folder = path.into();
-                }
-                self.note = None;
-                self.confirm = false;
+                self.manage(i, name, demo);
             }
         }
+    }
+
+    fn review_location(&self, workspace: Option<&str>) -> String {
+        #[cfg(windows)]
+        if self.destination != 0 {
+            let target = if self.destination == 1 { "WSL2" } else { "SSH" };
+            let host = if self.host.is_empty() {
+                "default"
+            } else {
+                &self.host
+            };
+            return format!(
+                "{target}   {host}   {}   {}",
+                self.host_id,
+                workspace.unwrap_or_default()
+            );
+        }
+        match workspace {
+            Some(w) => format!("Workspace  {w}"),
+            None => format!(
+                "Profile  {}",
+                if self.folder.trim().is_empty() {
+                    "default"
+                } else {
+                    self.folder.trim()
+                }
+            ),
+        }
+    }
+
+    fn manage(&mut self, i: usize, _name: &str, _demo: bool) {
+        self.review = None;
+        self.selected = Some(i);
+        self.folder.clear();
+        self.destination = 0;
+        #[cfg(windows)]
+        if !_demo
+            && !self.passive
+            && let Some(profiles) = crate::native::profiles()
+            && let Some(p) = profiles.get(i)
+        {
+            self.folder = p["home"].as_str().unwrap_or_default().into();
+            self.choose_host(
+                _name.split_whitespace().next().unwrap_or_default(),
+                crate::host_session::linked(p).ok().flatten(),
+            );
+        }
+        self.note = None;
+        self.confirm = false;
     }
 }
