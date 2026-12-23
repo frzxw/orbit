@@ -447,6 +447,7 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Quit Orbit"=>"Keluar dari Orbit",
         "Quota display"=>"Tampilan kuota",
         "Quota refresh"=>"Pembaruan kuota",
+        "Claude uses newer local readings during provider cooldowns."=>"Saat permintaan dibatasi, kuota Claude mengikuti data lokal terbaru.",
         "Rate limited"=>"Batas permintaan tercapai",
         "Ready only"=>"Siap dipakai",
         "Reduced"=>"Kurangi",

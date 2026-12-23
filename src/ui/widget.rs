@@ -252,9 +252,9 @@ impl Island {
         let retry = self.polls[i].retry_in().map(|seconds| {
             let minutes = seconds.div_ceil(60).max(1);
             match (crate::ui::locale::id(), self.rows[i].is_ok()) {
-                (true, true) => format!("Data lama · coba lagi {minutes} mnt"),
+                (true, true) => format!("Dibatasi · ulang {minutes} mnt"),
                 (true, false) => format!("Periksa lagi dalam {minutes} mnt"),
-                (false, true) => format!("Last known · retry in {minutes} min"),
+                (false, true) => format!("Rate limited · retry in {minutes} min"),
                 (false, false) => format!("Usage check paused · retry in {minutes} min"),
             }
         });
@@ -329,6 +329,10 @@ impl Island {
                 }
             })
             .count();
+        let cached = visible
+            .iter()
+            .filter(|&&i| !self.live[i] && self.rows[i].is_ok())
+            .count();
         let status = if self.names.is_empty() {
             "No accounts linked".into()
         } else if self.demo {
@@ -337,6 +341,14 @@ impl Island {
             "Refreshing…".into()
         } else if self.passive {
             format!("{online} of {count} cached")
+        } else if cached > 0 && online == 0 {
+            format!("{cached} of {count} cached")
+        } else if cached > 0 {
+            if crate::ui::locale::id() {
+                format!("{online} terhubung · {cached} tersimpan")
+            } else {
+                format!("{online} connected · {cached} cached")
+            }
         } else {
             format!("{online} of {count} connected")
         };
@@ -367,27 +379,49 @@ impl Island {
         } else {
             if let Some(cache) = &self.cache {
                 let latest = if let Some(index) = self.detail {
-                    cache.updated.get(index).copied().flatten()
+                    cache
+                        .updated
+                        .get(index)
+                        .and_then(|pair| pair.iter().max().copied())
+                        .filter(|ts| *ts > 0)
                 } else {
-                    cache.updated.iter().flatten().max().copied()
+                    cache
+                        .updated
+                        .iter()
+                        .flatten()
+                        .max()
+                        .copied()
+                        .filter(|ts| *ts > 0)
                 };
-                latest
-                    .map(|ts| {
-                        format!(
-                            "Updated {} ago",
-                            countdown((Utc::now().timestamp() - ts).max(1))
-                        )
-                    })
-                    .unwrap_or_default()
+                latest.map(updated_ago).unwrap_or_default()
             } else {
-                let checked = self
-                    .detail
-                    .and_then(|i| self.polls.get(i)?.checked)
-                    .unwrap_or(self.last);
-                format!("Checked {}s ago", checked.elapsed().as_secs())
+                let account = self.detail.or(match visible {
+                    [i] => Some(*i),
+                    _ => None,
+                });
+                if let Some(poll) = account.and_then(|i| self.polls.get(i))
+                    && let Some(ts) = poll.samples.into_iter().max().filter(|ts| *ts > 0)
+                {
+                    updated_ago(ts)
+                } else {
+                    let checked = self
+                        .detail
+                        .and_then(|i| self.polls.get(i)?.checked)
+                        .unwrap_or(self.last);
+                    format!("Checked {}s ago", checked.elapsed().as_secs())
+                }
             }
         };
         label(p, 495., footer, Align2::RIGHT_CENTER, info, 12., GRAY);
+    }
+}
+
+fn updated_ago(timestamp: i64) -> String {
+    let age = Utc::now().timestamp().saturating_sub(timestamp).max(0);
+    if age < 60 {
+        format!("Updated {age}s ago")
+    } else {
+        format!("Updated {} ago", countdown(age / 60 * 60))
     }
 }
 

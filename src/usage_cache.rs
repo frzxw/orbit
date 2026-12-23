@@ -7,7 +7,7 @@ pub struct Cache {
     source: PathBuf,
     keys: Vec<String>,
     stamp: Option<SystemTime>,
-    pub updated: Vec<Option<i64>>,
+    pub updated: Vec<[i64; 2]>,
 }
 
 impl Cache {
@@ -43,15 +43,20 @@ impl Cache {
 
         Some(Self {
             source,
-            updated: vec![None; keys.len()],
+            updated: vec![[0; 2]; keys.len()],
             keys,
             stamp: None,
         })
+    }
+    #[cfg(windows)]
+    pub fn invalidate(&mut self) {
+        self.stamp = None;
     }
     pub fn changed(&self) -> bool {
         self.stamp != fs::metadata(&self.source).and_then(|m| m.modified()).ok()
     }
     pub fn read(&mut self, now: i64) -> Vec<Reading> {
+        self.updated.fill([0; 2]);
         self.stamp = fs::metadata(&self.source).and_then(|m| m.modified()).ok();
         let Some(raw) = fs::read(&self.source)
             .ok()
@@ -75,27 +80,30 @@ impl Cache {
             .collect()
     }
 }
-fn read_series(series: &Value, key: &str, now: i64) -> (Reading, Option<i64>) {
-    let mut latest = None;
+fn read_series(series: &Value, key: &str, now: i64) -> (Reading, [i64; 2]) {
+    let mut latest = [0; 2];
     let names = if key.starts_with("local|antigravity|") {
         ["gemini-5h", "gemini-weekly"]
     } else {
         ["session", "weekly"]
     };
-    let pair = names.map(|lane| {
+    let pair = [0, 1].map(|k| {
+        let lane = names[k];
         let value = &series[format!("{key}|{lane}")];
         let point = value["points"].as_array()?.last()?;
         let timestamp = point[0].as_i64()?;
         let used = point[1].as_u64().filter(|v| *v <= 100)?;
         let reset = point[2].as_i64();
-        latest = latest.max(Some(timestamp));
+
         let minutes = value["windowMinutes"].as_u64()?;
-        if reset.is_some_and(|s| s <= now)
+        if timestamp > now
+            || reset.is_some_and(|s| s <= now)
             || (reset.is_none()
                 && now.saturating_sub(timestamp) >= minutes.saturating_mul(60) as i64)
         {
             return None;
         }
+        latest[k] = timestamp;
         Some(Limit {
             left: 100 - used as u8,
             reset,
@@ -116,7 +124,44 @@ fn read_series(series: &Value, key: &str, now: i64) -> (Reading, Option<i64>) {
 fn expires_old_samples_and_separates_accounts() {
     let series = serde_json::json!({"local|codex|a|weekly":{"windowMinutes":10080,"points":[[101,50,112],[102,76,112]]},"local|codex|b|weekly":{"windowMinutes":10080,"points":[[101,4,124]]}});
     let (reading, time) = read_series(&series, "local|codex|a", 105);
-    assert_eq!(time, Some(102));
+    assert_eq!(time, [0, 102]);
     assert_eq!(reading.unwrap()[1].unwrap().left, 24);
     assert!(read_series(&series, "local|codex|a", 112).0.is_err());
+}
+
+/// A fresh session measurement must never replace a newer weekly reading.
+pub fn merge(
+    row: &mut Reading,
+    seen: &mut [i64; 2],
+    sample: Reading,
+    times: [i64; 2],
+    now: i64,
+) -> bool {
+    let Ok(pair) = sample else { return false };
+    let mut changed = false;
+    for k in 0..2 {
+        if pair[k].is_some()
+            && times[k] > seen[k]
+            && (0..=86400).contains(&now.saturating_sub(times[k]))
+        {
+            let mut current = row.unwrap_or_default();
+            current[k] = pair[k];
+            *row = Ok(current);
+            seen[k] = times[k];
+            changed = true;
+        }
+    }
+    changed
+}
+
+#[test]
+fn only_newer_unexpired_windows_replace_previous_values() {
+    let mut seen = [100, 100];
+    let mut row = Ok(crate::data::demo(0));
+    let sample = Ok(crate::data::demo(1));
+    assert!(merge(&mut row, &mut seen, sample, [101, 98], 102));
+    assert_eq!(seen, [101, 100]);
+    assert_eq!(row.unwrap().map(|q| q.unwrap().left), [59, 68]);
+    assert!(!merge(&mut row, &mut seen, sample, [102, 103], 102000));
+    assert!(!merge(&mut row, &mut seen, sample, [105, 103], 102));
 }
