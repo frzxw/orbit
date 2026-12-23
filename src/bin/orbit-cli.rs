@@ -60,7 +60,7 @@ fn plan(model: &str, n: usize) -> Result<Value> {
 }
 fn run(args: &[&str]) -> Result<Value> {
     match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","remote list","remote check|setup|open|models|forget ssh|wsl HOST codex|claude|agy PROFILE","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","models claude ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
+        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","remote list","remote check|setup|login|pair|open|models|forget ssh|wsl HOST codex|claude|agy PROFILE","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","models claude ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
         ["remote","list"]=>Ok(json!(remote::saved()?)),
         ["remote",action,target,host,provider,id]=>{
             let profile=remote::Profile::new(target,host,provider,id)?;
@@ -68,7 +68,7 @@ fn run(args: &[&str]) -> Result<Value> {
                 return Ok(json!({"profile":profile,"models":profile.models()?,"verified":false,"source":match *provider{"codex"=>"Codex cache","claude"=>"Claude settings",_=>"agy models"}}));
             }
             profile.apply(action)?;
-            Ok(json!({"profile":profile,"action":action,"verified":matches!(*action,"check"|"setup"),"live_quota":false}))
+            Ok(json!({"profile":profile,"action":action,"verified":matches!(*action,"check"|"setup"|"login"|"pair"),"live_quota":false}))
         }
         ["terminal",target,name]=>{terminal::launch(target,name)?;Ok(json!({"started":true,"target":target}))},
         ["connections"]=>Ok(Value::Array(catalog::MONITORED.iter().zip(profiles::TYPES).map(|(provider,kind)| {
