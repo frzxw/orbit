@@ -139,12 +139,44 @@ try{
  if ((Get-Content -Raw $path|ConvertFrom-Json).subscriptions.Count -ne 0){throw 'delete failed'}
  Send-OrbitClick 490 40
  Send-OrbitClick 649 123
- Send-OrbitClick 748 222
+ Send-OrbitClick 590 222
+ Start-Sleep -Milliseconds 1300
  Send-OrbitClick 260 205
  Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 350
  $file=Join-Path $folder 'QuotaIsland\profiles.dpapi'
  if(Test-Path $file){throw 'Missing CLI should not create a link'}
+ Send-OrbitClick 595 545
+ # A background Claude helper should get the code from Orbit without a console.
+ New-Item -ItemType Directory "$folder\.local\bin" | Out-Null
+ Add-Type -OutputAssembly "$folder\.local\bin\claude.exe" -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+public class FakeClaude {
+    [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+    public static int Main(string[] args) {
+        if(String.Join(" ",args)!="auth login" || GetConsoleWindow()!=IntPtr.Zero) return 1;
+        Console.WriteLine("https://claude.ai/oauth/authorize?state=test");
+        if(Console.ReadLine()!="orbit-test-code") return 2;
+        string root=Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        File.WriteAllText(Path.Combine(root,".claude.json"),@"{""oauthAccount"":{""emailAddress"":""test@example.com""}}");
+        File.WriteAllText(Path.Combine(root,".credentials.json"),@"{""claudeAiOauth"":{""expiresAt"":9999999999999,""accessToken"":""fixture""}}");
+        return 0;
+    }
+}
+'@
+ Send-OrbitClick 649 123
+ Send-OrbitClick 748 285
+ Start-Sleep -Milliseconds 1700
+ Send-OrbitClick 250 390
+ Send-OrbitClick 250 390
+ Send-OrbitText 'orbit-test-code'
+ Send-OrbitClick 730 390
+ Start-Sleep -Milliseconds 1100
+ if(!(Test-Path "$folder\Orbit\profiles\claude\profile-*\.claude.json")){throw 'Hidden browser helper did not receive the pairing code'}
+ if(Test-Path $file){throw 'Account saved before review'}
+ Send-OrbitClick 595 545
  Send-OrbitClick 595 545
  New-Item -ItemType Directory "$folder\agy\bin","$folder\.gemini\antigravity-cli" | Out-Null
  '{"id_token_email":"test@example.com"}'|Set-Content -Encoding ASCII "$folder\.gemini\antigravity-cli\antigravity-oauth-token"
@@ -166,7 +198,7 @@ public class FakeUsage {
 }
 '@
  Send-OrbitClick 649 123
- Send-OrbitClick 748 352
+ Send-OrbitClick 590 352
  Send-OrbitClick 260 205
  Send-OrbitClick 730 545
  Start-Sleep -Milliseconds 500
@@ -176,7 +208,7 @@ public class FakeUsage {
  Start-Sleep -Milliseconds 600
  if(Test-Path $file){throw "Session changed after review"}
  Send-OrbitClick 595 545
- Send-OrbitClick 225 473
+ Send-OrbitClick 424 473
  Start-Sleep -Milliseconds 1500
  if(Test-Path $file){throw "No link before pairing review"}
  if(!(Test-Path "$folder\Orbit\profiles\agy\profile-*\.gemini\antigravity-cli\antigravity-oauth-token")){throw "Missing paired profile"}

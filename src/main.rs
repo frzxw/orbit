@@ -2,6 +2,8 @@
 #[cfg(any(windows, test))]
 mod accounts;
 mod billing;
+#[cfg(any(windows, test))]
+mod browser;
 mod catalog;
 #[cfg(windows)]
 mod cli;

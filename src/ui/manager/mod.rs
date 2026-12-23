@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod browser_login;
 mod calendar;
 mod capacity;
 mod connections;

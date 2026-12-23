@@ -103,6 +103,7 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
     let response = ui.place(
         r,
         TextEdit::singleline(s)
+            .password(id == "Authorization code")
             .id(key)
             .font(FontId::new(14., FontFamily::Name("regular".into())))
             .frame(Frame::NONE)
@@ -111,7 +112,11 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
             .min_size(r.size())
             .vertical_align(Align::Center)
             .desired_width(r.width())
-            .char_limit(if id == "Notes" { 600 } else { 160 }),
+            .char_limit(match id {
+                "Notes" => 600,
+                "Authorization code" => 4096,
+                _ => 160,
+            }),
     );
     if s.is_empty() && !response.has_focus() {
         fit(

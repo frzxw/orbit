@@ -12,6 +12,7 @@ pub(super) struct RemoteProfiles {
     host: String,
     name: String,
     pending: Option<Receiver<Outcome>>,
+    flow: Option<crate::browser::Flow>,
     status: Option<Outcome>,
 }
 
@@ -50,8 +51,18 @@ impl RemoteProfiles {
         self.pending = Some(rx);
         self.status = None;
         let ctx = ctx.clone();
+        let provider = crate::catalog::MONITORED[self.kind];
+        let (flow, worker) = crate::browser::channel(profile.target == "ssh");
+        let login = matches!(action, "login" | "setup");
+        if login {
+            self.flow = Some(flow);
+        }
         std::thread::spawn(move || {
-            let result = profile.apply(action).map(|()| action);
+            let result = if login {
+                crate::sign_in::host_login(&profile, action, provider, worker).map(|_| action)
+            } else {
+                profile.apply(action).map(|()| action)
+            };
             let _ = tx.send(result);
             ctx.request_repaint();
         });
@@ -61,16 +72,14 @@ impl RemoteProfiles {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => {
-                    text(&p, 148., 250., "Waiting for the host", 22., WHITE);
-                    fit(
-                        &p,
-                        148.,
-                        305.,
-                        688.,
-                        "Finish in the terminal or close it to cancel.",
-                        16.,
-                        GRAY,
-                    );
+                    if let Some(flow) = &mut self.flow {
+                        let provider = crate::catalog::MONITORED[self.kind];
+                        logos.paint(&p, provider, pos2(167., 174.), 26.);
+                        text(&p, 193., 174., provider, 18., WHITE);
+                        super::browser_login::show(ui, flow, provider, false);
+                    } else {
+                        text(&p, 148., 250., "Waiting for the host", 22., WHITE);
+                    }
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(250));
                     return false;
@@ -78,6 +87,7 @@ impl RemoteProfiles {
                 result => {
                     let status = result.unwrap_or(Err("The operation stopped. Try again."));
                     self.pending = None;
+                    self.flow = None;
                     if matches!(status, Ok("setup" | "login" | "forget")) {
                         self.select(target);
                     }
