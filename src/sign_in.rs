@@ -1,11 +1,5 @@
-//! The provider owns the terminal, browser and authorization code. Only the
-//! public identity crosses the worker boundary before the user confirms.
-use crate::{accounts, cli, profiles};
-use std::{
-    os::windows::process::CommandExt,
-    sync::mpsc,
-    time::{Duration, Instant},
-};
+//! Sign in with a provider-owned helper running without a terminal window.
+use crate::{accounts, browser::Worker, cli, profiles};
 
 pub type Identity = (String, Option<String>);
 type Result<T> = std::result::Result<T, &'static str>;
@@ -19,61 +13,59 @@ pub fn inspect(provider: &str, folder: &str) -> Result<Identity> {
     Ok((email.into(), profile["account"].as_str().map(str::to_owned)))
 }
 
-pub fn login(
-    provider: &str,
-    folder: &str,
-    pairing: bool,
-    stop: mpsc::Receiver<()>,
-) -> Result<Identity> {
-    let mut child = match provider {
-        "Codex" => cli::login(folder)?,
-        "Claude" | "Antigravity" => {
-            let kind = if provider == "Claude" {
-                "claude"
-            } else {
-                "agy"
-            };
-            if profiles::folder(kind, folder)?.is_none_or(|p| p.exists()) {
-                return Err("Choose a new profile for sign-in.");
+pub fn local_command(kind: &str, folder: &str, pair: bool) -> Result<std::process::Command> {
+    let mut command = profiles::command(kind, folder, true)?;
+    match kind {
+        "claude" => {
+            command.args(["auth", "login"]);
+        }
+        "agy" => {
+            command.arg("login");
+            if pair {
+                command.arg("--no-browser");
             }
-            let mut command = profiles::command(kind, folder, true)?;
-            if kind == "claude" {
-                command.args(["auth", "login"]);
-            } else {
-                command.arg("login");
-                if pairing {
-                    command.arg("--no-browser");
-                }
-            }
-            command
-                .creation_flags(0x10)
-                .spawn()
-                .map_err(|_| "Could not open the provider terminal.")?
+        }
+        "codex" => {
+            command.arg("login");
         }
         _ => return Err("Unsupported provider."),
-    };
-    let started = Instant::now();
-    loop {
-        if let Ok(Some(status)) = child.try_wait() {
-            if !status.success() {
-                return Err("Sign-in did not finish. Try again or use an existing session.");
-            }
-            return inspect(provider, folder);
-        }
-        let expired = started.elapsed() >= Duration::from_secs(600);
-        if expired
-            || !matches!(
-                stop.recv_timeout(Duration::from_millis(200)),
-                Err(mpsc::RecvTimeoutError::Timeout)
-            )
-        {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(if expired {
-                "Sign-in timed out. Start again for a new link."
-            } else {
-                "Sign-in cancelled. No account was linked."
-            });
-        }
     }
+    Ok(command)
+}
+
+pub fn login(provider: &str, folder: &str, pair: bool, worker: Worker) -> Result<Identity> {
+    let command = if provider == "Codex" {
+        cli::login(folder)?
+    } else {
+        let kind = crate::host_session::kind(provider)?;
+        if profiles::folder(kind, folder)?.is_none_or(|p| p.exists()) {
+            return Err("Choose a new profile for sign-in.");
+        }
+        local_command(kind, folder, pair)?
+    };
+    worker.run(command, provider)?;
+    inspect(provider, folder)
+}
+
+pub fn host_login(
+    host: &crate::remote::Profile,
+    action: &str,
+    provider: &str,
+    worker: Worker,
+) -> Result<Identity> {
+    let cmd = host.command(match action {
+        "setup" => "provision",
+        "pair" => "challenge",
+        _ => "browser",
+    })?;
+    worker.run(cmd, provider)?;
+    let data = crate::host_session::identity(host)?;
+    host.store(true)?;
+    Ok((
+        data["email"]
+            .as_str()
+            .ok_or("No account email in this session.")?
+            .into(),
+        data["account"].as_str().map(str::to_owned),
+    ))
 }

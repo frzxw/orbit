@@ -48,7 +48,17 @@ impl Profile {
     pub(crate) fn command(&self, action: &str) -> Result<Command> {
         if !matches!(
             action,
-            "setup" | "login" | "pair" | "check" | "open" | "models" | "identity" | "quota"
+            "setup"
+                | "login"
+                | "pair"
+                | "check"
+                | "open"
+                | "models"
+                | "identity"
+                | "quota"
+                | "browser"
+                | "provision"
+                | "challenge"
         ) {
             return Err("Unknown remote action.");
         }
@@ -221,13 +231,16 @@ impl Profile {
         if !matches!(action, "forget" | "setup" | "login" | "pair") {
             return Ok(());
         }
+        self.store(action != "forget")
+    }
+    pub(crate) fn store(&self, save: bool) -> Result<()> {
         let path = path()?;
         fs::create_dir_all(path.parent().ok_or(STORAGE)?).map_err(|_| STORAGE)?;
         let lock = fs::File::create(path.with_extension("lock")).map_err(|_| STORAGE)?;
         lock.try_lock().map_err(|_| STORAGE)?;
         let mut items = saved()?;
         items.retain(|p| p != self);
-        if action != "forget" {
+        if save {
             items.insert(0, self.clone());
         }
         let tmp = path.with_extension("tmp");
@@ -358,6 +371,36 @@ esac
             .unwrap();
             assert_eq!(run("login", kind, "default"), 46);
             assert!(home.join(format!("{kind}-login")).exists());
+        }
+        // The UI uses callback login locally and device pairing across SSH.
+        for (kind, native, paired) in [
+            ("codex", "login", "login --device-auth"),
+            ("claude", "auth login", "auth login"),
+            ("agy", "login", "login --no-browser"),
+        ] {
+            fs::write(
+                bin.join(kind),
+                r#"#!/bin/sh
+test "$BROWSER" = /bin/true || exit 1
+echo "$*"
+"#,
+            )
+            .unwrap();
+            for (target, action, expected) in [
+                ("wsl", "browser", native),
+                ("ssh", "browser", paired),
+                ("wsl", "challenge", paired),
+            ] {
+                let out = Command::new("/bin/sh")
+                    .args(["-c", SCRIPT, target, action, kind, "default"])
+                    .env_clear()
+                    .env("HOME", &home)
+                    .env("PATH", &bin)
+                    .output()
+                    .unwrap();
+                assert!(out.status.success());
+                assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), expected);
+            }
         }
         fs::remove_dir_all(home).unwrap();
     }

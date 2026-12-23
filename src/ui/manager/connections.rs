@@ -8,6 +8,8 @@ enum Action {
     Unlink,
     Open,
     Login(bool),
+    #[cfg(windows)]
+    ProfileLogin,
     Inspect,
     #[cfg(windows)]
     Host(&'static str),
@@ -17,6 +19,8 @@ enum Completed {
     Saved(Update),
     Review(String, Option<String>),
     Opened,
+    #[cfg(windows)]
+    SignedIn,
 }
 type Outcome = Result<Completed, &'static str>;
 #[derive(Default)]
@@ -50,8 +54,8 @@ pub(crate) struct Connections {
     saved_host: bool,
     confirm: bool,
     review: Option<(String, Option<String>)>,
-    stop: Option<mpsc::Sender<()>>,
-    pairing: bool,
+    #[cfg(windows)]
+    flow: Option<crate::browser::Flow>,
     note: Option<(&'static str, bool)>,
     progress: &'static str,
     job: Option<mpsc::Receiver<Outcome>>,
@@ -85,7 +89,10 @@ impl Connections {
             Err(_) => Err("The operation stopped. Try again."),
         };
         self.job = None;
-        self.stop = None;
+        #[cfg(windows)]
+        {
+            self.flow = None;
+        }
         match outcome {
             Ok(Completed::Saved(change)) => {
                 self.selected = None;
@@ -102,6 +109,12 @@ impl Connections {
             Ok(Completed::Review(email, id)) => {
                 self.review = Some((email, id));
                 self.note = None;
+                None
+            }
+            #[cfg(windows)]
+            Ok(Completed::SignedIn) => {
+                self.load_profiles();
+                self.note = Some(("Signed in. Open the profile to continue.", false));
                 None
             }
             Ok(Completed::Opened) => {
@@ -131,13 +144,11 @@ impl Connections {
             Action::Link => "Checking quota and linking the account…",
             Action::Unlink => "Unlinking the account…",
             Action::Open => "Opening CLI…",
-            Action::Login(pairing) => {
-                self.pairing = pairing;
-                "Waiting for sign-in in the provider terminal…"
-            }
+            Action::Login(true) => "Pair with code",
+            Action::Login(false) => "Waiting for browser sign-in…",
             #[cfg(windows)]
-            Action::Host("login" | "setup" | "pair") => {
-                "Finish signing in or close the terminal to cancel."
+            Action::ProfileLogin | Action::Host("login" | "setup" | "pair") => {
+                "Waiting for browser sign-in…"
             }
             #[cfg(windows)]
             Action::Host(_) => "Checking the selected host…",
@@ -163,10 +174,6 @@ impl Connections {
             }
             let folder = self.folder.trim().to_owned();
             let reviewed = self.review.clone();
-            let (stop, stopped) = mpsc::channel();
-            if matches!(action, Action::Login(_)) {
-                self.stop = Some(stop);
-            }
             let provider = name
                 .split_whitespace()
                 .next()
@@ -192,14 +199,30 @@ impl Connections {
                 } else {
                     None
                 };
+            let (flow, worker) = crate::browser::channel(
+                self.destination == 2
+                    || matches!(action, Action::Login(true) | Action::Host("pair")),
+            );
+            if matches!(
+                action,
+                Action::Login(_) | Action::ProfileLogin | Action::Host("login" | "setup" | "pair")
+            ) {
+                self.flow = Some(flow);
+            }
+            let id = self.profile.trim().to_string();
             let (tx, rx) = mpsc::channel();
             self.job = Some(rx);
             std::thread::spawn(move || {
                 let result = match action {
+                    Action::ProfileLogin => crate::host_session::kind(&provider)
+                        .and_then(|kind| crate::sign_in::local_command(kind, &id, false))
+                        .and_then(|command| worker.run(command, &provider))
+                        .map(|()| Completed::SignedIn),
                     Action::Host(action) => {
                         remote.as_ref().ok_or("Invalid profile").and_then(|host| {
                             if action != "identity" {
-                                host.apply(action)?;
+                                return crate::sign_in::host_login(host, action, &provider, worker)
+                                    .map(|(email, id)| Completed::Review(email, id));
                             }
                             let data = crate::host_session::identity(host)?;
                             Ok(Completed::Review(
@@ -209,10 +232,8 @@ impl Connections {
                         })
                     }
                     Action::Open => crate::cli::open(i, false).map(|_| Completed::Opened),
-                    Action::Login(pairing) => {
-                        crate::sign_in::login(&provider, &folder, pairing, stopped)
-                            .map(|(e, id)| Completed::Review(e, id))
-                    }
+                    Action::Login(pair) => crate::sign_in::login(&provider, &folder, pair, worker)
+                        .map(|(e, id)| Completed::Review(e, id)),
                     Action::Inspect => crate::sign_in::inspect(&provider, &folder)
                         .map(|(e, id)| Completed::Review(e, id)),
                     Action::Link | Action::Unlink => crate::accounts::change(
@@ -232,7 +253,18 @@ impl Connections {
         #[cfg(not(windows))]
         let _ = (i, name);
     }
-    pub(super) fn begin_link(&mut self, provider: &str, slot: usize) {
+    pub(super) fn connect(&mut self, provider: &str, slot: usize, demo: bool) {
+        self.begin_link(provider, slot);
+        #[cfg(windows)]
+        if self.destination != 0 {
+            // Never replace the default session when adding a second account.
+            self.host_id = format!("orbit-{}", chrono::Utc::now().timestamp_micros());
+            self.start(slot, Action::Host("login"), provider, demo);
+            return;
+        }
+        self.start(slot, Action::Login(false), provider, demo);
+    }
+    fn begin_link(&mut self, provider: &str, slot: usize) {
         self.active = true;
         self.adding = false;
         self.review = None;
@@ -488,6 +520,16 @@ impl Connections {
                     self.note = Some(("Select a profile or sign in first.", true));
                     return;
                 }
+                if login && self.kind < 3 {
+                    self.provider = crate::catalog::MONITORED[self.kind].into();
+                    self.start(
+                        0,
+                        Action::ProfileLogin,
+                        crate::catalog::MONITORED[self.kind],
+                        false,
+                    );
+                    return;
+                }
                 match crate::profiles::launch(kind, &id, login) {
                     Ok(()) => {
                         self.load_profiles();
@@ -510,6 +552,18 @@ impl Connections {
         } else {
             g.bottom
         };
+        #[cfg(windows)]
+        if let Some(flow) = &mut self.flow {
+            let name = self
+                .selected
+                .and_then(|i| names.get(i))
+                .unwrap_or(&self.provider);
+            let provider = name.split_whitespace().next().unwrap_or_default();
+            logos.paint(&p, name, pos2(172., 147.), 34.);
+            fit(&p, 203., 147., 632., name, 22., WHITE);
+            super::browser_login::show(ui, flow, provider, self.destination == 0);
+            return;
+        }
         if self.busy() {
             text(&p, 42., 657. + bottom, self.progress, 14., GRAY);
         } else if let Some((message, error)) = self.note {
@@ -542,7 +596,7 @@ impl Connections {
                 &p,
                 148.,
                 160.,
-                "Choose a provider, then select Windows, WSL2 or SSH.",
+                "Connect in your browser or choose an existing profile.",
                 14.,
                 GRAY,
             );
@@ -557,13 +611,18 @@ impl Connections {
                     if self.detected.contains(&name) {
                         "Detected"
                     } else {
-                        "Choose host"
+                        ""
                     },
                     14.,
                     GRAY,
                 );
-                if button(ui, area(683., y, 151., 44.), "Link account", FIELD, MINT) {
+                if button(ui, area(523., y, 148., 44.), "Options", FIELD, WHITE) {
                     self.begin_link(name, names.len());
+                    return;
+                }
+                if button(ui, area(683., y, 151., 44.), "Connect", MINT, BG) {
+                    self.connect(name, names.len(), demo);
+                    return;
                 }
             }
             p.hline(148.0..=836., 394., Stroke::new(1.0_f32, LINE));
@@ -624,48 +683,6 @@ impl Connections {
             logos.paint(&p, name, pos2(172., 147.), 34.);
             fit(&p, 203., 147., 632., name, 22., WHITE);
             let agy = name.starts_with("Antigravity");
-            if self.stop.is_some() {
-                text(&p, 148., 219., "Finish signing in", 22., WHITE);
-                let steps = if self.pairing {
-                    [
-                        "Open the link shown in the Antigravity terminal.",
-                        "Choose your Google account and approve the request.",
-                        "Paste the authorization code in that same terminal and press Enter.",
-                    ]
-                } else {
-                    [
-                        "Use the browser opened by the provider or follow the link in its terminal.",
-                        "Choose the account you want to link and approve the request.",
-                        "Return here to review the signed-in account.",
-                    ]
-                };
-                for (row, line) in steps.iter().enumerate() {
-                    let y = 283. + row as f32 * 54.;
-                    p.circle_filled(pos2(166., y), 17., FIELD);
-                    label(&p, 166., y, Align2::CENTER_CENTER, row + 1, 14., MINT);
-                    text(&p, 199., y, line, 15., WHITE);
-                }
-                text(
-                    &p,
-                    148.,
-                    460.,
-                    "Orbit never asks for your code. This step times out after 10 minutes.",
-                    14.,
-                    GRAY,
-                );
-                if (button(
-                    ui,
-                    area(650., 525., 186., 44.),
-                    "Cancel sign-in",
-                    FIELD,
-                    WHITE,
-                ) || ui.input(|i| i.key_pressed(Key::Escape)))
-                    && let Some(stop) = self.stop.take()
-                {
-                    let _ = stop.send(());
-                }
-                return;
-            }
             if let Some((email, workspace)) = &self.review {
                 text(&p, 148., 215., "Review account", 22., WHITE);
                 p.rect_filled(area(148., 254., 688., 122.), 20, SURFACE);
@@ -703,21 +720,6 @@ impl Connections {
             if !demo && !self.passive {
                 if self.busy() {
                     text(&p, 148., 235., "Checking account", 17., WHITE);
-                    if self.destination != 0 {
-                        fit(
-                            &p,
-                            148.,
-                            283.,
-                            688.,
-                            if self.destination == 1 {
-                                "Use your Windows browser. If it stays closed, open the link in the terminal."
-                            } else {
-                                "Open the link in the terminal and follow the provider’s instructions."
-                            },
-                            14.,
-                            GRAY,
-                        );
-                    }
                     return;
                 }
                 if let Some(dest) = segments(
@@ -788,7 +790,7 @@ impl Connections {
                     148.,
                     428.,
                     if agy {
-                        "Pair with an authorization code in the agy terminal or sign in through your browser."
+                        "Approve access in your browser and return to Orbit."
                     } else if codex {
                         "Sign in with ChatGPT in the browser. Your current Codex login stays active."
                     } else {
@@ -798,29 +800,27 @@ impl Connections {
                     GRAY,
                 );
                 if !self.busy() {
-                    let pair = agy
+                    if button(
+                        ui,
+                        area(148., 455., 187., 44.),
+                        if linked { "Sign in again" } else { "Connect" },
+                        FIELD,
+                        MINT,
+                    ) {
+                        self.confirm = false;
+                        self.start(i, Action::Login(false), name, demo);
+                        return;
+                    }
+                    if agy
                         && button(
                             ui,
-                            area(148., 455., 159., 44.),
+                            area(347., 455., 170., 44.),
                             "Pair with code",
-                            FIELD,
-                            MINT,
-                        );
-                    if pair
-                        || button(
-                            ui,
-                            area(if agy { 319. } else { 148. }, 455., 178., 44.),
-                            if linked {
-                                "Sign in again"
-                            } else {
-                                "Browser sign-in"
-                            },
                             FIELD,
                             WHITE,
                         )
                     {
-                        self.confirm = false;
-                        self.start(i, Action::Login(pair), name, demo);
+                        self.start(i, Action::Login(true), name, demo);
                         return;
                     }
                 } else {
@@ -864,22 +864,14 @@ impl Connections {
                         148.,
                         428.,
                         688.,
-                        if ssh {
-                            "Open the link in the terminal and follow the provider’s instructions."
-                        } else {
-                            "Use your Windows browser. If it stays closed, open the link in the terminal."
-                        },
+                        "Approve access in your browser and return to Orbit.",
                         14.,
                         GRAY,
                     );
                     if button(
                         ui,
                         area(148., 455., 187., 44.),
-                        if linked {
-                            "Sign in again"
-                        } else {
-                            "Browser sign-in"
-                        },
+                        if linked { "Sign in again" } else { "Connect" },
                         FIELD,
                         MINT,
                     ) {
@@ -890,7 +882,7 @@ impl Connections {
                         && (codex || agy)
                         && button(
                             ui,
-                            area(347., 455., 157., 44.),
+                            area(347., 455., 170., 44.),
                             "Pair with code",
                             FIELD,
                             WHITE,
@@ -1088,9 +1080,10 @@ impl Connections {
                 self.manage(i, name, demo);
                 #[cfg(windows)]
                 if self.destination != 0 {
-                    if self.saved_host {
-                        self.start(i, Action::Host("login"), name, demo);
+                    if !self.saved_host {
+                        self.host_id = format!("orbit-{}", chrono::Utc::now().timestamp_micros());
                     }
+                    self.start(i, Action::Host("login"), name, demo);
                 } else if crate::host_session::kind(
                     name.split_whitespace().next().unwrap_or_default(),
                 )

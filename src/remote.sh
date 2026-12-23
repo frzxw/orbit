@@ -17,7 +17,7 @@ case "$provider" in
     *) exit 70 ;;
 esac
 if ! command -v "$provider" >/dev/null; then
-    [ "$action" = setup ] || exit 41
+    [ "$action" = setup ] || [ "$action" = provision ] || exit 41
     command -v curl >/dev/null && command -v "$interpreter" >/dev/null || exit 43
     printf 'Installing %s from %s\n' "$provider" "$url"
     installer=$(mktemp) || exit 44
@@ -28,9 +28,17 @@ if ! command -v "$provider" >/dev/null; then
     trap - EXIT
     command -v "$provider" >/dev/null || exit 44
 fi
+if [ "$action" = challenge ]; then
+    action=browser
+    manual=1
+else
+    manual=0
+fi
 if [ "$profile" != default ]; then
     dir="$HOME/.local/share/Orbit/profiles/$provider/profile-$profile"
-    if [ "$action" = setup ] || [ "$action" = login ] || [ "$action" = pair ]; then mkdir -p "$dir" || exit 45; fi
+    case "$action" in
+        setup|login|pair|browser|provision) mkdir -p "$dir" || exit 45 ;;
+    esac
     [ -d "$dir" ] || exit 42
     case "$provider" in
         codex) export CODEX_HOME="$dir" ;;
@@ -58,6 +66,26 @@ sys.exit(1 if expires is not None and expires <= time.time()*1000 else 0)' "$cre
         agy) agy login --status ;;
     esac
 }
+# Orbit reads the provider URL and displays any pairing challenge in its own window.
+# Keep stdin open for the provider. A successful exit is followed by identity review.
+if [ "$action" = provision ]; then
+    if signed_in >/dev/null 2>&1; then exit 0; fi
+    action=browser
+fi
+if [ "$action" = browser ]; then
+    export BROWSER=/bin/true NO_COLOR=1 TERM=dumb
+    if [ "$0" = ssh ]; then manual=1; fi
+    case "$provider" in
+        codex)
+            if [ "$manual" = 1 ]; then run_codex login --device-auth
+            else run_codex login; fi ;;
+        claude) exec claude auth login ;;
+        agy)
+            if [ "$manual" = 1 ]; then exec agy login --no-browser
+            else exec agy login; fi ;;
+    esac
+    exit $?
+fi
 if [ "$action" = identity ] || [ "$action" = quota ]; then
     command -v python3 >/dev/null || exit 47
     exec python3 -I - "$provider" "$action" <<'SESSION'

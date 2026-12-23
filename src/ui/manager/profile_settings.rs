@@ -26,7 +26,7 @@ impl CliStatus {
 }
 
 #[cfg(windows)]
-pub(super) fn setup_guide(url: &'static str) -> bool {
+pub(super) fn setup_guide(url: &str) -> bool {
     use windows_sys::{Win32::UI::Shell::ShellExecuteW, core::w};
     let url: Vec<u16> = url.encode_utf16().chain([0]).collect();
     // SAFETY: the fixed settings URI or HTTPS URL and verb are null-terminated and live through the call.
@@ -123,13 +123,13 @@ impl Manager {
                 && button(
                     ui,
                     area(end - 332., cy - 22., 148., 44.),
-                    "Link account",
+                    "Connect",
                     FIELD,
                     WHITE,
                 )
             {
                 self.settings_open = false;
-                self.connections.begin_link(name, account_count);
+                self.connections.connect(name, account_count, demo);
             }
             #[cfg(windows)]
             if !installed
