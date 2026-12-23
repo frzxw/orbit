@@ -45,16 +45,27 @@ impl Profile {
     pub fn models(&self) -> Result<Vec<String>> {
         crate::inventory::command_models(&mut self.command("models")?)
     }
-    fn command(&self, action: &str) -> Result<Command> {
-        if !matches!(action, "setup" | "check" | "open" | "models") {
+    pub(crate) fn command(&self, action: &str) -> Result<Command> {
+        if !matches!(
+            action,
+            "setup" | "login" | "pair" | "check" | "open" | "models" | "identity" | "quota"
+        ) {
             return Err("Unknown remote action.");
+        }
+        if action == "pair" && self.provider == "claude" {
+            return Err("Use browser sign-in for Claude.");
         }
         if &Self::new(&self.target, &self.host, &self.provider, &self.name)? != self {
             return Err("Invalid profile");
         }
         let (exe, mut args) = terminal::arguments(&self.target, &self.host)?;
-        let interactive = matches!(action, "setup" | "open");
-        let script = SCRIPT.replace("\r\n", "\n");
+        let interactive = matches!(action, "setup" | "login" | "pair" | "open");
+        let script = if matches!(action, "identity" | "quota") {
+            SCRIPT.replace("# READ_SESSION", include_str!("remote_session.py"))
+        } else {
+            SCRIPT.to_string()
+        }
+        .replace("\r\n", "\n");
         if self.target == "ssh" {
             // SSH joins command arguments before the server shell parses them.
             // The script is fixed and all three arguments are single allowlisted words.
@@ -84,7 +95,7 @@ impl Profile {
             }
             let quoted = script.replace('\'', "'\\''");
             args.push(format!(
-                "sh -c '{quoted}' orbit {action} {} {}",
+                "sh -c '{quoted}' ssh {action} {} {}",
                 self.provider, self.name
             ));
         } else {
@@ -94,7 +105,7 @@ impl Profile {
                     "sh",
                     "-c",
                     &script,
-                    "orbit",
+                    "wsl",
                     action,
                     &self.provider,
                     &self.name,
@@ -161,7 +172,7 @@ impl Profile {
             Some(46) if action != "open" => Ok(()),
             Some(0) if action == "open" => Ok(()),
             Some(41) => Err("CLI missing on this host. Choose Set up."),
-            Some(42) => Err("Sign-in required. Choose Set up and finish in the terminal."),
+            Some(42) => Err("Sign-in required. Choose Sign in again."),
             Some(43) => Err("Install curl and Bash on this host first."),
             Some(44) => Err("Installation failed. Check network access and disk space."),
             Some(45) => Err("Cannot create the profile directory."),
@@ -194,6 +205,12 @@ pub fn saved() -> Result<Vec<Profile>> {
 }
 impl Profile {
     pub fn apply(&self, action: &str) -> Result<()> {
+        if !matches!(
+            action,
+            "check" | "setup" | "login" | "pair" | "forget" | "open"
+        ) {
+            return Err("Unknown remote action.");
+        }
         #[cfg(windows)]
         if action == "open" {
             return self.open_terminal();
@@ -201,7 +218,7 @@ impl Profile {
         if action != "forget" {
             self.run(action)?;
         }
-        if !matches!(action, "forget" | "setup") {
+        if !matches!(action, "forget" | "setup" | "login" | "pair") {
             return Ok(());
         }
         let path = path()?;
@@ -210,7 +227,7 @@ impl Profile {
         lock.try_lock().map_err(|_| STORAGE)?;
         let mut items = saved()?;
         items.retain(|p| p != self);
-        if action == "setup" {
+        if action != "forget" {
             items.insert(0, self.clone());
         }
         let tmp = path.with_extension("tmp");
@@ -246,7 +263,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(args.contains(&"BatchMode=yes"));
         assert!(args.contains(&"StrictHostKeyChecking=yes"));
-        assert!(args.last().unwrap().ends_with(" orbit check codex team_2"));
+        assert!(args.last().unwrap().ends_with(" ssh check codex team_2"));
         assert_eq!(
             Profile::new("wsl", "", "agy", "default").unwrap().host,
             "default"
@@ -296,7 +313,7 @@ cat > "$HOME/.local/bin/codex" <<'TOOL'
 test -z "$OPENAI_API_KEY" || exit 1
 case "$*" in
   *"login status") test -f "$CODEX_HOME/ready" ;;
-  *"login --device-auth") touch "$CODEX_HOME/ready" ;;
+  *"login --device-auth") echo fresh > "$CODEX_HOME/ready" ;;
   *) test -f "$CODEX_HOME/ready" ;;
 esac
 TOOL
@@ -308,6 +325,10 @@ END
         fs::set_permissions(curl, fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(run("setup", "codex", "work"), 46);
         assert_eq!(run("check", "codex", "work"), 46);
+        let ready = home.join(".local/share/Orbit/profiles/codex/profile-work/ready");
+        fs::write(&ready, "stale").unwrap();
+        assert_eq!(run("login", "codex", "work"), 46);
+        assert_eq!(fs::read_to_string(ready).unwrap(), "fresh\n");
         assert_eq!(run("check", "codex", "personal"), 42);
         assert_eq!(run("open", "codex", "work"), 0);
         // A login process returning zero still needs a positive status check.
@@ -316,6 +337,27 @@ END
             fs::write(&path, format!("#!/bin/sh\ntest \"$*\" != \"{status}\"\n")).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!(run("setup", kind, "work"), 42);
+        }
+        for (kind, login, status) in [
+            ("claude", "auth login", "auth status"),
+            ("agy", "login --no-browser", "login --status"),
+        ] {
+            let path = bin.join(kind);
+            fs::write(
+                &path,
+                format!(
+                    r#"#!/bin/sh
+case "$*" in
+    "{status}") exit 0 ;;
+    "{login}") echo fresh > "$HOME/{kind}-login" ;;
+    *) exit 1 ;;
+esac
+"#
+                ),
+            )
+            .unwrap();
+            assert_eq!(run("login", kind, "default"), 46);
+            assert!(home.join(format!("{kind}-login")).exists());
         }
         fs::remove_dir_all(home).unwrap();
     }

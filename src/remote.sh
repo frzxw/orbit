@@ -30,7 +30,7 @@ if ! command -v "$provider" >/dev/null; then
 fi
 if [ "$profile" != default ]; then
     dir="$HOME/.local/share/Orbit/profiles/$provider/profile-$profile"
-    if [ "$action" = setup ]; then mkdir -p "$dir" || exit 45; fi
+    if [ "$action" = setup ] || [ "$action" = login ] || [ "$action" = pair ]; then mkdir -p "$dir" || exit 45; fi
     [ -d "$dir" ] || exit 42
     case "$provider" in
         codex) export CODEX_HOME="$dir" ;;
@@ -45,16 +45,50 @@ run_codex() {
 signed_in() {
     case "$provider" in
         codex) run_codex login status ;;
-        claude) claude auth status ;;
+        claude)
+            claude auth status || return 1
+            # The CLI may report an account even after its access token expired.
+            credentials="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"
+            if [ -f "$credentials" ] && command -v python3 >/dev/null; then
+                python3 -I -c 'import json,sys,time
+with open(sys.argv[1]) as f:
+    expires=json.load(f).get("claudeAiOauth",{}).get("expiresAt")
+sys.exit(1 if expires is not None and expires <= time.time()*1000 else 0)' "$credentials"
+            fi ;;
         agy) agy login --status ;;
     esac
 }
-if ! signed_in >/dev/null 2>&1; then
-    [ "$action" = setup ] || exit 42
+if [ "$action" = identity ] || [ "$action" = quota ]; then
+    command -v python3 >/dev/null || exit 47
+    exec python3 -I - "$provider" "$action" <<'SESSION'
+# READ_SESSION
+SESSION
+fi
+if [ "$action" = login ] || [ "$action" = pair ] || ! signed_in >/dev/null 2>&1; then
+    [ "$action" = setup ] || [ "$action" = login ] || [ "$action" = pair ] || exit 42
+    # WSL owns the CLI and callback. Only the browser runs on Windows.
+    if [ "$0" = wsl ] && [ -x /mnt/c/Windows/explorer.exe ]; then
+        browser=$(mktemp -d) || exit 45
+        trap 'rm -f "$browser/xdg-open"; rmdir "$browser"' EXIT
+        cat > "$browser/xdg-open" <<'OPEN'
+#!/bin/sh
+case "$1" in
+    https://claude.ai/*|https://claude.com/cai/oauth/*|https://platform.claude.com/*|https://auth.openai.com/*|https://accounts.google.com/*|https://antigravity.google/*)
+        exec /mnt/c/Windows/explorer.exe "$1" ;;
+    *) exit 1 ;;
+esac
+OPEN
+        chmod 700 "$browser/xdg-open"
+        export BROWSER="$browser/xdg-open" PATH="$browser:$PATH"
+    fi
     case "$provider" in
-        codex) run_codex login --device-auth || exit 42 ;;
+        codex)
+            if [ "$0" = wsl ] && [ "$action" != pair ]; then run_codex login || exit 42
+            else run_codex login --device-auth || exit 42; fi ;;
         claude) claude auth login || exit 42 ;;
-        agy) agy login --no-browser || exit 42 ;;
+        agy)
+            if [ "$0" = wsl ] && [ "$action" != pair ]; then agy login || exit 42
+            else agy login --no-browser || exit 42; fi ;;
     esac
     signed_in >/dev/null 2>&1 || exit 42
 fi
