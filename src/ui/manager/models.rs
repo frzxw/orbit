@@ -5,7 +5,7 @@ type ResultList = Result<Vec<String>, &'static str>;
 #[derive(Default)]
 pub(super) struct Models {
     query: String,
-    page: usize,
+    anchor: usize,
     picking: bool,
     found: Vec<String>,
     source: String,
@@ -80,20 +80,22 @@ impl Models {
     }
     pub fn show(&mut self, ui: &mut Ui, entry: &mut Entry, logos: &Logos) -> bool {
         let p = ui.painter().clone();
-        if button(ui, area(148., 85., 110., 44.), "Back", FIELD, WHITE)
+        let mut g = Grid::new(ui.ctx().content_rect().size(), 54.);
+        g.rows -= 1; // Five model choices fit above the form actions at base height.
+        if button(ui, area(148., 85. + g.top, 110., 44.), "Back", FIELD, WHITE)
             || ui.input(|i| i.key_pressed(Key::Escape))
         {
             if !self.picking {
                 return true;
             }
             self.picking = false;
-            self.page = 0;
+            self.anchor = 0;
             return false;
         }
-        text(&p, 280., 107., "Models", 26., WHITE);
+        text(&p, 280., 107. + g.top, "Models", 26., WHITE);
         let s = &mut entry.record;
-        logos.paint(&p, &s.provider, pos2(164., 172.), 26.);
-        fit(&p, 190., 172., 640., &s.name(), 17., WHITE);
+        logos.paint(&p, &s.provider, pos2(164., 172. + g.top), 26.);
+        fit(&p, 190., 172. + g.top, 640., &s.name(), 17., WHITE);
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => ui
@@ -119,7 +121,7 @@ impl Models {
             text(
                 &p,
                 148.,
-                253.,
+                253. + g.top,
                 "Choose a profile for this account. Check the identity before saving.",
                 15.,
                 WHITE,
@@ -128,14 +130,14 @@ impl Models {
             && self.pending.is_none()
             && button(
                 ui,
-                area(622., 85., 214., 44.),
+                area(622., 85. + g.top, 214., 44.),
                 "Remote profiles",
                 FIELD,
                 MINT,
             )
         {
             self.picking = true;
-            self.page = 0;
+            self.anchor = 0;
             return false;
         }
         if !self.picking {
@@ -155,7 +157,7 @@ impl Models {
             fit(
                 &p,
                 148.,
-                217.,
+                217. + g.top,
                 688.,
                 self.error.unwrap_or(hint),
                 14.,
@@ -163,28 +165,34 @@ impl Models {
             );
             if input(
                 ui,
-                area(148., 247., 530., 46.),
+                area(148., 247. + g.top, 530., 46.),
                 "Search",
                 &mut self.query,
                 "Find or add a model",
             ) {
-                self.page = 0;
+                self.anchor = 0;
                 items = self.choices(s);
             }
             let id = self.query.trim();
             if !id.is_empty()
                 && id.len() <= 128
                 && !s.models.iter().any(|m| m == id)
-                && button(ui, area(690., 247., 146., 46.), "Add model", FIELD, MINT)
+                && button(
+                    ui,
+                    area(690., 247. + g.top, 146., 46.),
+                    "Add model",
+                    FIELD,
+                    MINT,
+                )
             {
                 Self::toggle(&mut s.models, id);
                 self.query.clear();
-                self.page = 0;
+                self.anchor = 0;
                 return false;
             }
         }
-        let pages = items.len().div_ceil(5).max(1);
-        self.page = self.page.min(pages - 1);
+        let pages = items.len().div_ceil(g.rows).max(1);
+        let page = g.page(&mut self.anchor, items.len());
         if items.is_empty() {
             text(
                 &p,
@@ -199,8 +207,8 @@ impl Models {
                 GRAY,
             );
         }
-        for (i, id) in items.iter().enumerate().skip(self.page * 5).take(5) {
-            let r = area(148., 313. + 54. * (i % 5) as f32, 688., 48.);
+        for (i, id) in items.iter().enumerate().skip(page * g.rows).take(g.rows) {
+            let r = area(148., 313. + g.top + 54. * (i % g.rows) as f32, 688., 48.);
             let selected = !self.picking && s.models.contains(id);
             if button(ui, r, "", if selected { SURFACE } else { FIELD }, WHITE) {
                 #[cfg(windows)]
@@ -208,7 +216,7 @@ impl Models {
                     let host = self.hosts[i].clone();
                     self.picking = false;
                     self.query.clear();
-                    self.page = 0;
+                    self.anchor = 0;
                     self.fetch(ui.ctx(), id.clone(), move || host.models());
                     return false;
                 }
@@ -232,33 +240,41 @@ impl Models {
             );
         }
         if pages > 1 {
-            if button(ui, area(659., 588., 44., 44.), "‹", FIELD, WHITE) {
-                self.page = self.page.saturating_sub(1);
+            if button(ui, area(659., 588. + g.bottom, 44., 44.), "‹", FIELD, WHITE) {
+                self.anchor = page.saturating_sub(1) * g.rows;
             }
             label(
                 &p,
                 749.,
-                610.,
+                610. + g.bottom,
                 Align2::CENTER_CENTER,
-                format!("{} / {pages}", self.page + 1),
+                format!("{} / {pages}", page + 1),
                 14.,
                 WHITE,
             );
-            if button(ui, area(792., 588., 44., 44.), "›", FIELD, WHITE) {
-                self.page = (self.page + 1).min(pages - 1);
+            if button(ui, area(792., 588. + g.bottom, 44., 44.), "›", FIELD, WHITE) {
+                self.anchor = (page + 1).min(pages - 1) * g.rows;
             }
         }
         if !self.picking {
             fit(
                 &p,
                 148.,
-                609.,
+                609. + g.bottom,
                 490.,
                 "Return to the form and save the plan to keep changes.",
                 14.,
                 GRAY,
             );
-            fit(&p, 148., 651., 688., &self.source, 13., PERIWINKLE);
+            fit(
+                &p,
+                148.,
+                651. + g.bottom,
+                688.,
+                &self.source,
+                13.,
+                PERIWINKLE,
+            );
         }
         false
     }

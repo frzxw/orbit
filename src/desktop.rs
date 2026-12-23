@@ -104,8 +104,11 @@ impl Surface {
             }
         }
     }
-    fn buffer(&mut self) -> BufferMutRef<'_> {
-        let (w, h) = (self.size.cx as usize, self.size.cy as usize);
+    fn buffer(&mut self, visible_height: i32) -> BufferMutRef<'_> {
+        let (w, h) = (
+            self.size.cx as usize,
+            visible_height.min(self.size.cy) as usize,
+        );
         // SAFETY: one mutable borrow for the exact DIB allocation, never retained by the renderer.
         let pixels = unsafe { std::slice::from_raw_parts_mut(self.bits, w * h) };
         pixels.fill([0; 4]);
@@ -379,31 +382,43 @@ pub fn run() {
                 } else {
                     logical * scale
                 };
+                if layout.drag.is_some() {
+                    // Reuse a small amount of spare space while the pointer moves.
+                    allocation = layout::drag_buffer(allocation, available);
+                }
                 if transition.is_some()
                     && let Some(old) = surface.as_ref()
                 {
                     allocation = allocation.max(egui::vec2(old.size.cx as f32, old.size.cy as f32));
                 }
-                surface = Some(Surface::new(SIZE {
+                let size = SIZE {
                     cx: allocation.x.round() as i32,
                     cy: allocation.y.round() as i32,
-                }));
-                SetWindowPos(
-                    hwnd,
-                    if app.managing {
-                        HWND_NOTOPMOST
-                    } else {
-                        HWND_TOPMOST
-                    },
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
+                };
+                if surface
+                    .as_ref()
+                    .is_none_or(|s| s.size.cx != size.cx || s.size.cy != size.cy)
+                {
+                    surface = Some(Surface::new(size));
+                }
+                if layout.drag.is_none() {
+                    SetWindowPos(
+                        hwnd,
+                        if app.managing {
+                            HWND_NOTOPMOST
+                        } else {
+                            HWND_TOPMOST
+                        },
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
+                    input.events.push(Event::PointerGone);
+                    next = Instant::now();
+                }
                 dimensions = Some(bounds);
-                input.events.push(Event::PointerGone);
-                next = Instant::now();
             }
             let surface = surface
                 .as_mut()
@@ -571,7 +586,7 @@ pub fn run() {
                 {
                     automatic.manual_collapse();
                 }
-                let mut size = if resize.is_some() {
+                let mut size = if resize.is_some() || layout.drag.is_some() {
                     SIZE {
                         cx: window.x as i32,
                         cy: window.y as i32,
@@ -604,7 +619,7 @@ pub fn run() {
                 }
                 let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
                 renderer.render(
-                    &mut surface.buffer(),
+                    &mut surface.buffer(size.cy),
                     &jobs,
                     &out.textures_delta,
                     out.pixels_per_point,
@@ -644,7 +659,11 @@ pub fn run() {
                     first = false;
                 }
                 next = now
-                    + if transition.is_some() || resize.is_some() || rail.moving() {
+                    + if transition.is_some()
+                        || resize.is_some()
+                        || layout.drag.is_some()
+                        || rail.moving()
+                    {
                         pacer.period
                     } else {
                         root.repaint_delay
@@ -765,6 +784,7 @@ pub fn run() {
             }
             if layout.drag.is_some() && GetCapture() != hwnd {
                 layout.drag = None;
+                dimensions = None;
             }
             if app.managing
                 && resize.is_none()
@@ -796,6 +816,7 @@ pub fn run() {
                         layout.resize(cursor, available, dpi);
                         if message.message == WM_LBUTTONUP {
                             layout.drag = None;
+                            dimensions = None;
                             ReleaseCapture();
                         }
                     } else if message.message == WM_LBUTTONDOWN {

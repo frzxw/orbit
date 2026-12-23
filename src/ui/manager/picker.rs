@@ -45,7 +45,7 @@ pub(super) struct Picker {
     visible_count: usize,
     prices: Vec<Option<u64>>,
     annual: bool,
-    page: usize,
+    anchor: usize,
     query: String,
     metered: bool,
     selected_currency: String,
@@ -160,7 +160,7 @@ impl Picker {
             annual,
             field,
             options,
-            page: 0,
+            anchor: 0,
             query: String::new(),
             selected_currency: s.currency.clone(),
             metered: s.provider.trim().eq_ignore_ascii_case("InstaBox"),
@@ -179,11 +179,21 @@ impl Picker {
     }
     pub fn show(&mut self, ui: &mut Ui, logos: &Logos) -> Option<Option<String>> {
         let p = ui.painter().clone();
-        text(&p, 148., 110., self.field.title(), 28., WHITE);
+        let currency = self.field == Field::Currency;
+        let mut g = Grid::new(
+            ui.ctx().content_rect().size(),
+            if currency { 55. } else { 61. },
+        );
+        g.rows = if currency {
+            (g.rows + 1) * 5
+        } else {
+            g.rows * 2
+        };
+        text(&p, 148., 110. + g.top, self.field.title(), 28., WHITE);
         text(
             &p,
             148.,
-            154.,
+            154. + g.top,
             match self.field {
                 Field::Plan | Field::Price if self.metered => {
                     "Base fees only. Enter the invoice total to include usage."
@@ -202,11 +212,11 @@ impl Picker {
             14.,
             GRAY,
         );
-        let currency = self.field == Field::Currency;
+
         if (self.field == Field::Provider || currency)
             && input(
                 ui,
-                area(486., 88., 350., 44.),
+                area(486., 88. + g.top, 350., 44.),
                 "Find provider",
                 &mut self.query,
                 if currency {
@@ -216,29 +226,31 @@ impl Picker {
                 },
             )
         {
-            self.page = 0;
+            self.anchor = 0;
         }
+        let mut anchor = self.anchor;
         let matches = self.matches();
         let total = matches.clone().count();
         if self.field == Field::Provider && total == 0 {
             text(
                 &p,
                 148.,
-                218.,
+                218. + g.top,
                 "No matches. Enter a custom provider in the form.",
                 15.,
                 WHITE,
             );
         }
         if currency && total == 0 {
-            text(&p, 148., 218., "No matching currency", 15., GRAY);
+            text(&p, 148., 218. + g.top, "No matching currency", 15., GRAY);
         }
-        let size = if currency { 35 } else { 12 };
-        for (i, value) in matches.skip(self.page * size).take(size).enumerate() {
+        let size = g.rows;
+        let page = g.page(&mut anchor, total);
+        for (i, value) in matches.skip(page * size).take(size).enumerate() {
             if currency {
                 let r = area(
                     148. + 140. * (i % 5) as f32,
-                    190. + 55. * (i / 5) as f32,
+                    190. + g.top + 55. * (i / 5) as f32,
                     128.,
                     46.,
                 );
@@ -254,7 +266,7 @@ impl Picker {
             }
             let r = area(
                 148. + 350. * (i % 2) as f32,
-                190. + 61. * (i / 2) as f32,
+                190. + g.top + 61. * (i / 2) as f32,
                 338.,
                 48.,
             );
@@ -281,7 +293,7 @@ impl Picker {
                     if live { MINT } else { GRAY },
                 );
             }
-            if let Some(Some(cents)) = self.prices.get(self.page * 12 + i) {
+            if let Some(Some(cents)) = self.prices.get(page * size + i) {
                 width -= 90.;
                 label(
                     &p,
@@ -303,28 +315,43 @@ impl Picker {
                 WHITE,
             );
         }
+        self.anchor = anchor;
         if total > size {
             label(
                 &p,
                 492.,
-                612.,
+                612. + g.bottom,
                 Align2::CENTER_CENTER,
-                format!("{} / {}", self.page + 1, total.div_ceil(size)),
+                format!("{} / {}", page + 1, total.div_ceil(size)),
                 14.,
                 GRAY,
             );
         }
-        if self.page > 0 && button(ui, area(148., 590., 110., 44.), "Previous", FIELD, WHITE) {
-            self.page -= 1
-        }
-        if (self.page + 1) * size < total
-            && button(ui, area(270., 590., 100., 44.), "Next", FIELD, WHITE)
+        if page > 0
+            && button(
+                ui,
+                area(148., 590. + g.bottom, 110., 44.),
+                "Previous",
+                FIELD,
+                WHITE,
+            )
         {
-            self.page += 1
+            self.anchor = (page - 1) * size
+        }
+        if (page + 1) * size < total
+            && button(
+                ui,
+                area(270., 590. + g.bottom, 100., 44.),
+                "Next",
+                FIELD,
+                WHITE,
+            )
+        {
+            self.anchor = (page + 1) * size
         }
         if button(
             ui,
-            area(710., 590., 126., 44.),
+            area(710., 590. + g.bottom, 126., 44.),
             if currency { "Back" } else { "Back to form" },
             FIELD,
             WHITE,

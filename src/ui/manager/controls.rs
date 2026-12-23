@@ -213,9 +213,9 @@ pub(in crate::ui) fn segments(
     changed
 }
 
-pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize, g: Grid) {
+pub(super) fn pager(ui: &mut Ui, anchor: &mut usize, total: usize, g: Grid) -> usize {
     let pages = total.div_ceil(g.rows).max(1);
-    *page = (*page).min(pages - 1);
+    let page = g.page(anchor, total);
     if pages > 1 {
         if button(
             ui,
@@ -224,14 +224,14 @@ pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize, g: Grid) {
             FIELD,
             WHITE,
         ) {
-            *page = page.saturating_sub(1);
+            *anchor = page.saturating_sub(1) * g.rows;
         }
         label(
             ui.painter(),
             855.5 + g.x,
             660. + g.bottom,
             Align2::CENTER_CENTER,
-            format!("{} / {pages}", *page + 1),
+            format!("{} / {pages}", page + 1),
             13.,
             WHITE,
         );
@@ -242,7 +242,8 @@ pub(super) fn pager(ui: &mut Ui, page: &mut usize, total: usize, g: Grid) {
             FIELD,
             WHITE,
         ) {
-            *page = (*page + 1).min(pages - 1);
+            *anchor = (page + 1).min(pages - 1) * g.rows;
         }
     }
+    g.page(anchor, total) * g.rows
 }
