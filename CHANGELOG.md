@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+Choose Windows, WSL2 or SSH when linking Codex, Claude Code or Antigravity. The linked host handles quota checks, model discovery and CLI launches. Remote quota checks require Python 3 on the destination. Existing links stay unchanged until you verify a new destination.
+
+Use **Sign in again** to start a new browser session when the CLI still reports an expired login as active. Codex and Antigravity also support code pairing in WSL2.
+
 ## [0.5.0](https://github.com/frzxw/orbit/releases/tag/v0.5.0)
 
 Choose **Settings → Notifications** on Windows to test desktop delivery. Orbit uses its app icon, groups simultaneous events and keeps email addresses out of banners. Choose sound or silent delivery, quota events, low quota warnings, renewal reminders and sign-in notices.
