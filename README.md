@@ -96,9 +96,13 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 The following connection, profile and widget instructions apply to Windows.
 
-**Accounts → Add account** lists Codex, Claude and Antigravity. These providers support live quota checks across multiple Windows profiles. Selecting a detected provider opens a review of its default local session. Choose **Back** to use another profile. Choose which sessions to link. To record a bill without signing in, select **Add subscription**.
+Choose **Accounts → Add account → Link account**, or **Manage** beside an existing account. Select **Windows**, **WSL2** or **SSH**. The provider CLI only needs to be installed on the selected host.
 
-Use **Link account** for a new connection or **Manage** for an existing one. Select **Check session** to review an existing identity or **Browser sign-in** to start a separate profile. Review the email and workspace before choosing **Verify and link**. Orbit checks quota before saving. Use only your own trusted local CLI profiles.
+For example, if Claude Code runs in Ubuntu, select **WSL2**, enter `Ubuntu` and keep the profile name `default`. Choose **Check session**. If the session has expired, choose **Sign in again** and approve access in the browser. Follow any code prompt in the provider terminal. Check the email and workspace, then select **Verify and link**. Orbit checks quota before saving the destination. **Open CLI** and model discovery use the linked host.
+
+WSL2 and SSH quota links need Python 3 and file-backed credentials on the Linux host. Orbit runs usage checks there and receives account details and filtered results. Remote access tokens stay on the host. A named profile keeps a separate login. Signing in again can change the active account in that profile. For an SSH server, open the link shown in the terminal. For WSL2, use **Pair with code** if browser callbacks fail with Codex or Antigravity.
+
+### Local Windows profiles
 
 - **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Browser sign-in** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
@@ -114,7 +118,7 @@ A quota connection alone cannot sign you into Codex. Each account needs a matchi
 
 Open **Accounts → Add account → Remote profile**. Choose SSH or WSL2, enter the Linux host or distribution and select Codex, Claude or Antigravity. Use `default` for an existing login or choose a profile name for a separate session.
 
-**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Remote profiles do not add quota rows. [Remote commands and requirements](docs/cli.md#remote-profiles)
+**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Saving a shortcut alone leaves quota tracking off. Use **Link account** to enable it. [Remote commands and requirements](docs/cli.md#remote-profiles)
 
 ![Orbit remote profile setup](docs/remote.png)
 
@@ -181,7 +185,7 @@ Escape collapses the widget. Click the strip to expand it. Choose **Manage** to 
 
 The Windows screenshots use fictional accounts. The widget runs in passive mode with example cached readings.
 
-Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no model prompts. Orbit checks Claude at most once every five minutes and other providers every 30 seconds by default, with up to three requests at a time. This is polling. Providers can delay updates. Rate limits pause checks for the affected account. Orbit respects the provider’s retry time across restarts. Choose **Settings → Usage** for a five-minute interval or adaptive mode. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
+Orbit runs HTTPS requests and CLI usage commands on the linked host. It sends no model prompts. Orbit checks Claude at most once every five minutes and other providers every 30 seconds by default, with up to three requests at a time. This is polling. Providers can delay updates. Rate limits pause checks for the affected account. Orbit respects the provider’s retry time across restarts. Choose **Settings → Usage** for a five-minute interval or adaptive mode. Adaptive updates run every 90 seconds when open and every five minutes when compact. Manual refresh has a 30-second cooldown. Providers may throttle requests or change their interfaces. Passive mode reads optional local usage files. Cached data can be stale. If a live refresh fails temporarily, the widget labels retained readings **Last known**. A dash means no reading is available.
 
 ### Windows launch options
 
@@ -193,7 +197,7 @@ Orbit uses Windows HTTPS requests and local CLI usage commands. It sends no mode
 | `--demo` | Use sample data without provider calls |
 | `--passive` | Read local quota cache only, disable linking and CLI launch |
 | `--check` | Query linked accounts and print status and available plans |
-| `--check-cli` | Check linked Windows sessions and CLI availability without launching interactive terminals |
+| `--check-cli` | Check linked sessions and CLI availability without launching interactive terminals |
 
 Run diagnostics separately. They take precedence over UI options.
 
@@ -202,9 +206,9 @@ Run diagnostics separately. They take precedence over UI options.
 | Symptom | What to check |
 | --- | --- |
 | Linux or macOS produces an image and exits | Rebuild with `--features portable-ui` and run the resulting executable without `--preview`. |
-| A billing entry has no quota | Only a verified Windows connection supplies quota. Check **Accounts**. |
+| A billing entry has no quota | Only a verified account connection supplies quota. Check **Accounts**. |
 | A quota value differs from the provider | Check the selected view and the time window. Compare the provider and account email, then refresh. |
-| Sign in required | Open the matching Windows CLI session and use **Manage** → **Verify and link**. |
+| Sign in required | Select **Sign in again**. Confirm the host, finish browser sign-in and select **Verify and link**. |
 | A CLI account cannot open | Confirm the email and workspace match the file-backed Codex profile. |
 | Windows shows an older icon | Exit the earlier build. Reopen the new executable and repin it if Explorer still shows the old icon. |
 

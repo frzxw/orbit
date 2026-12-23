@@ -78,11 +78,11 @@ impl RemoteProfiles {
                 result => {
                     let status = result.unwrap_or(Err("The operation stopped. Try again."));
                     self.pending = None;
-                    if matches!(status, Ok("setup" | "forget")) {
+                    if matches!(status, Ok("setup" | "login" | "forget")) {
                         self.select(target);
                     }
                     self.status = Some(status.map(|action| match action {
-                        "setup" => "Signed in. Profile saved on this device.",
+                        "setup" | "login" => "Signed in. Profile saved on this device.",
                         "forget" => "Removed from Orbit. The session stays on the host.",
                         _ => "The provider reports a signed-in session.",
                     }));
@@ -194,6 +194,19 @@ impl RemoteProfiles {
         ) {
             self.status =
                 Some(crate::terminal::launch(target, &self.host).map(|_| "Terminal started."));
+        }
+        if button(
+            ui,
+            area(340., 516., 185., 44.),
+            "Sign in again",
+            FIELD,
+            MINT,
+        ) {
+            match profile {
+                Ok(item) => self.start(item, "login", ui.ctx()),
+                Err(e) => self.status = Some(Err(e)),
+            }
+            return false;
         }
         if let Ok(ref item) = profile
             && self.profiles.contains(item)

@@ -81,7 +81,7 @@ fn validate(all: &[Value], slot: usize, candidate: &Value) -> Result<()> {
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use crate::{native, providers};
+    use crate::{host_session, native, providers};
     use std::{
         fs,
         os::windows::fs::OpenOptionsExt,
@@ -149,6 +149,11 @@ mod windows {
     // The provider CLI owns refresh and rotation. Reuse its latest file only
     // if both the account and the saved workspace still match.
     pub fn current_session(expected: &Value) -> Option<Value> {
+        if let Some(host) = host_session::linked(expected).ok()? {
+            let actual = host_session::identity(&host).ok()?;
+            host_session::verify(expected, &actual).ok()?;
+            return Some(expected.clone());
+        }
         let provider = expected["provider"].as_str()?;
         let folder = expected["home"].as_str().unwrap_or_default();
         let mut candidate = session(provider, folder).ok()?;
@@ -165,6 +170,7 @@ mod windows {
         unlink: bool,
         expected: &str,
         reviewed: Option<crate::sign_in::Identity>,
+        remote: Option<&crate::remote::Profile>,
     ) -> Result<providers::Update> {
         let dir =
             PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows storage unavailable.")?)
@@ -194,14 +200,17 @@ mod windows {
             all.remove(slot);
             (slot, Err("Not linked"), None)
         } else {
-            let mut candidate = session(provider, folder)?;
+            let mut candidate = match remote {
+                Some(host) => host_session::identity(host)?,
+                None => session(provider, folder)?,
+            };
             let (email, workspace) = reviewed.ok_or("Check the session before linking.")?;
             if candidate["email"] != email || candidate["account"].as_str() != workspace.as_deref()
             {
                 return Err("Session changed. Go back and check the account again.");
             }
             candidate["provider"] = json!(provider);
-            if provider != "Codex" {
+            if remote.is_none() && provider != "Codex" {
                 candidate["home"] = json!(folder);
             }
             validate(&all, slot, &candidate)?;

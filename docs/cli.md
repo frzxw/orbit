@@ -106,6 +106,8 @@ A remote profile identifies the transport, destination, provider and profile nam
 orbit-cli remote check ssh dev-server codex default
 orbit-cli remote setup ssh dev-server codex work
 orbit-cli remote setup wsl Ubuntu claude personal
+orbit-cli remote login wsl Ubuntu claude default
+orbit-cli remote pair wsl Ubuntu codex work
 orbit-cli remote setup ssh build-box agy work
 orbit-cli remote list
 orbit-cli remote open ssh dev-server codex work
@@ -113,11 +115,14 @@ orbit-cli remote forget ssh dev-server codex work
 ```
 
 - **Check** runs a provider status command without installing or signing in. SSH uses batch mode and requires a trusted host key. If a key is missing, open an interactive terminal and verify the host fingerprint with the server administrator.
+- **Login** explicitly starts provider sign-in, even if a stale session still passes the provider status check. It never installs a CLI. WSL2 can open the Windows browser through WSL interop. SSH uses the link or code shown in the terminal. **Pair** requests device authentication for Codex or code pairing for Antigravity.
 - **Setup** runs in an interactive terminal as the destination user. It looks for the executable on the host PATH and in the user's local bin directories. If missing, Orbit downloads and runs the official installer for [Codex](https://github.com/openai/codex/blob/main/README.md), [Claude Code](https://code.claude.com/docs/en/setup) or [Antigravity](https://antigravity.google/docs/getting-started/?tab=cli). The installer can change the user's shell configuration. Use a regular account. Orbit never requests sudo.
 - If needed, complete [Codex device login](https://developers.openai.com/codex/auth/), [Claude authentication](https://code.claude.com/docs/en/cli-reference) or [Antigravity code pairing](https://antigravity.google/docs/cli/reference/) in that terminal. A workspace administrator may disable device login. Setup allows 15 minutes. Closing a terminal can leave installed tools or a partial login on the host.
 - **Open** checks sign-in before starting the agent. On Windows it opens a separate console. On Unix it uses the current terminal. A status check establishes only what the CLI reports about sign-in. Confirm the email and workspace in the agent before working. A saved shortcut does not guarantee a current login, a paid plan or a quota reading.
 - **Forget** removes the shortcut from this device. Sign out on the host to end a session.
 
 The name `default` uses the provider's usual directories. Named profiles use `~/.local/share/Orbit/profiles/<provider>/profile-<name>` on the destination. Codex uses file-backed credentials in CODEX_HOME. Claude uses CLAUDE_CONFIG_DIR. Antigravity uses a separate home and launches without a shared server. Profiles can still share OS keyrings and filesystem access. Use different OS users for separate trust boundaries.
+
+To monitor quota, choose **Link account** or **Manage** on Windows and select the same destination. This requires Python 3, file-backed credentials and a working non-interactive transport. Orbit runs the quota reader on the destination. The Windows app receives the identity, workspace where applicable, plan and usage windows. Unlink the account to stop background checks. Forgetting the shortcut alone leaves a verified quota connection active.
 
 Orbit stores the four shortcut fields in `Orbit/remote-profiles.json` in its local data directory. Hostnames and profile names are visible there. Orbit does not copy remote credential files into the Windows account store. The SSH client handles host keys and authentication. Agent and port forwarding are disabled for these launches.

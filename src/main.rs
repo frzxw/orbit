@@ -13,6 +13,8 @@ mod desktop;
 #[cfg(windows)]
 mod executable;
 #[cfg(windows)]
+mod host_session;
+#[cfg(windows)]
 mod inventory;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]

@@ -122,7 +122,11 @@ pub fn refresh_native(
                         if due.as_ref().is_some_and(|mask| mask.get(i) != Some(&true)) {
                             continue;
                         }
-                        let refreshed = crate::accounts::current_session(profile);
+                        let refreshed = profile
+                            .get("remote")
+                            .is_none()
+                            .then(|| crate::accounts::current_session(profile))
+                            .flatten();
                         if tx
                             .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
                             .is_err()
@@ -144,6 +148,16 @@ pub fn probe(i: usize, profile: &Value) -> Update {
         return (i, Err("Not linked"), None);
     }
     let provider = profile["provider"].as_str().unwrap_or_default();
+    if profile.get("remote").is_some() {
+        return match crate::host_session::usage(profile) {
+            Ok(raw) => (
+                i,
+                native_windows(&raw["usage"], provider),
+                plan_name(&raw["plan"]),
+            ),
+            Err(e) => (i, Err(e), None),
+        };
+    }
     let raw = if provider == "Antigravity" {
         antigravity(profile)
     } else {
