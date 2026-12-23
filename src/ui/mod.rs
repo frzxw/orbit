@@ -40,6 +40,7 @@ pub struct Island {
     demo: bool,
     names: Vec<String>,
     cache: Option<crate::usage_cache::Cache>,
+    fallback: Option<crate::usage_cache::Cache>,
     plans: Vec<Option<String>>,
     passive: bool,
     live: Vec<bool>,
@@ -81,6 +82,11 @@ impl Island {
                     })
                 })
                 .collect(),
+            fallback: if demo || passive {
+                None
+            } else {
+                crate::usage_cache::Cache::load()
+            },
             cache: if demo || !passive {
                 None
             } else {
@@ -165,6 +171,32 @@ impl Island {
             self.rows.resize(self.names.len(), Err("No local cache"));
             changed = true;
         }
+        if let Some(cache) = self.fallback.as_mut()
+            && cache.changed()
+        {
+            for (i, sample) in cache
+                .read(now)
+                .into_iter()
+                .take(self.rows.len())
+                .enumerate()
+            {
+                let poll = &mut self.polls[i];
+                // Never mask a sign-in failure or treat an external sample as a live probe.
+                if (poll.retry_in().is_some()
+                    || (self.names[i].starts_with("Claude ") && self.rows[i].is_ok()))
+                    && crate::usage_cache::merge(
+                        &mut self.rows[i],
+                        &mut poll.samples,
+                        sample,
+                        cache.updated[i],
+                        now,
+                    )
+                {
+                    self.live[i] = false;
+                    changed = true;
+                }
+            }
+        }
         for (i, row) in self.rows.iter_mut().enumerate() {
             if let Ok(pair) = row {
                 for window in pair.iter_mut() {
@@ -209,21 +241,12 @@ impl Island {
                         if matches!(result, Err("Rate limited")) {
                             self.polls[i]
                                 .respect_server(crate::cooldown::remaining(&self.names[i]));
-                            if self.rows[i].is_err()
-                                && let Some(mut cache) = crate::usage_cache::Cache::load()
-                            {
-                                let now = Utc::now().timestamp();
-                                let readings = cache.read(now);
-                                if let Some(Ok(pair)) = readings.get(i)
-                                    && cache
-                                        .updated
-                                        .get(i)
-                                        .copied()
-                                        .flatten()
-                                        .is_some_and(|ts| (0..=86400).contains(&(now - ts)))
-                                {
-                                    self.rows[i] = Ok(*pair);
-                                }
+                            // Force a snapshot on the first 429 even when the file is unchanged.
+                            if self.fallback.is_none() {
+                                self.fallback = crate::usage_cache::Cache::load();
+                            }
+                            if let Some(cache) = &mut self.fallback {
+                                cache.invalidate();
                             }
                         }
                         if plan.is_some() {
@@ -280,6 +303,7 @@ impl Island {
         let links = &mut self.manager.connections;
         links.passive = self.passive;
         if let Some((i, reading, plan)) = links.update(&self.rows, &self.live, self.rx.is_some()) {
+            self.fallback = crate::usage_cache::Cache::load();
             let previous = std::mem::replace(&mut self.names, providers::names(false));
             self.detail = None;
             self.widget_page = 0;

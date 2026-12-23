@@ -401,6 +401,15 @@ impl Manager {
                     14.,
                     GRAY,
                 );
+                fit(
+                    &p,
+                    start + 7.,
+                    card.bottom() + 28.,
+                    end - start - 14.,
+                    "Claude uses newer local readings during provider cooldowns.",
+                    14.,
+                    GRAY,
+                );
             }
             Notifications => {
                 if let Some(i) = choice(

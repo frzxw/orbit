@@ -6,16 +6,22 @@ pub(super) struct Poll {
     pub checked: Option<Instant>,
     delay: u64,
     throttled: bool,
+    pub samples: [i64; 2],
     pub expired: bool,
 }
 
 impl Poll {
-    #[cfg(windows)]
+    #[cfg(any(windows, test))]
     pub fn respect_server(&mut self, seconds: u64) {
-        self.delay = self.delay.max(seconds);
+        // The persisted deadline can be seconds away after restarting Orbit.
+        if seconds > 0 {
+            self.delay = seconds;
+        }
     }
     pub fn due(&self, now: Instant, interval: u64, claude: bool) -> bool {
-        let wait = if claude {
+        let wait = if self.throttled {
+            self.delay
+        } else if claude {
             300
         } else if self.expired {
             30
@@ -36,7 +42,10 @@ impl Poll {
         self.expired = false;
         self.throttled = error == Some("Rate limited");
         self.delay = match error {
-            None => 0,
+            None => {
+                self.samples = [chrono::Utc::now().timestamp(); 2];
+                0
+            }
             Some("Rate limited") => (self.delay * 2).clamp(300, 1800),
             Some(_) => (self.delay * 2).clamp(60, 300),
         };
@@ -46,6 +55,17 @@ impl Poll {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remaining_server_time_wins_over_the_normal_interval() {
+        let start = Instant::now();
+        let mut poll = Poll::default();
+        for seconds in [3600, 12] {
+            poll.finish(start, Some("Rate limited"));
+            poll.respect_server(seconds);
+            assert!(!poll.due(start + Duration::from_secs(seconds - 1), 30, true));
+            assert!(poll.due(start + Duration::from_secs(seconds), 300, true));
+        }
+    }
     #[test]
     fn expiration_respects_cooldown_and_throttling_is_local() {
         let now = Instant::now();
