@@ -13,7 +13,7 @@ pub(super) struct Directory {
     pending: Option<Receiver<Vec<bool>>>,
     installed: Vec<bool>,
     query: String,
-    page: usize,
+    anchor: usize,
     selected: Option<usize>,
     result: Option<Result<(), &'static str>>,
 }
@@ -172,21 +172,16 @@ impl Directory {
             &mut self.query,
             "Search by tool or command",
         ) {
-            self.page = 0;
+            self.anchor = 0;
         }
         let hits = self.matches();
         if hits.is_empty() {
             text(&p, left, y + 96., "No matching tools", 16., GRAY);
         }
         g.rows *= 2;
-        pager(ui, &mut self.page, hits.len(), g);
+        let first = pager(ui, &mut self.anchor, hits.len(), g);
         let width = 448. + g.x;
-        for (slot, &i) in hits
-            .iter()
-            .skip(self.page * g.rows)
-            .take(g.rows)
-            .enumerate()
-        {
+        for (slot, &i) in hits.iter().skip(first).take(g.rows).enumerate() {
             let t = &TOOLS[i];
             let x = left + (slot % 2) as f32 * (width + 16.);
             let cy = y + 78. + 80. * (slot / 2) as f32;

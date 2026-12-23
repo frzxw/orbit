@@ -34,7 +34,7 @@ pub(crate) struct Connections {
     #[cfg(windows)]
     pub more_tools: bool,
     provider: String,
-    accounts_page: usize,
+    accounts_anchor: usize,
     detected: Vec<&'static str>,
     profiles: bool,
     destination: usize,
@@ -546,7 +546,7 @@ impl Connections {
     }
     pub(super) fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
-        let g = Grid::new(ui.ctx().content_rect().size(), 72.).for_count(names.len(), 72.);
+        let g = Grid::new(ui.ctx().content_rect().size(), 72.);
         let bottom = if self.profiles || self.adding || self.selected.is_some() {
             0.
         } else {
@@ -1018,11 +1018,11 @@ impl Connections {
                 GRAY,
             );
         }
-        pager(ui, &mut self.accounts_page, names.len(), g);
+        let first = pager(ui, &mut self.accounts_anchor, names.len(), g);
         for (pos, (i, name)) in names
             .iter()
             .enumerate()
-            .skip(self.accounts_page * g.rows)
+            .skip(first)
             .take(g.rows)
             .enumerate()
         {

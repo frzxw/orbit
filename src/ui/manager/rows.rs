@@ -6,20 +6,17 @@ impl Manager {
         entries: &[Entry],
         logos: &Logos,
         today: NaiveDate,
+        g: Grid,
+        first: usize,
     ) {
         let p = ui.painter().clone();
-        let g = Grid::subscriptions(ui.ctx().content_rect().size());
-        for (i, e) in entries
-            .iter()
-            .skip(self.page * g.rows)
-            .take(g.rows)
-            .enumerate()
-        {
+
+        for (i, e) in entries.iter().skip(first).take(g.rows).enumerate() {
             let y = 355. + g.top + i as f32 * 52.;
             let b = ui
                 .interact(
                     area(29. - g.x, y - 24., 926. + 2. * g.x, 48.),
-                    Id::new(("subscription", i)),
+                    Id::new(("subscription", first + i)),
                     Sense::click(),
                 )
                 .on_hover_cursor(CursorIcon::PointingHand);

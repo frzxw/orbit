@@ -19,29 +19,25 @@ pub(super) struct Grid {
 impl Grid {
     pub fn new(size: Vec2, pitch: f32) -> Self {
         let extra = (size - SIZE).max(Vec2::ZERO);
-        let height = extra.y.min(560.);
+        let height = extra.y;
         let rows = (height / pitch).floor() as usize;
         let top = -height * 0.5;
         Self {
             x: (extra.x * 0.5).min(216.),
             top,
-            bottom: top + rows as f32 * pitch,
+            bottom: -top,
             rows: PAGE + rows,
         }
     }
-    pub fn for_count(mut self, count: usize, pitch: f32) -> Self {
-        if self.x > 0. || self.top < 0. {
-            self.bottom -= self.rows.saturating_sub(count.max(3)) as f32 * pitch;
-        }
-        self
-    }
     pub fn subscriptions(size: Vec2) -> Self {
-        let mut grid = Self::new(size, 52.);
-        // Keep partial row space inside the table and the footer at the bottom.
-        grid.top = -(size.y - SIZE.y).max(0.) * 0.5;
-        grid.bottom = -grid.top;
-        grid.rows = PAGE + (grid.height() / 52.).floor() as usize;
-        grid
+        Self::new(size, 52.)
+    }
+
+    /// Store a row index across resizes. Recomputing it from the old page number
+    /// loses the user's place whenever the window crosses a row boundary.
+    pub fn page(self, anchor: &mut usize, total: usize) -> usize {
+        *anchor = (*anchor).min(total.saturating_sub(1));
+        *anchor / self.rows
     }
     pub fn height(self) -> f32 {
         self.bottom - self.top
@@ -74,6 +70,25 @@ mod tests {
         }
     }
     #[test]
+    fn every_pixel_keeps_tables_and_footers_aligned() {
+        for pitch in [52., 54., 56., 61., 72., 80.] {
+            let mut anchor = 37;
+            for n in 0..4000 {
+                let h = n as f32 * 0.5;
+                let g = Grid::new(SIZE + vec2(1., h), pitch);
+                assert_eq!(g.height(), h);
+                assert_eq!(g.bottom, h * 0.5);
+                let first = g.page(&mut anchor, 80) * g.rows;
+                assert!((first..first + g.rows).contains(&37));
+                assert!((g.rows - PAGE) as f32 * pitch <= h);
+            }
+            let g = Grid::new(SIZE, pitch);
+            assert_eq!(g.page(&mut anchor, 80), 6);
+            assert_eq!(g.page(&mut anchor, 3), 0);
+            assert_eq!(g.page(&mut anchor, 0), 0);
+        }
+    }
+    #[test]
     fn bounded_type_and_whole_rows() {
         for dpi in [1., 1.25, 1.5, 2.] {
             for size in [
@@ -94,7 +109,9 @@ mod tests {
                 assert!(z <= dpi * 1.125 && (logical - SIZE).min_elem() >= -0.001);
                 for pitch in [52., 56., 72.] {
                     let g = Grid::new(logical, pitch);
-                    assert!((g.height() - (g.rows - PAGE) as f32 * pitch).abs() < 0.001);
+                    let remainder = g.height() - (g.rows - PAGE) as f32 * pitch;
+                    assert!((0. ..pitch).contains(&remainder));
+                    assert_eq!(g.top, -g.bottom);
                     assert!(
                         2. * g.x + SIZE.x <= logical.x + 0.001
                             && 2. * g.bottom + SIZE.y <= logical.y + 0.001

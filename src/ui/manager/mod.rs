@@ -65,14 +65,14 @@ pub struct Manager {
     widget_settings: bool,
     settings: capacity::Settings,
     states: Vec<capacity::State>,
-    capacity_page: usize,
+    capacity_anchor: usize,
     settings_failed: bool,
     welcome: bool,
     store: Store,
     receipts: billing::receipts::Receipts,
     editor: Option<Editor>,
     search: String,
-    page: usize,
+    anchor: usize,
     renewals: bool,
     filter: Option<Status>,
     currency: String,
@@ -345,7 +345,7 @@ impl Manager {
             }
             self.renewals = index == 1;
             self.filter = None;
-            self.page = 0;
+            self.anchor = 0;
         }
         if (cfg!(windows) || demo)
             && button(
@@ -419,7 +419,7 @@ impl Manager {
             &mut self.search,
             "Search provider, email or plan",
         ) {
-            self.page = 0;
+            self.anchor = 0;
         }
         if !self.renewals {
             let statuses = [
@@ -436,7 +436,7 @@ impl Manager {
                 picked,
             ) {
                 self.filter = statuses[i];
-                self.page = 0;
+                self.anchor = 0;
             }
         } else {
             text(
@@ -479,7 +479,7 @@ impl Manager {
             text(&p, x, 309. + g.top, s, 13., GRAY);
         }
         let pages = entries.len().div_ceil(g.rows).max(1);
-        self.page = self.page.min(pages - 1);
+        let page = g.page(&mut self.anchor, entries.len());
         p.rect_filled(
             area(24. - g.x, 328. + g.top, 936. + 2. * g.x, 314. + g.height()),
             22,
@@ -510,7 +510,7 @@ impl Manager {
                 GRAY,
             );
         }
-        self.draw_rows(ui, &entries, logos, today);
+        self.draw_rows(ui, &entries, logos, today, g, page * g.rows);
 
         text(
             &p,
@@ -532,14 +532,14 @@ impl Manager {
                 FIELD,
                 WHITE,
             ) {
-                self.page = self.page.saturating_sub(1);
+                self.anchor = page.saturating_sub(1) * g.rows;
             }
             label(
                 &p,
                 855.5 + g.x,
                 671. + g.bottom,
                 Align2::CENTER_CENTER,
-                format!("{} / {}", self.page + 1, pages),
+                format!("{} / {}", page + 1, pages),
                 13.,
                 WHITE,
             );
@@ -550,7 +550,7 @@ impl Manager {
                 FIELD,
                 WHITE,
             ) {
-                self.page = (self.page + 1).min(pages - 1);
+                self.anchor = (page + 1).min(pages - 1) * g.rows;
             }
         } else if !entries.is_empty() {
             label(

@@ -168,7 +168,7 @@ impl Manager {
         logos: &Logos,
     ) {
         let p = ui.painter().clone();
-        let g = Grid::new(ui.ctx().content_rect().size(), 56.).for_count(names.len(), 56.);
+        let g = Grid::new(ui.ctx().content_rect().size(), 56.);
         self.settings.hidden.resize(names.len(), false);
         let old = self.settings.clone();
         let ready = self
@@ -245,12 +245,12 @@ impl Manager {
                 GRAY,
             );
         }
-        pager(ui, &mut self.capacity_page, names.len(), g);
+        let first = pager(ui, &mut self.capacity_anchor, names.len(), g);
         for (pos, i) in self
             .settings
             .order(&self.states)
             .into_iter()
-            .skip(self.capacity_page * g.rows)
+            .skip(first)
             .take(g.rows)
             .enumerate()
         {

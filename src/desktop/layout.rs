@@ -5,6 +5,10 @@ use egui::{Vec2, vec2};
 #[cfg(windows)]
 use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
+pub fn drag_buffer(size: Vec2, available: Vec2) -> Vec2 {
+    ((size / 128.).ceil() * 128.).min(available)
+}
+
 #[derive(Default)]
 pub struct Layout {
     pub maximized: bool,
@@ -122,6 +126,24 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dragging_reuses_storage_without_clipping() {
+        let screen = vec2(1920., 1032.);
+        let mut previous = Vec2::ZERO;
+        let mut allocations = 0;
+        for x in 750..=1920 {
+            let size = vec2(x as f32, (x as f32 * 0.7).min(screen.y));
+            let buffer = drag_buffer(size, screen);
+            assert!((buffer - size).min_elem() >= 0. && (buffer - size).max_elem() < 128.);
+            assert!((screen - buffer).min_elem() >= 0.);
+            if previous != buffer {
+                allocations += 1;
+                previous = buffer;
+            }
+        }
+        assert!(allocations < 20);
+    }
+
     #[test]
     fn all_corners_anchor_the_opposite_corner() {
         for dpi in [1., 1.25, 1.5, 2.] {
