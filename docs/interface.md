@@ -11,7 +11,7 @@ Follow the numbered paths to review a build. Screenshots show an isolated Window
 | 5 | [Selectors](plans.png) | Search across provider pages and select a plan or type a custom value. | Price suggestions depend on the cycle and currency. |
 | 6 | Calendar | Set the start date and renewal anchor. | Check short months and leap years. Clear removes the override. |
 | 7 | [Accounts](accounts.png) | Choose Add account, then a provider. | A detected file may belong to an expired session. |
-| 8 | [Link account](link.png) | Check a local session or start a separate sign-in. Review the account and verify quota. | An expired or mismatched identity needs review. Cancel before saving if the identity is wrong. |
+| 8 | [Link account](link.png) | Choose Connect to open the browser. Options lets you pick a local, WSL2 or SSH profile. Review the account and verify quota. | An expired or mismatched identity needs review. Cancel before saving if the identity is wrong. |
 | 9 | [Antigravity pairing](pair.png) | Follow the terminal prompt and enter the authorization code in the same terminal. | Cancel or retry after timeout. Keep codes out of screenshots. |
 | 10 | [Profiles](profile.png) | Open an existing profile or enter a new name and sign in. | The default profile uses the provider's usual account. Named profiles separate sessions. |
 | 11 | [WSL2 and SSH](remote.png) | Choose a host, provider and profile. Check the session or choose Set up. Reopen a saved profile. | Forget profile removes the local shortcut. Login and quota are separate checks. |
@@ -19,7 +19,7 @@ Follow the numbered paths to review a build. Screenshots show an isolated Window
 | 13 | [Widget](widgetsettings.png) | Choose how to open the pill, which percentage to display, email privacy and page size. | Private masks addresses in the widget only. |
 | 14 | [Visibility and order](sidebar.png) | Adjust sorting, reserve, ready filter and account visibility. | A filter can hide all accounts. Return to Widget to change it. |
 | 15 | [Usage](usage.png) | Choose a refresh interval. | Claude checks run at most every five minutes. |
-| 16 | [CLI profiles](clisettings.png) | Rescan for installed tools. Follow Setup guide, Link account or Open a profile. | Installed describes an executable. Session verification is separate. Demo and passive modes restrict actions. |
+| 16 | [CLI profiles](clisettings.png) | Rescan for installed tools. Choose Setup guide, Connect or Open a profile. | Installed describes an executable. Session verification is separate. Demo and passive modes restrict actions. |
 | 17 | [Widget](open.png) and [pill](compact.png) | Expand, inspect a quota window, page, collapse and drag. | The last page fits its rows. Nearby panels can move the widget inward. |
 | 18 | Window and tray | Resize from corners, maximize, restore, close, reopen and quit. | A form can stay in the tray. A second launch restores the first instance. |
 | 19 | [Command line](cli.md) | Run connections, list profiles and inspect available models. | Readiness depends on the local session and matching workspace. |

@@ -2,7 +2,7 @@
 
 ## 0.5.1
 
-Choose Windows, WSL2 or SSH when linking Codex, Claude Code or Antigravity. The linked host handles quota checks, model discovery and CLI launches. Remote quota checks require Python 3 on the destination. Existing links stay unchanged until you verify a new destination.
+Choose **Connect** to sign in through the browser. Orbit displays provider-specific pairing instructions and a fallback link. Use **Options** to choose Windows, WSL2 or SSH when linking Codex, Claude Code or Antigravity. The linked host handles quota checks, model discovery and CLI launches. Remote quota checks require Python 3 on the destination. Existing links stay unchanged until you verify a new destination.
 
 Use **Sign in again** to start a new browser session when the CLI still reports an expired login as active. Codex and Antigravity also support code pairing in WSL2.
 

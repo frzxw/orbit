@@ -96,17 +96,23 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 The following connection, profile and widget instructions apply to Windows.
 
-Choose **Accounts → Add account → Link account**, or **Manage** beside an existing account. Select **Windows**, **WSL2** or **SSH**. The provider CLI only needs to be installed on the selected host.
+Choose **Accounts → Add account → Connect** beside the provider. Approve access in your browser, review the account in Orbit, then choose **Verify and link**. Orbit starts a separate profile using the Windows CLI when available, otherwise it tries the default WSL distribution. It runs the provider helper in the background. Use **Open browser** to retry or **Copy link** to use another browser. Keep the link private.
 
-For example, if Claude Code runs in Ubuntu, select **WSL2**, enter `Ubuntu` and keep the profile name `default`. Choose **Check session**. If the session has expired, choose **Sign in again** and approve access in the browser. Follow any code prompt in the provider terminal. Check the email and workspace, then select **Verify and link**. Orbit checks quota before saving the destination. **Open CLI** and model discovery use the linked host.
+For a specific host or an existing profile, choose **Options** before signing in. To reconnect an account, choose **Sign in again** or open **Manage** to change the host. For example, choose **WSL2**, enter `Ubuntu` and use `default` to access an existing Claude Code login. **Check session** reads the identity without starting a new login. **Set up** can install a missing CLI on the selected Linux host.
 
-WSL2 and SSH quota links need Python 3 and file-backed credentials on the Linux host. Orbit runs usage checks there and receives account details and filtered results. Remote access tokens stay on the host. A named profile keeps a separate login. Signing in again can change the active account in that profile. For an SSH server, open the link shown in the terminal. For WSL2, use **Pair with code** if browser callbacks fail with Codex or Antigravity.
+| Provider | If the browser cannot return to Orbit |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/auth/) | In WSL2 choose **Pair with code**. Enter the device code shown in Orbit on the OpenAI sign-in page. SSH uses this method by default. |
+| [Claude](https://code.claude.com/docs/en/authentication) | If Claude shows a code, choose **I have a code** and paste it into Orbit. |
+| [Antigravity](https://antigravity.google/docs/cli/reference/) | Choose **Pair with code** or use SSH. Paste the authorization code or full callback URL into Orbit. If Google asks you to compare numbers, approve only matching numbers. |
+
+WSL2 and SSH quota links need Python 3 and file-backed credentials on the host. Orbit runs usage checks there and receives account details and filtered results. Remote access tokens stay on the host. Signing in again can change the active account in the selected profile. SSH needs non-interactive authentication and a trusted host key. **Open CLI** and model discovery use the linked host.
 
 ### Local Windows profiles
 
-- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Browser sign-in** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
+- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Connect** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
 - **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
-- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. For [code pairing](docs/pair.png), select **Pair with code**, open the URL printed by the [official CLI](https://antigravity.google/docs/cli/reference/), approve Google access and paste the code into the same terminal. Return to Orbit to confirm the email. Cancelling stops the pending sign-in. A timeout after ten minutes requires a fresh attempt.
+- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. Cancel a pending sign-in or start again after the ten-minute timeout.
 
 Choose **Open CLI** beside a linked account to start a new Windows terminal. For Codex, Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
 
@@ -118,7 +124,7 @@ A quota connection alone cannot sign you into Codex. Each account needs a matchi
 
 Open **Accounts → Add account → Remote profile**. Choose SSH or WSL2, enter the Linux host or distribution and select Codex, Claude or Antigravity. Use `default` for an existing login or choose a profile name for a separate session.
 
-**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Saving a shortcut alone leaves quota tracking off. Use **Link account** to enable it. [Remote commands and requirements](docs/cli.md#remote-profiles)
+**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Saving a shortcut alone leaves quota tracking off. Use **Options → Check session** to link an existing profile. [Remote commands and requirements](docs/cli.md#remote-profiles)
 
 ![Orbit remote profile setup](docs/remote.png)
 

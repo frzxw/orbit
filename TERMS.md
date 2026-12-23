@@ -20,6 +20,8 @@ Provider terms govern access to their services. Respect seat assignments, rate l
 
 ## 3. Sign-in, account switching and agents
 
+Orbit can open the provider’s authorization link in your browser and forward a code or callback URL you enter to the selected provider process. Orbit does not save these values to your account records. Copy link places the temporary link on your system clipboard, where clipboard history or synchronization may retain it. Keep these links private.
+
 Review the provider domain, requested access, account email and workspace before approving sign-in. Use a trusted installation of the provider's CLI. Enter pairing codes only in the intended provider flow. Never post codes, passwords, session files or keys in notes or support requests. Reject unexpected approvals.
 
 A launcher can open a separate profile or change the provider's current login. Existing terminals and background agents can retain an earlier identity. Desktop profile isolation for Antigravity is experimental. Check the active identity inside the destination tool before sending work. On shared devices, separate Windows user accounts help keep sessions apart.
