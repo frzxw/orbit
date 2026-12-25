@@ -5,7 +5,17 @@
   </picture>
 </h1>
 
-<p align="center">Track AI subscriptions, expenses and renewals on your desktop.</p>
+<p align="center">Real-time AI quota monitor, burn-rate pacer and subscription tracker for Windows.</p>
+
+<p align="center">
+  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe"><img src="assets/brand/download-windows.svg" alt="Download Orbit for Windows" height="44"></a>
+  &nbsp;
+  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip"><img src="assets/brand/download-portable.svg" alt="Download Portable ZIP" height="44"></a>
+</p>
+<p align="center">
+  <sub>Windows 10/11 x64 · <a href="https://github.com/frzxw/orbit/releases/latest/download/SHA256SUMS.txt">SHA-256 checksums</a> · <a href="https://github.com/frzxw/orbit/releases/latest">Release notes</a></sub>
+</p>
+
 <p align="center">
   <a href="https://github.com/frzxw/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/frzxw/orbit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-77e2c7"></a>
@@ -76,13 +86,11 @@ The [selection criteria](docs/plans.md#provider-selection) reflect developer ado
 
 Use the arrows to select an account email, [plan](docs/plans.png), price or [currency](docs/currencies.png). You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
 
-Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. A saved plan overrides the provider label. Clear the field to return to automatic detection.
+Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. Set **End date (trial)** to track free or paid trials with countdown badges (`Trial`, `Ends …`, `Ended`) and expiry reminders. Filter subscriptions in one click by **provider**, status (`All`, `Active`, `Trial`, `Paused`, `Cancelled`), or full-text search across provider, email, plan, notes and currency. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
 Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to convert the dashboard total without changing saved invoices. Search by currency code or select from the grid. Orbit flags missing conversions.
 
 In the editor, changing currency converts the original price, including any discount. Check the estimate against your statement before saving. Orbit includes an offline snapshot of exchange rates. Prices use up to two decimal places. The calendar includes today and the next six days across all currencies. Choose **Renewals** for the chronological list. Pausing, cancelling and deleting only change local records. Manage payments directly with the provider.
-
-Open **Plans**, choose a subscription and select **[Models](docs/models.png)**. Review models from a matching local or remote profile, or enter the model IDs available to that account. Save the subscription to keep your list. Trial access can differ from the regular plan. A cached or configured model does not guarantee access.
 
 ![Subscription form](docs/editor.png)
 
@@ -94,49 +102,30 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 ## Connect accounts
 
-The following connection, profile and widget instructions apply to Windows.
+The following connection and widget instructions apply to Windows. Orbit runs natively on Windows without spawning WSL2, Python or shell scripts.
 
-Choose **Accounts → Add account → Connect** beside the provider. Approve access in your browser, review the account in Orbit, then choose **Verify and link**. Orbit starts a separate profile using the Windows CLI when available, otherwise it tries the default WSL distribution. It runs the provider helper in the background. Use **Open browser** to retry or **Copy link** to use another browser. Keep the link private.
+Choose **Accounts → Add account** and select a provider already signed in on Windows, then review the detected email and choose **Verify and link**.
 
-For a specific host or an existing profile, choose **Options** before signing in. To reconnect an account, choose **Sign in again** or open **Manage** to change the host. For example, choose **WSL2**, enter `Ubuntu` and use `default` to access an existing Claude Code login. **Check session** reads the identity without starting a new login. **Set up** can install a missing CLI on the selected Linux host.
+### Realtime local telemetry (zero 429, zero relogin)
 
-| Provider | If the browser cannot return to Orbit |
-| --- | --- |
-| [Codex](https://developers.openai.com/codex/auth/) | In WSL2 choose **Pair with code**. Enter the device code shown in Orbit on the OpenAI sign-in page. SSH uses this method by default. |
-| [Claude](https://code.claude.com/docs/en/authentication) | If Claude shows a code, choose **I have a code** and paste it into Orbit. |
-| [Antigravity](https://antigravity.google/docs/cli/reference/) | Choose **Pair with code** or use SSH. Paste the authorization code or full callback URL into Orbit. If Google asks you to compare numbers, approve only matching numbers. |
+- **Claude** uses your local Windows Claude Code OAuth session (`%USERPROFILE%\.claude\.credentials.json`) with automatic `refresh_token` rotation so sessions stay active past the 8-hour access token TTL. Click **Install hook** in **Accounts** (or run `orbit-cli.exe install-hook`) to connect Claude Code's `statusLine` directly to Orbit for sub-second updates with zero API polling while coding.
+- **Codex (ChatGPT)** reads `%USERPROFILE%\.codex\auth.json` and tails local Codex session JSONL files from the last byte offset for live 5-hour and weekly updates without HTTP polling.
+- **Antigravity** reads the Gemini pool from `%LOCALAPPDATA%\agy\bin\agy.exe usage --json`.
+- **Any other AI CLI** can push live readings into Orbit using `orbit-cli.exe report <provider> <used_percent> [reset_epoch]`.
 
-WSL2 and SSH quota links need Python 3 and file-backed credentials on the host. Orbit runs usage checks there and receives account details and filtered results. Remote access tokens stay on the host. Signing in again can change the active account in the selected profile. SSH needs non-interactive authentication and a trusted host key. **Open CLI** and model discovery use the linked host.
-
-### Local Windows profiles
-
-- **Codex** accepts a Windows profile folder containing `auth.json`. Leave it blank for `%USERPROFILE%\.codex`. **Connect** starts Codex login in a separate folder for that account. Complete browser login, then verify. Orbit matches email and workspace ID and allows one Codex link per email. A Team workspace appears as Business. The seat tier may differ.
-- **Claude** uses the signed-in Windows Claude Code account with file-backed OAuth credentials. Plan detection uses local metadata for the matching email.
-- **Antigravity** requires the Windows `agy` CLI at `%LOCALAPPDATA%\agy\bin\agy.exe`. Orbit reads the Gemini pool from `agy usage --json`. Enter the plan manually when the CLI omits it. Cancel a pending sign-in or start again after the ten-minute timeout.
-
-Choose **Open CLI** beside a linked account to start a new Windows terminal. For Codex, Orbit checks the identity and login status in the linked folder, the sign-in folder, the default Codex folder or the local Orca runtime home. It sets `CODEX_HOME` only for the new process. Existing terminals keep their accounts. Install the Windows Codex app or put the official executable in `%USERPROFILE%\.local\bin` or `%LOCALAPPDATA%\Programs\Codex`.
-
-A quota connection alone cannot sign you into Codex. Each account needs a matching CLI session. If it expires, sign in again with that CLI. Orbit never rotates refresh tokens. Unlink removes Orbit's live connection and leaves the provider session and billing history intact.
+When a known `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 
 ![Windows account linking options](docs/accounts.png)
 
-### Run agents on a VM or VPS
+### CLI directory & Orbit CLI
 
-Open **Accounts → Add account → Remote profile**. Choose SSH or WSL2, enter the Linux host or distribution and select Codex, Claude or Antigravity. Use `default` for an existing login or choose a profile name for a separate session.
+On Windows, open **Accounts → More tools** to browse 23+ popular AI coding CLIs, view setup guides or start sign-in.
 
-**Check session** tests sign-in without installing anything. **Set up** installs a missing provider CLI on the destination, starts sign-in if needed and saves a shortcut when the CLI reports success. **Open profile** starts the agent there. Windows needs only OpenSSH or WSL. Saving a shortcut alone leaves quota tracking off. Use **Options → Check session** to link an existing profile. [Remote commands and requirements](docs/cli.md#remote-profiles)
-
-![Orbit remote profile setup](docs/remote.png)
-
-### Profiles and CLI
-
-Choose **Accounts → Open a profile** to launch Codex, Claude Code, Antigravity CLI or the Antigravity app. Sign in to each named profile once and verify the identity in the provider window. The desktop profile option is experimental. These launches leave existing quota links unchanged.
-
-On Windows, open **Settings → CLI profiles → More CLIs** to search by name or command. Check the command before opening the terminal. Signing in can change the active account in that tool. Choose **Track billing** to record a subscription even if the CLI is missing.
-
-![CLI directory on Windows](docs/directory.png)
-
-The included [Orbit CLI](https://github.com/frzxw/orbit/blob/main/docs/cli.md) provides JSON for local tools. Use `orbit-cli.exe models agy default` to list models or `orbit-cli.exe plan gemini-4-hydrogen-high 20` to check availability across distinct profiles. Planning sends no prompts.
+The included `orbit-cli.exe` provides fast JSON commands for scripts and hooks:
+- `orbit-cli.exe install-hook` — safely configure Claude Code `statusLine` (wrapping any existing statusLine command with `--wrap-b64`).
+- `orbit-cli.exe hook claude` — receive Claude Code `statusLine` JSON on stdin and write live snapshots atomically.
+- `orbit-cli.exe report <provider> <used_pct> [reset_epoch]` — push live quota for any AI CLI.
+- `orbit-cli.exe live` / `connections` / `tools` / `catalog` / `subscriptions` / `estimate`.
 
 ### Windows preferences
 
@@ -160,21 +149,18 @@ On Windows, open **Settings → Notifications** and choose **Send test**. Orbit 
 
 ![Windows notification settings and Orbit banner preview](docs/notifications.png)
 
-- Choose sound, silent delivery or off. Click a banner to reopen Orbit.
-- Follow quota resets, exhausted limits or both. Set an optional warning when remaining quota falls to 10%, 20% or 30%. Only fresh provider readings trigger quota changes. Banners show the provider, local account number and usage window. Email addresses stay private.
-- Get one daily summary of active, priced renewals due today or within one, three or seven days. Orbit remembers delivery across restarts.
+- Choose sound, silent delivery or off. Click a banner to reopen Orbit. Each notification displays the matching subscription or provider logo.
+- Follow quota resets, exhausted limits, unused-quota-before-reset alerts or low-quota thresholds (10%, 20% or 30%). Email addresses stay private.
+- Get daily reminders for active renewals and manual trial end dates due today or within one, three or seven days. Orbit remembers delivery across restarts.
 - Enable sign-in notices to learn when a linked session needs attention. Repeated failures stay quiet until the session recovers.
 
 Keep Orbit running in the tray to receive notifications. Windows controls the banner layout, sound and visibility.
 
 ## Widget
 
-Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Select the page control to see the next group. Manual subscriptions remain in **Plans**. **Plan first** puts ready accounts above exhausted or unverified ones, then sorts by a tier heuristic and the lower of the two remaining percentages. **Most quota** prioritizes that percentage. **Link order** keeps positions fixed. The ranking always uses remaining capacity, even in Used mode.
+Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Effective usable quota is bounded by the tightest active window: if a weekly limit is `0%`, the account is treated as blocked even when the 5-hour window shows `100%`. Exhausted accounts sort by soonest unblocking time. The widget highlights the account with the best usable headroom and estimates burn-rate ETA while active.
 
-Choose a 0%, 10%, 20% or 30% reserve. **Ready only** requires both windows to have current readings above the reserve. Cached and partial readings stay out of this view. The reserve does not limit provider usage. See [multi-agent workflows](https://github.com/frzxw/orbit/blob/main/docs/workflows.md) for model planning and a local cost estimate.
-
-
-Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Open forms stay in the tray. Launching Orbit again restores the existing window. Click its icon to restore the dashboard. Right-click for **Show widget** or **Quit Orbit**. Drag the compact strip, widget logo or footer up or down. Orbit remembers the position and looks for visible panels at the right edge of the primary work area. It moves inward when there is no vertical gap. As it leaves the edge, the black panel gradually rounds its right corners. When running a demo alongside Orbit, the demo moves aside first. Choose **Settings → General → Motion → Reduced** to skip the slide. Some transparent overlays and full-screen surfaces cannot be identified reliably.
+Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Drag the compact pill, widget logo or footer freely across the screen to dock on either the **left or right rail** with fluid grab lift and ease-out snap. Orbit remembers your chosen side and vertical position in `Orbit/rail.txt` and avoids visible panels along that edge. Choose **Settings → General → Motion → Reduced** to skip animations.
 
 With Auto dock enabled, Orbit docks as a widget after 180 ms in the background. If Orbit starts in the background or stays active with the pointer outside, docking takes 30 seconds of inactivity. An open editor, calendar, account setup or connection operation keeps the manager in place. The minus button docks the dashboard and minimizes an open editor to the taskbar. Windows taskbar minimize and restore remain available.
 

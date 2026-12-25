@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="44" viewBox="0 0 164 44" role="img" aria-label="Download Portable ZIP">
+  <rect x="0.5" y="0.5" width="163" height="43" rx="22" fill="#1E2126" stroke="#363A41"/>
+  <path d="M26 15.5h-4.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H28l-2-2z" fill="none" stroke="#F4F3EF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="44" y="26.5" fill="#F4F3EF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="-0.1">Portable ZIP</text>
+</svg>
