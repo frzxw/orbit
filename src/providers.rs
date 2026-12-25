@@ -16,28 +16,23 @@ pub fn names(demo: bool) -> Vec<String> {
         .map(String::from)
         .collect();
     }
+    linked().0
+}
+/// Names of the linked accounts and which of them are read through WSL or SSH.
+/// Both come from one snapshot, because another window may change the file in between.
+pub fn linked() -> (Vec<String>, Vec<bool>) {
     crate::accounts::load_profiles()
         .unwrap_or_default()
         .iter()
         .map(|p| {
-            format!(
+            let name = format!(
                 "{} {}",
                 p["provider"].as_str().unwrap_or_default(),
                 p["email"].as_str().unwrap_or_default()
-            )
+            );
+            (name, p.get("remote").is_some())
         })
-        .collect()
-}
-/// Which accounts are read through WSL or SSH, in the order of `names`.
-pub fn hosted(demo: bool) -> Vec<bool> {
-    if demo {
-        return vec![false; names(true).len()];
-    }
-    crate::accounts::load_profiles()
-        .unwrap_or_default()
-        .iter()
-        .map(|p| p.get("remote").is_some())
-        .collect()
+        .unzip()
 }
 pub type Update = (usize, Reading, Option<String>);
 pub fn refresh_native(

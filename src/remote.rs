@@ -52,7 +52,7 @@ fn hide(cmd: &mut Command) {
 }
 
 /// `wsl.exe` prints its own messages in UTF-16.
-fn distro_names(bytes: &[u8]) -> Vec<String> {
+fn utf16(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
         .as_chunks::<2>()
         .0
@@ -60,6 +60,25 @@ fn distro_names(bytes: &[u8]) -> Vec<String> {
         .map(|b| u16::from_le_bytes(*b))
         .collect();
     String::from_utf16_lossy(&units)
+}
+
+/// The default distribution is the only row of the verbose list that starts with an asterisk.
+fn starred(list: &str) -> Option<String> {
+    list.lines()
+        .find_map(|l| l.trim_start_matches('\u{feff}').trim().strip_prefix('*'))
+        .and_then(|l| l.split_whitespace().next())
+        .map(str::to_string)
+}
+
+fn default_distro() -> Option<String> {
+    let mut cmd = system("wsl.exe").ok()?;
+    hide(&mut cmd);
+    let out = cmd.args(["--list", "--verbose"]).output().ok()?;
+    starred(&utf16(&out.stdout))
+}
+
+fn distro_names(bytes: &[u8]) -> Vec<String> {
+    utf16(bytes)
         .lines()
         .map(|l| l.trim_matches(['\u{feff}', ' ', '\0']).to_string())
         // Docker's own distributions have no user login.
@@ -277,14 +296,13 @@ impl Host {
 
     /// `account` is the cooldown key shared with local readings of the same account.
     pub fn quota(&self, account: &str) -> Result<Value> {
-        // shortcut: a stopped default distribution counts as running while another one runs,
-        // match its real name if someone reports an unwanted start.
         if self.target == "wsl" {
-            let running = distros(true);
-            if running.is_empty()
-                || (self.host != "default"
-                    && !running.iter().any(|d| d.eq_ignore_ascii_case(&self.host)))
-            {
+            let name = if self.host == "default" {
+                default_distro().ok_or(STOPPED)?
+            } else {
+                self.host.clone()
+            };
+            if !distros(true).iter().any(|d| d.eq_ignore_ascii_case(&name)) {
                 return Err(STOPPED);
             }
         }
@@ -381,6 +399,9 @@ mod tests {
             .flat_map(u16::to_le_bytes)
             .collect();
         assert_eq!(distro_names(&bytes), ["Ubuntu", "Debian"]);
+        let list = "\u{feff}  NAME      STATE           VERSION\r\n  Debian    Running         2\r\n* Ubuntu    Stopped         2\r\n";
+        assert_eq!(starred(list).as_deref(), Some("Ubuntu"));
+        assert_eq!(starred("no distributions"), None);
     }
 
     #[cfg(unix)]
@@ -466,6 +487,11 @@ mod tests {
         );
         let identity = run("ssh", "identity", "grok", "default");
         assert_eq!(identity, (0, r#"{"email": "a@example.org"}"#.into()));
+        // Without Python the account could not be linked, so nothing is signed in first.
+        fs::remove_file(bin.join("python3")).unwrap();
+        for action in ["browser", "provision"] {
+            assert_eq!(run("ssh", action, "codex", "default").0, 47);
+        }
         fs::remove_dir_all(home).unwrap();
     }
 }

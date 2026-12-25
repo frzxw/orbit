@@ -78,8 +78,14 @@ impl Store {
         let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
         let write = || -> io::Result<()> {
             fs::create_dir_all(path.parent().unwrap())?;
-            let _lock = crate::local::Lock::acquire(&path.with_extension("lock"))
-                .map_err(|_| io::Error::other("Orbit is saving in another window."))?;
+            let _lock = crate::local::Lock::acquire(&path.with_extension("lock")).map_err(|e| {
+                match e.kind() {
+                    io::ErrorKind::WouldBlock => {
+                        io::Error::other("Orbit is saving in another window.")
+                    }
+                    _ => e,
+                }
+            })?;
             let current = match fs::read(path) {
                 Ok(b) => Some(b),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => None,

@@ -68,11 +68,17 @@ impl Island {
         let demo = cfg!(not(any(windows, feature = "portable-ui")))
             || std::env::args().any(|a| a == "--preview")
             || std::env::args().any(|a| a == "--demo");
-        let names = providers::names(demo);
+        let (names, hosted) = if demo {
+            let names = providers::names(true);
+            let hosted = vec![false; names.len()];
+            (names, hosted)
+        } else {
+            providers::linked()
+        };
         let n = names.len();
         let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
-            hosted: providers::hosted(demo),
+            hosted,
             alerts: alerts::Alerts::new(!demo && !passive),
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),
@@ -191,10 +197,12 @@ impl Island {
                     .iter()
                     .enumerate()
                     .filter(|(i, name)| {
-                        if let Some(email) = snap.email.as_deref() {
+                        if self.hosted[*i] {
+                            false
+                        } else if let Some(email) = snap.email.as_deref() {
                             name.eq_ignore_ascii_case(&format!("{} {email}", snap.provider))
                         } else {
-                            name.starts_with(&prefix) && !self.hosted[*i]
+                            name.starts_with(&prefix)
                         }
                     })
                     .map(|(i, _)| i)
@@ -397,8 +405,9 @@ impl Island {
         links.passive = self.passive;
         if let Some((i, reading, plan)) = links.update(&self.rows, &self.live, self.rx.is_some()) {
             self.fallback = crate::usage_cache::Cache::load();
-            let previous = std::mem::replace(&mut self.names, providers::names(false));
-            self.hosted = providers::hosted(false);
+            let (names, hosted) = providers::linked();
+            let previous = std::mem::replace(&mut self.names, names);
+            self.hosted = hosted;
             self.detail = None;
             self.widget_page = 0;
             let removed = self.names.len() < previous.len() && i < previous.len();

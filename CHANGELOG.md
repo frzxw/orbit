@@ -23,7 +23,7 @@
 - **Open CLI** starts a linked account's own CLI in a new window after checking who is signed in, on Windows, WSL or SSH.
 - **Profiles** keeps several named logins per provider, shows which account each one holds, and opens the Antigravity app with a separate profile.
 - **Models** in a subscription records the models of that plan and suggests them from the linked account's CLI.
-- WSL and SSH accounts are checked at most every five minutes, and a stopped WSL distribution is never started for a background check.
+- WSL and SSH accounts are checked at most every five minutes, plus once after a known reset, and a stopped WSL distribution is never started for a background check.
 - Linux and macOS now show the **Accounts** tab. Linking was built for them but hidden.
 
 ### Realtime Quota

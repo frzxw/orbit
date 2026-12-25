@@ -21,6 +21,10 @@ case "$provider" in
     cursor) bin=cursor-agent ;;
     *) exit 70 ;;
 esac
+case "$action" in
+    # Linking needs it afterwards, so stop before anything is installed or signed in.
+    browser|provision) command -v python3 >/dev/null || exit 47 ;;
+esac
 if ! command -v "$bin" >/dev/null; then
     # nvm, Homebrew and similar tools add their directory in the login shell only.
     extra=$("${SHELL:-/bin/sh}" -lic 'printf "\n%s\n" "$PATH"' 2>/dev/null </dev/null | tail -n 1) || extra=
@@ -29,7 +33,7 @@ fi
 if ! command -v "$bin" >/dev/null; then
     case "$action" in
         identity|quota) ;;
-        provision)
+        browser|provision)
             [ -n "$url" ] || exit 41
             command -v curl >/dev/null && command -v "$interpreter" >/dev/null || exit 43
             installer=$(mktemp) || exit 44

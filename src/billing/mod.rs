@@ -234,8 +234,11 @@ mod tests {
                     let _ = std::process::Command::new("true").status();
                 }
             });
-            while !spawner.is_finished() {
+            loop {
                 store.save(vec![item()]).unwrap();
+                if spawner.is_finished() {
+                    break;
+                }
             }
         });
         fs::remove_dir_all(dir).unwrap();

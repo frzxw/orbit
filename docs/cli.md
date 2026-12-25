@@ -76,11 +76,11 @@ Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picke
 Choose **Accounts → Add account**, pick Codex, Claude, Antigravity or Grok Build, then switch **This device** to **WSL** (Windows only) or **SSH**. Choose a WSL distribution or enter an OpenSSH alias such as `user@server`, and a profile name if you keep several logins there.
 
 - **Use existing login → Connect** reads the session already on that machine. It installs and changes nothing.
-- **New sign-in → Sign in** starts the provider's sign-in there and shows its link or code in Orbit. If the Codex, Claude or Antigravity CLI is missing, it first runs the provider's official installer as your user on that machine. An existing login is kept unless you choose **Sign in again** on the account.
+- **New sign-in → Sign in** starts the provider's sign-in there and shows its link or code in Orbit. If the Codex, Claude or Antigravity CLI is missing, it first runs the provider's official installer as your user on that machine. The host needs Python 3 before either step. An existing login is kept unless you choose **Sign in again** on the account.
 
 The host needs Python 3 for quota and a POSIX shell. SSH runs without prompts, so the host key must already be trusted and the key must work without a password. Use your OpenSSH configuration for ports and jump hosts. Agent and port forwarding are disabled.
 
-The host reads its own session, asks the provider for quota and returns only identity, plan and usage. Credentials stay there. Orbit checks these accounts at most every five minutes and never starts a stopped WSL distribution for a background check: the account keeps its last reading instead.
+The host reads its own session, asks the provider for quota and returns only identity, plan and usage. Credentials stay there. Orbit checks these accounts at most every five minutes, plus once after a known reset, and never starts a stopped WSL distribution for a background check: the account keeps its last reading instead.
 
 Named profiles use `~/.local/share/Orbit/profiles/<provider>/profile-<name>` on that machine. Use different OS users for separate trust boundaries.
 

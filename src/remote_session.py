@@ -1,5 +1,6 @@
 """Run only on the selected host. Print a restricted, credential-free snapshot."""
 import base64
+import hashlib
 import http.client
 import json
 import os
@@ -47,10 +48,23 @@ def select(item, *keys):
     return {k: item[k] for k in keys if isinstance(item.get(k), (int, float, str, bool))}
 
 
+def claude_auth(folder, custom):
+    """macOS keeps the login in the Keychain and writes the file only when that fails."""
+    if sys.platform == "darwin":
+        service = "Claude Code-credentials"
+        if custom:
+            service += "-" + hashlib.sha256(custom.encode()).hexdigest()[:8]
+        found = subprocess.run(["security", "find-generic-password", "-s", service, "-w"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+        if found.returncode == 0:
+            return json.loads(found.stdout)
+    return read(folder / ".credentials.json")
+
+
 def claude(home, quota):
     custom = os.getenv("CLAUDE_CONFIG_DIR")
     folder = Path(custom or home / ".claude")
-    auth = read(folder / ".credentials.json")["claudeAiOauth"]
+    auth = claude_auth(folder, custom)["claudeAiOauth"]
     if auth.get("expiresAt", 0) <= time.time() * 1000:
         sys.exit(42)
     config = read((folder if custom else home) / ".claude.json")
@@ -131,8 +145,11 @@ def grok(home, quota):
 
 
 def cursor(home, quota):
-    config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
-    token = read(config / "cursor/auth.json")["accessToken"]
+    if sys.platform == "darwin":
+        path = home / ".cursor/auth.json"
+    else:
+        path = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "cursor/auth.json"
+    token = read(path)["accessToken"]
     result = {"email": read(home / ".cursor/cli-config.json")["authInfo"]["email"]}
     if quota:
         subject = claims(token)["sub"].replace("|", "%7C")

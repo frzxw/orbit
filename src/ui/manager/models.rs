@@ -17,7 +17,14 @@ fn discover(slot: usize, provider: &str, email: &str) -> ResultList {
     let all = crate::accounts::load()?;
     let record = all
         .get(slot)
-        .filter(|r| r["provider"] == provider && r["email"] == email)
+        .filter(|r| {
+            let same = |key: &str, value: &str| {
+                r[key]
+                    .as_str()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(value))
+            };
+            same("provider", provider) && same("email", email)
+        })
         .ok_or("Account changed")?;
     crate::link::models(record)
 }

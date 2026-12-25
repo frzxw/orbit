@@ -120,7 +120,7 @@ Some quota endpoints are not documented for third parties, and Anthropic's terms
 
 ### Accounts on WSL, SSH and named profiles
 
-Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of any linked account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
+Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of a linked Codex, Claude, Antigravity or Grok Build account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
 
 ### Local telemetry
 
@@ -128,9 +128,9 @@ Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distri
 - **Codex:** Orbit tails local session files for 5-hour and weekly updates.
 - **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
 
-Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account.
+Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account. A known reset is the one exception:
 
-When a known `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
+When a `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 
 ![Windows account linking options](docs/accounts.png)
 

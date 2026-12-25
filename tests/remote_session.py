@@ -1,9 +1,11 @@
 """Exercise the embedded host script with disposable sessions and no network."""
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -43,6 +45,25 @@ class SessionTest(unittest.TestCase):
             result = output.call_args.args[0]
             self.assertNotIn("SECRET", result)
             return json.loads(result)
+
+    def test_macos_reads_the_keychain_and_its_own_cursor_path(self):
+        profile = str(self.home / "work")
+        self.write("work/.claude.json", {"oauthAccount": {"emailAddress": "a@example.org"}})
+        self.write(".cursor/auth.json", {"accessToken": "x.e30.SECRET"})
+        self.write(".cursor/cli-config.json", {"authInfo": {"email": "c@example.org"}})
+        login = {"claudeAiOauth": {"accessToken": "SECRET", "expiresAt": 9999999999999}}
+        found = subprocess.CompletedProcess([], 0, json.dumps(login).encode())
+        with patch.object(sys, "platform", "darwin"), \
+                patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": profile}), \
+                patch("subprocess.run", return_value=found) as run:
+            self.assertEqual(self.snapshot("claude", body={})["email"], "a@example.org")
+            service = run.call_args.args[0][3]
+            suffix = hashlib.sha256(profile.encode()).hexdigest()[:8]
+            self.assertEqual(service, "Claude Code-credentials-" + suffix)
+            with patch.object(sys, "argv", [str(SCRIPT), "cursor", "identity"]), \
+                    patch("builtins.print") as output:
+                runpy.run_path(str(SCRIPT))
+            self.assertEqual(json.loads(output.call_args.args[0]), {"email": "c@example.org"})
 
     def test_claude_expiry_quota_and_cooldown(self):
         self.write(".claude.json", {"oauthAccount": {"emailAddress": "a@example.org"}})
