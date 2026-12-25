@@ -12,6 +12,7 @@ pub struct Transition {
     start: Instant,
     source: Vec<ClippedShape>,
     source_scale: f32,
+    left: bool,
 }
 pub struct Frame {
     pub size: Vec2,
@@ -23,10 +24,11 @@ fn ease(x: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 impl Transition {
-    pub fn new(source: Vec<ClippedShape>, source_scale: f32) -> Self {
+    pub fn new(source: Vec<ClippedShape>, source_scale: f32, left: bool) -> Self {
         Self {
             source,
             source_scale,
+            left,
             start: Instant::now(),
         }
     }
@@ -38,8 +40,8 @@ impl Transition {
         layout: Vec2,
         widget: Vec2,
         gap: f32,
-        left: bool,
     ) -> Frame {
+        let left = self.left;
         let progress =
             (self.start.elapsed().as_secs_f32() / if manager { 0.29 } else { 0.255 }).min(1.);
         // A gentle lead followed by a longer deceleration. Preserve both
