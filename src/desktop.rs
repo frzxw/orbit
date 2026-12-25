@@ -637,12 +637,20 @@ pub fn run() {
                     out.pixels_per_point,
                 );
                 if !iconic && !hidden {
+                    let mut anchor = rail.center;
+                    if !app.managing && app.rail_bridged {
+                        anchor.x = if rail.left {
+                            rail_origin.x
+                        } else {
+                            rail_origin.x + rail_available.x
+                        };
+                    }
                     surface.present(
                         hwnd,
                         size,
                         dock,
                         origin + position + window * 0.5,
-                        rail.center,
+                        anchor,
                         rail.left,
                     );
                 }

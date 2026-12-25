@@ -27,6 +27,7 @@
 
 ### Fluid Left/Right Edge Widget, Trials & Notifications
 - Enabled full 2D drag-and-grab across the screen to dock the widget on either the left or right rail, with mirrored concave shoulders, fluid grab lift, and ease-out snap persistence.
+- Docking is now liquid on both edges: a neck stretches between the screen edge and the widget as it approaches or leaves, and the widget settles with a short splash. The left dock mirrors the right one, with meters facing the edge. Reduced motion turns the splash off.
 - Added manual trial end dates (`End date (trial)`) in the subscription editor with calendar picker, `Trial` / `Ends …` / `Ended` row indicators, reminders for free trials, and one-click provider & trial filters plus notes/currency search.
 - Windows notifications now display the matching subscription/provider logo for each alert.
 - Updated the Codex icon to use the ChatGPT logo and compacted all 64 provider PNG icons to 64×64 (64% smaller icon payload).
