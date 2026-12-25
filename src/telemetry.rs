@@ -48,7 +48,13 @@ impl Telemetry {
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-            let stamp = fs::metadata(&path).and_then(|m| m.modified()).ok();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > 65_536 {
+                continue;
+            }
+            let stamp = meta.modified().ok();
             if stamp.is_some()
                 && self.live_stamps.get(&path).copied() == stamp
                 && let Some(cached) = self.live_last.get(&path)
@@ -283,12 +289,18 @@ fn tail_codex_jsonl(path: &Path, offset: &mut u64, now: i64) -> Option<Snapshot>
     let mut reader = BufReader::new(file);
     let mut line = String::new();
     let mut latest = None;
-    while let Ok(n) = reader.read_line(&mut line) {
+    let mut budget: usize = 2 * 1024 * 1024;
+    while budget > 0 {
+        let Ok(n) = reader.read_line(&mut line) else {
+            break;
+        };
         if n == 0 {
             break;
         }
         *offset += n as u64;
-        if line.contains("\"rate_limits\"")
+        budget = budget.saturating_sub(n);
+        if line.len() <= 256 * 1024
+            && line.contains("\"rate_limits\"")
             && let Ok(val) = serde_json::from_str::<Value>(&line)
             && let Some(rl) = val
                 .pointer("/payload/rate_limits")
@@ -344,6 +356,12 @@ fn newest_jsonl(root: &Path) -> Option<PathBuf> {
 /// Preserves any existing statusLine command by wrapping it with `--wrap`.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub fn install_claude_hook(settings_path: &Path, cli_exe: &str) -> Result<(), &'static str> {
+    if cli_exe.is_empty() || cli_exe.contains(['\r', '\n', '\0', '"']) {
+        return Err("Invalid CLI executable path.");
+    }
+    if fs::symlink_metadata(settings_path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Refusing to overwrite a symlinked settings.json.");
+    }
     let mut doc: Value = match fs::read(settings_path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "Invalid Claude settings.json.")?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),

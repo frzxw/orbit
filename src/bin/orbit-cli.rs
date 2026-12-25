@@ -28,9 +28,20 @@ use std::{
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn write_live(file: &str, payload: &Value) -> Result<PathBuf> {
+    if file.is_empty()
+        || file.len() > 64
+        || !file
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err("Invalid telemetry file identifier.");
+    }
     let dir = telemetry::Telemetry::live_dir().ok_or("No local data directory.")?;
     fs::create_dir_all(&dir).map_err(|_| "Cannot create live telemetry directory.")?;
     let path = dir.join(format!("{file}.json"));
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Refusing to write to a symlinked telemetry file.");
+    }
     let tmp = dir.join(format!("{file}.json.tmp"));
     let bytes = serde_json::to_vec(payload).map_err(|_| "Cannot encode telemetry snapshot.")?;
     fs::write(&tmp, bytes).map_err(|_| "Cannot write telemetry snapshot.")?;
@@ -51,7 +62,10 @@ fn hook_claude(wrap: Option<&str>) -> Result<Value> {
         }
         let _ = write_live("claude", &val);
     }
-    if let Some(cmd) = wrap.filter(|s| !s.trim().is_empty()) {
+    if let Some(cmd) = wrap
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 2048 && !s.contains(['\r', '\n', '\0']))
+    {
         let mut child = if cfg!(windows) {
             let mut c = Command::new("cmd");
             c.args(["/C", cmd]);
@@ -91,7 +105,11 @@ fn report_quota(provider: &str, used_pct: f64, reset: Option<i64>) -> Result<Val
                 '-'
             }
         })
+        .take(48)
         .collect();
+    if slug.is_empty() || slug.bytes().all(|b| b == b'-') {
+        return Err("Invalid provider name.");
+    }
     let payload = json!({
         "provider": canonical,
         "updated_at": chrono::Utc::now().timestamp(),
