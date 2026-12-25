@@ -1,19 +1,14 @@
 use crate::data::Reading;
-#[cfg(any(windows, test))]
-use serde_json::Value;
-#[cfg(any(windows, test))]
-use serde_json::json;
-use std::sync::mpsc;
-#[cfg(windows)]
+use serde_json::{Value, json};
 use std::{
     io::BufReader,
     path::PathBuf,
     process::{Command, Stdio},
+    sync::mpsc,
     thread,
     time::Duration,
 };
 
-#[cfg(windows)]
 fn run(mut cmd: Command) -> Result<Value, &'static str> {
     let mut child = cmd
         .stdin(Stdio::null())
@@ -47,24 +42,17 @@ pub fn names(demo: bool) -> Vec<String> {
         .map(String::from)
         .collect();
     }
-    #[cfg(windows)]
-    {
-        crate::native::profiles()
-            .unwrap_or_default()
-            .iter()
-            .map(|p| {
-                format!(
-                    "{} {}",
-                    p["provider"].as_str().unwrap_or_default(),
-                    p["email"].as_str().unwrap_or_default()
-                )
-            })
-            .collect()
-    }
-    #[cfg(not(windows))]
-    {
-        Vec::new()
-    }
+    crate::accounts::load_profiles()
+        .unwrap_or_default()
+        .iter()
+        .map(|p| {
+            format!(
+                "{} {}",
+                p["provider"].as_str().unwrap_or_default(),
+                p["email"].as_str().unwrap_or_default()
+            )
+        })
+        .collect()
 }
 #[cfg(windows)]
 #[allow(dead_code)]
@@ -92,67 +80,61 @@ pub fn refresh_native(
     expected: Option<Vec<String>>,
     due: Option<Vec<bool>>,
 ) {
-    #[cfg(windows)]
+    let profiles = crate::accounts::load_profiles().unwrap_or_default();
+    if let Some(names) = expected
+        && (profiles.len() != names.len()
+            || profiles.iter().zip(&names).any(|(p, n)| {
+                n.split_once(' ').is_none_or(|(provider, email)| {
+                    p["provider"] != provider || p["email"] != email
+                })
+            }))
     {
-        let profiles = crate::native::profiles().unwrap_or_default();
-        if let Some(names) = expected
-            && (profiles.len() != names.len()
-                || profiles.iter().zip(&names).any(|(p, n)| {
-                    n.split_once(' ').is_none_or(|(provider, email)| {
-                        p["provider"] != provider || p["email"] != email
-                    })
-                }))
-        {
-            for i in 0..names.len() {
-                let _ = tx.send((i, Err("Accounts changed. Restart Orbit."), None));
-            }
-            return;
+        for i in 0..names.len() {
+            let _ = tx.send((i, Err("Accounts changed. Restart Orbit."), None));
         }
-        // Limit concurrent HTTP requests and CLI processes, even for large workspaces.
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let count = due
-            .as_ref()
-            .map_or(profiles.len(), |v| v.iter().filter(|x| **x).count());
-        thread::scope(|scope| {
-            for _ in 0..count.min(3) {
-                scope.spawn(|| {
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(profile) = profiles.get(i) else {
-                            break;
-                        };
-                        if due.as_ref().is_some_and(|mask| mask.get(i) != Some(&true)) {
-                            continue;
-                        }
-                        let refreshed = crate::accounts::current_session(profile);
-                        if tx
-                            .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                });
-            }
-        });
+        return;
     }
-    #[cfg(not(windows))]
-    drop((tx, expected, due));
+    // Limit concurrent HTTP requests and CLI processes, even for large workspaces.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let count = due
+        .as_ref()
+        .map_or(profiles.len(), |v| v.iter().filter(|x| **x).count());
+    thread::scope(|scope| {
+        for _ in 0..count.min(3) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(profile) = profiles.get(i) else {
+                        break;
+                    };
+                    if due.as_ref().is_some_and(|mask| mask.get(i) != Some(&true)) {
+                        continue;
+                    }
+                    let refreshed = crate::accounts::current_session(profile);
+                    if tx
+                        .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+    });
 }
 
-#[cfg(windows)]
 pub fn probe(i: usize, profile: &Value) -> Update {
     if profile["email"].as_str().is_none_or(str::is_empty) {
         return (i, Err("Not linked"), None);
     }
     let provider = profile["provider"].as_str().unwrap_or_default();
     if profile.get("remote").is_some() {
-        return (i, Err("Re-link locally on Windows"), None);
+        return (i, Err("Re-link account"), None);
     }
     let raw = if provider == "Antigravity" {
         antigravity(profile)
     } else {
-        crate::native::usage(provider, profile)
+        crate::http::usage(provider, profile)
     };
     let plan = match provider {
         "Claude" => claude_plan(profile),
@@ -165,11 +147,12 @@ pub fn probe(i: usize, profile: &Value) -> Update {
     (i, raw.and_then(|v| native_windows(&v, provider)), plan)
 }
 
-#[cfg(windows)]
 fn antigravity(profile: &Value) -> Result<Value, &'static str> {
-    use std::os::windows::process::CommandExt;
-
-    let home = PathBuf::from(std::env::var_os("USERPROFILE").ok_or("Missing home")?);
+    let home = PathBuf::from(
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .ok_or("Missing home")?,
+    );
     let id = profile["home"]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -184,13 +167,15 @@ fn antigravity(profile: &Value) -> Result<Value, &'static str> {
         return Err("Account changed");
     }
     let mut cmd = crate::profiles::command("agy", id, false)?;
-    cmd.current_dir(home)
-        .args(["usage", "--json"])
-        .creation_flags(0x08000000);
+    cmd.current_dir(home).args(["usage", "--json"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     run(cmd)
 }
 
-#[cfg(any(test, windows))]
 fn native_windows(raw: &Value, provider: &str) -> Reading {
     let pair = [0, 1].map(|k| {
         let minutes = [300, 10080][k];
@@ -233,7 +218,6 @@ fn native_windows(raw: &Value, provider: &str) -> Reading {
     }
 }
 
-#[cfg(any(windows, test))]
 fn plan_name(v: &Value) -> Option<String> {
     let label = v.as_str()?.trim();
     if label.eq_ignore_ascii_case("team") {
@@ -258,9 +242,8 @@ fn plan_name(v: &Value) -> Option<String> {
     (!result.is_empty()).then_some(result)
 }
 
-#[cfg(windows)]
 fn claude_plan(profile: &Value) -> Option<String> {
-    let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
+    let home = PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?);
     let named = crate::profiles::folder(
         "claude",
         profile["home"]

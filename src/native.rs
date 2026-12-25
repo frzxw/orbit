@@ -156,6 +156,27 @@ fn claude_usage(profile: &Value, name: &str) -> Result<Value, &'static str> {
     claude_request(&access, name)
 }
 
+pub fn exchange_claude_code(
+    code: &str,
+    verifier: &str,
+    redirect_uri: &str,
+) -> Result<Value, &'static str> {
+    let body = serde_json::json!({
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+        "client_id": crate::oauth::CLAUDE_CLIENT_ID,
+        "code_verifier": verifier,
+    });
+    let mut payload = serde_json::to_vec(&body).map_err(|_| "Invalid session")?;
+    let res = post_json(w!("platform.claude.com"), w!("/v1/oauth/token"), &payload);
+    zeroize_bytes(&mut payload);
+    let mut bytes = res?;
+    let parsed: Result<Value, _> = serde_json::from_slice(&bytes);
+    zeroize_bytes(&mut bytes);
+    parsed.map_err(|_| "Invalid response")
+}
+
 fn refresh_claude(refresh_token: &str) -> Result<(String, Option<String>, i64), &'static str> {
     const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
     let body = serde_json::json!({

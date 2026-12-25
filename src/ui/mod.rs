@@ -66,7 +66,7 @@ impl Island {
             || std::env::args().any(|a| a == "--demo");
         let names = providers::names(demo);
         let n = names.len();
-        let passive = cfg!(not(windows)) || std::env::args().any(|a| a == "--passive");
+        let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
             alerts: alerts::Alerts::new(!demo && !passive),
             managing: !std::env::args().any(|a| a == "--widget"),

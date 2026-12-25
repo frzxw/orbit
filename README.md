@@ -5,23 +5,24 @@
   </picture>
 </h1>
 
-<p align="center">Real-time AI quota monitor, burn-rate pacer and subscription tracker for Windows.</p>
+<p align="center">Real-time AI quota monitor, burn-rate pacer and subscription tracker for Windows, macOS and Linux.</p>
 
 <p align="center">
-  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe"><img src="assets/brand/download-windows.svg" alt="Download Orbit for Windows" height="44"></a>
+  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe"><img src="assets/brand/download-windows.svg" alt="Download for Windows" height="44"></a>
   &nbsp;
-  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip"><img src="assets/brand/download-portable.svg" alt="Download Portable ZIP" height="44"></a>
+  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-macOS-arm64.tar.gz"><img src="assets/brand/download-macos.svg" alt="Download for macOS" height="44"></a>
+  &nbsp;
+  <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Linux-x64.tar.gz"><img src="assets/brand/download-linux.svg" alt="Download for Linux" height="44"></a>
 </p>
 <p align="center">
-  <sub>Windows 10/11 x64 · <a href="https://github.com/frzxw/orbit/releases/latest/download/SHA256SUMS.txt">SHA-256 checksums</a> · <a href="https://github.com/frzxw/orbit/releases/latest">Release notes</a></sub>
+  <sub><a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip">Windows Portable ZIP</a> · <a href="https://github.com/frzxw/orbit/releases/latest/download/SHA256SUMS.txt">SHA-256 Checksums</a> · <a href="https://github.com/frzxw/orbit/releases/latest">Release Notes</a></sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/frzxw/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/frzxw/orbit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-77e2c7"></a>
   <a href="https://github.com/frzxw/orbit/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/frzxw/orbit"></a>
-  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-a5bfff">
-  <img alt="Linux and macOS preview" src="https://img.shields.io/badge/Linux_and_macOS-preview-77e2c7">
+  <img alt="Windows macOS Linux" src="https://img.shields.io/badge/Windows_%7C_macOS_%7C_Linux-x64_%2F_arm64-a5bfff">
 </p>
 
 [Choose a platform](#start-here) · [Track expenses](#subscriptions-and-renewals) · [Connect accounts](#connect-accounts) · [Widget](#widget) · [Privacy](#privacy-and-recovery) · [Build](#build-from-source) · [Contribute](CONTRIBUTING.md)
@@ -34,9 +35,9 @@ Orbit keeps a local record of what you pay for AI services and when each plan re
 
 | Platform | Get Orbit | Features |
 | --- | --- | --- |
-| Windows x64 | [Installer](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe) or [portable ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) | Billing dashboard, live quota, profiles, widget, tray and notifications |
-| Linux | [Build the preview](#linux-and-macos) | Billing dashboard and CLI. Desktop tested on X11. |
-| macOS | [Build the preview](#linux-and-macos) | Billing dashboard and CLI. Interactive desktop validation pending. |
+| Windows x64 | [Installer](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe) or [Portable ZIP](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Windows-x64.zip) | Full dashboard, multi-account browser sign-in, live quota, left/right edge widget, tray and logo notifications |
+| macOS (Apple Silicon) | [Orbit-macOS-arm64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-macOS-arm64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
+| Linux x64 | [Orbit-Linux-x64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Linux-x64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
 
 See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP runs without installation. Linux and macOS use the Rust feature named `portable-ui` and require a source build.
 
@@ -102,9 +103,9 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 ## Connect accounts
 
-The following connection and widget instructions apply to Windows. Orbit runs natively on Windows without spawning WSL2, Python or shell scripts.
+Multi-account browser sign-in, re-linking, and live quota work on **Windows, macOS, and Linux** without spawning WSL2, Python or shell scripts.
 
-Choose **Accounts → Add account** and select a provider already signed in on Windows, then review the detected email and choose **Verify and link**.
+Choose **Accounts → Add account** and pick **Browser sign-in** (supports unlimited accounts per provider with auto-open browser, automatic localhost redirect, **Copy link**, and manual authorization code/callback paste) or **Local session** to import an existing CLI login. To fix an expired or invalid account, select it and choose **Browser sign-in (re-link)**.
 
 ### Realtime local telemetry (zero 429, zero relogin)
 
