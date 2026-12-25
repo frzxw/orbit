@@ -205,10 +205,18 @@ mod windows {
                     if let Some(token) = refresh.filter(|s| !s.is_empty()) {
                         oauth.insert("refreshToken".into(), json!(token));
                     }
-                    if let Ok(bytes) = serde_json::to_vec(&auth) {
+                    if let Ok(mut bytes) = serde_json::to_vec(&auth) {
                         let tmp = creds_path.with_extension("json.tmp");
-                        if fs::write(&tmp, bytes).is_ok() {
+                        let is_symlink = fs::symlink_metadata(&creds_path)
+                            .is_ok_and(|m| m.file_type().is_symlink());
+                        if !is_symlink && fs::write(&tmp, &bytes).is_ok() {
                             let _ = fs::rename(&tmp, &creds_path);
+                        }
+                        for b in &mut bytes {
+                            // SAFETY: volatile write clears serialized token buffer before drop.
+                            unsafe {
+                                std::ptr::write_volatile(b, 0);
+                            }
                         }
                     }
                 }

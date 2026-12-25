@@ -65,6 +65,24 @@ impl Drop for Handle {
     }
 }
 
+fn zeroize_bytes(buf: &mut [u8]) {
+    for byte in buf {
+        // SAFETY: volatile write to owned live slice prevents dead-store elimination.
+        unsafe {
+            std::ptr::write_volatile(byte, 0);
+        }
+    }
+}
+
+fn zeroize_u16(buf: &mut [u16]) {
+    for unit in buf {
+        // SAFETY: volatile write to owned live slice prevents dead-store elimination.
+        unsafe {
+            std::ptr::write_volatile(unit, 0);
+        }
+    }
+}
+
 pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
     let name = format!(
         "{} {}",
@@ -85,36 +103,38 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
     if access.contains(['\r', '\n']) {
         return Err("Invalid session");
     }
-    let headers: Vec<u16> = format!(
+    let mut headers: Vec<u16> = format!(
         "Authorization: Bearer {access}\r\nChatGPT-Account-Id: {id}\r\nAccept: application/json\r\n"
     )
     .encode_utf16()
     .collect();
-    serde_json::from_slice(&get(
+    let res = get(
         w!("chatgpt.com"),
         w!("/backend-api/wham/usage"),
         &headers,
         Some(&name),
-    )?)
-    .map_err(|_| "Invalid response")
+    );
+    zeroize_u16(&mut headers);
+    serde_json::from_slice(&res?).map_err(|_| "Invalid response")
 }
 
 fn claude_request(access: &str, name: &str) -> Result<Value, &'static str> {
     if access.contains(['\r', '\n']) {
         return Err("Invalid session");
     }
-    let headers: Vec<u16> = format!(
+    let mut headers: Vec<u16> = format!(
         "Authorization: Bearer {access}\r\nanthropic-beta: oauth-2025-04-20\r\nAccept: application/json\r\n"
     )
     .encode_utf16()
     .collect();
-    serde_json::from_slice(&get(
+    let res = get(
         w!("api.anthropic.com"),
         w!("/api/oauth/usage"),
         &headers,
         Some(name),
-    )?)
-    .map_err(|_| "Invalid response")
+    );
+    zeroize_u16(&mut headers);
+    serde_json::from_slice(&res?).map_err(|_| "Invalid response")
 }
 
 fn claude_usage(profile: &Value, name: &str) -> Result<Value, &'static str> {
@@ -143,9 +163,13 @@ fn refresh_claude(refresh_token: &str) -> Result<(String, Option<String>, i64), 
         "refresh_token": refresh_token,
         "client_id": CLIENT_ID,
     });
-    let payload = serde_json::to_vec(&body).map_err(|_| "Invalid session")?;
-    let bytes = post_json(w!("platform.claude.com"), w!("/v1/oauth/token"), &payload)?;
-    let parsed: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid response")?;
+    let mut payload = serde_json::to_vec(&body).map_err(|_| "Invalid session")?;
+    let res = post_json(w!("platform.claude.com"), w!("/v1/oauth/token"), &payload);
+    zeroize_bytes(&mut payload);
+    let mut bytes = res?;
+    let parsed: Result<Value, _> = serde_json::from_slice(&bytes);
+    zeroize_bytes(&mut bytes);
+    let parsed = parsed.map_err(|_| "Invalid response")?;
     let access = parsed["access_token"]
         .as_str()
         .filter(|s| !s.is_empty())
