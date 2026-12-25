@@ -13,7 +13,7 @@ pub use manager::SIZE;
 pub use manager::grid::zoom;
 mod format;
 mod logos;
-mod marks;
+pub(crate) mod marks;
 mod notch;
 mod style;
 use crate::{data, providers};
