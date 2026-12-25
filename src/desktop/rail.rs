@@ -105,6 +105,7 @@ pub struct GrabDrag {
 pub struct Rail {
     pub center: Vec2,
     pub left: bool,
+    pub monitor_anchor: Option<Vec2>,
     pub drag: Option<GrabDrag>,
     pub moved: bool,
     preference: f32,
@@ -121,28 +122,36 @@ impl Rail {
         let path = std::env::var_os("LOCALAPPDATA")
             .filter(|_| !demo)
             .map(|d| std::path::PathBuf::from(d).join("Orbit/rail.txt"));
-        let (left, preference) = path
+        let (left, preference, monitor_anchor) = path
             .as_ref()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|raw| {
-                let s = raw.trim();
-                let (is_left, num) = if let Some(rest) = s.strip_prefix("left ") {
-                    (true, rest)
-                } else if let Some(rest) = s.strip_prefix("right ") {
-                    (false, rest)
-                } else {
-                    (false, s)
+                let parts: Vec<&str> = raw.split_whitespace().collect();
+                let (is_left, idx) = match parts.first().copied() {
+                    Some("left") => (true, 1),
+                    Some("right") => (false, 1),
+                    _ => (false, 0),
                 };
-                num.trim()
+                let pref = parts
+                    .get(idx)?
                     .parse::<f32>()
                     .ok()
-                    .filter(|v| (0.0..=1.).contains(v))
-                    .map(|v| (is_left, v))
+                    .filter(|v| (0.0..=1.).contains(v))?;
+                let anchor = match (parts.get(idx + 1), parts.get(idx + 2)) {
+                    (Some(mx), Some(my)) => mx
+                        .parse::<f32>()
+                        .ok()
+                        .zip(my.parse::<f32>().ok())
+                        .map(|(x, y)| egui::vec2(x, y)),
+                    _ => None,
+                };
+                Some((is_left, pref, anchor))
             })
-            .unwrap_or((false, 0.5));
+            .unwrap_or((false, 0.5, None));
         Self {
             center: Vec2::ZERO,
             left,
+            monitor_anchor,
             drag: None,
             moved: false,
             preference,
@@ -162,6 +171,12 @@ impl Rail {
             slide: None,
         }
     }
+    /// Work area `(origin, size)` of the monitor this rail is currently docked on.
+    pub fn active_work(&self, primary_origin: Vec2, primary_available: Vec2) -> (Vec2, Vec2) {
+        self.monitor_anchor
+            .map(layout::monitor_work)
+            .unwrap_or((primary_origin, primary_available))
+    }
     pub fn begin_drag(&mut self, cursor: Vec2, visible_width: f32) {
         let pill_left = if self.left {
             self.center.x
@@ -176,20 +191,24 @@ impl Rail {
         self.moved = false;
         self.slide = None;
     }
-    pub fn drag_to(&mut self, cursor: Vec2, origin: Vec2, available: Vec2, visible: Vec2) {
+    pub fn drag_to(&mut self, cursor: Vec2, v_origin: Vec2, v_size: Vec2, visible: Vec2) {
         let Some(drag) = self.drag else { return };
         let delta = cursor - drag.start;
-        let max_left = (origin.x + available.x - visible.x).max(origin.x);
-        let pill_left = (drag.pill_left + delta.x).clamp(origin.x, max_left);
+        let max_left = (v_origin.x + v_size.x - visible.x).max(v_origin.x);
+        let pill_left = (drag.pill_left + delta.x).clamp(v_origin.x, max_left);
         let half_y = visible.y * 0.5;
         let y = (drag.center_y + delta.y).clamp(
-            origin.y + half_y,
-            (origin.y + available.y - half_y).max(origin.y + half_y),
+            v_origin.y + half_y,
+            (v_origin.y + v_size.y - half_y).max(v_origin.y + half_y),
         );
-        let mid = origin.x + available.x * 0.5;
-        let next_left = pill_left + visible.x * 0.5 < mid;
+        // Resolve the monitor under the widget center so dragging ping-pongs across screens.
+        let probe_point = egui::vec2(pill_left + visible.x * 0.5, y);
+        let (mon_origin, mon_size) = layout::monitor_work(probe_point);
+        self.monitor_anchor = Some(mon_origin + mon_size * 0.5);
+        let mid = mon_origin.x + mon_size.x * 0.5;
+        let next_left = probe_point.x < mid;
         self.left = next_left;
-        self.preference = ((y - origin.y) / available.y.max(1.)).clamp(0., 1.);
+        self.preference = ((y - mon_origin.y) / mon_size.y.max(1.)).clamp(0., 1.);
         self.center = egui::vec2(
             if next_left {
                 pill_left
@@ -201,9 +220,12 @@ impl Rail {
         self.target = self.center;
         self.slide = None;
     }
-    pub fn end_drag(&mut self, origin: Vec2, available: Vec2, save: bool) {
+    pub fn end_drag(&mut self, save: bool) {
         self.drag = None;
-        self.preference = ((self.center.y - origin.y) / available.y.max(1.)).clamp(0., 1.);
+        let anchor = self.monitor_anchor.unwrap_or(self.center);
+        let (mon_origin, mon_size) = layout::monitor_work(anchor);
+        self.monitor_anchor = Some(mon_origin + mon_size * 0.5);
+        self.preference = ((self.center.y - mon_origin.y) / mon_size.y.max(1.)).clamp(0., 1.);
         self.checked = None;
         if save
             && let Some(path) = &self.path
@@ -211,7 +233,9 @@ impl Rail {
             && std::fs::create_dir_all(dir).is_ok()
         {
             let side = if self.left { "left" } else { "right" };
-            let _ = std::fs::write(path, format!("{side} {}", self.preference));
+            let cx = (mon_origin.x + mon_size.x * 0.5).round() as i32;
+            let cy = (mon_origin.y + mon_size.y * 0.5).round() as i32;
+            let _ = std::fs::write(path, format!("{side} {} {cx} {cy}", self.preference));
         }
     }
     pub fn publish(&mut self, size: Vec2) {

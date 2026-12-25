@@ -3,7 +3,7 @@
 use crate::ui;
 use egui::{Vec2, vec2};
 #[cfg(windows)]
-use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 
 pub fn drag_buffer(size: Vec2, available: Vec2) -> Vec2 {
     ((size / 128.).ceil() * 128.).min(available)
@@ -40,6 +40,53 @@ pub fn work() -> (Vec2, Vec2) {
             (area.bottom - area.top) as f32,
         ),
     )
+}
+/// Work area `(origin, size)` of whichever monitor contains or is nearest to `point`.
+#[cfg(windows)]
+pub fn monitor_work(point: Vec2) -> (Vec2, Vec2) {
+    // SAFETY: MonitorFromPoint and GetMonitorInfoW operate synchronously on stack structs.
+    unsafe {
+        let hmon = MonitorFromPoint(
+            POINT {
+                x: point.x.round() as i32,
+                y: point.y.round() as i32,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        if !hmon.is_null() {
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(hmon, &mut info) != 0 {
+                let r = info.rcWork;
+                return (
+                    vec2(r.left as f32, r.top as f32),
+                    vec2((r.right - r.left) as f32, (r.bottom - r.top) as f32),
+                );
+            }
+        }
+    }
+    work()
+}
+/// Bounding box `(origin, size)` spanning all connected monitors for cross-screen drag.
+#[cfg(windows)]
+pub fn virtual_bounds() -> (Vec2, Vec2) {
+    // SAFETY: GetSystemMetrics queries read-only system metrics.
+    unsafe {
+        let w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        let h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if w > 0 && h > 0 {
+            return (
+                vec2(
+                    GetSystemMetrics(SM_XVIRTUALSCREEN) as f32,
+                    GetSystemMetrics(SM_YVIRTUALSCREEN) as f32,
+                ),
+                vec2(w as f32, h as f32),
+            );
+        }
+    }
+    work()
 }
 impl Layout {
     pub fn size(&self, available: Vec2, dpi: f32) -> Vec2 {
