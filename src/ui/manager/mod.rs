@@ -65,7 +65,6 @@ pub struct Manager {
     pub(crate) delivery: Option<&'static str>,
     settings_open: bool,
     section: preferences::Section,
-    cli_status: profile_settings::CliStatus,
     widget_settings: bool,
     settings: capacity::Settings,
     states: Vec<capacity::State>,
@@ -97,7 +96,7 @@ impl Manager {
         if demo {
             let today = Local::now().date_naive();
             for (i, name) in names.iter().enumerate() {
-                let Some((provider, email)) = name.split_once(' ') else {
+                let Some((provider, email)) = name.rsplit_once(' ') else {
                     continue;
                 };
                 store.items.push(Subscription {
@@ -162,7 +161,7 @@ impl Manager {
             .collect();
         let mut linked = vec![false; self.store.items.len()];
         for (slot, name) in names.iter().enumerate() {
-            let Some((provider, email)) = name.split_once(' ') else {
+            let Some((provider, email)) = name.rsplit_once(' ') else {
                 continue;
             };
             let saved = by_name.get(&name.to_ascii_lowercase()).copied();
@@ -211,6 +210,56 @@ impl Manager {
             index: None,
             detected: None,
         }));
+    }
+    /// Returns true when the choice changed.
+    fn provider_menu(&mut self, ui: &mut Ui, r: Rect, providers: &[String]) -> bool {
+        let response = ui
+            .interact(r, Id::new("provider-filter"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let p = ui.painter();
+        p.rect_filled(r, 22, FIELD);
+        if response.has_focus() {
+            p.rect_stroke(r, 22, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
+        }
+        let ink = if self.provider_filter.is_some() {
+            MINT
+        } else {
+            WHITE
+        };
+        fit(
+            p,
+            r.left() + 14.,
+            r.center().y,
+            r.width() - 40.,
+            self.provider_filter.as_deref().unwrap_or("All providers"),
+            14.,
+            ink,
+        );
+        let c = pos2(r.right() - 18., r.center().y);
+        let stroke = Stroke::new(1.5_f32, GRAY);
+        p.line_segment([c + vec2(-4., -2.), c + vec2(0., 2.)], stroke);
+        p.line_segment([c + vec2(0., 2.), c + vec2(4., -2.)], stroke);
+        let before = self.provider_filter.clone();
+        egui::Popup::menu(&response).show(|ui| {
+            ui.set_min_width(200.);
+            egui::ScrollArea::vertical()
+                .max_height(320.)
+                .show(ui, |ui| {
+                    let options = std::iter::once(None).chain(providers.iter().map(Some));
+                    for option in options {
+                        let title = option.map_or_else(
+                            || crate::ui::locale::tr("All providers").into_owned(),
+                            String::clone,
+                        );
+                        let selected = self.provider_filter.as_ref() == option;
+                        let mark = if selected { "✔ " } else { "    " };
+                        if ui.button(format!("{mark}{title}")).clicked() {
+                            self.provider_filter = option.cloned();
+                        }
+                    }
+                });
+        });
+        before != self.provider_filter
     }
     pub(super) fn show(
         &mut self,
@@ -391,7 +440,7 @@ impl Manager {
             if self.widget_settings {
                 self.capacity_view(ui, names, plans, demo, logos);
             } else {
-                self.preferences_view(ui, quota, demo, logos, names.len());
+                self.preferences_view(ui, quota, demo, logos);
             }
             return false;
         }
@@ -402,7 +451,6 @@ impl Manager {
                 self.connections.active = false;
                 self.settings_open = true;
                 self.section = preferences::Section::Profiles;
-                self.cli_status.scan(ui.ctx());
                 self.directory = Some(tool_directory::Directory::scan(ui.ctx()));
             }
             if std::mem::take(&mut self.connections.add_subscription) {
@@ -442,36 +490,18 @@ impl Manager {
         }
         if input(
             ui,
-            area(26. - g.x, 237. + g.top, 200. + g.x * 0.5, 44.),
+            area(26. - g.x, 237. + g.top, 184. + g.x * 0.5, 44.),
             "Search",
             &mut self.search,
             "Provider, email, plan…",
         ) {
             self.anchor = 0;
         }
-        let provider_label = match &self.provider_filter {
-            Some(name) => name.clone(),
-            None => "All providers".into(),
-        };
-        if button(
+        if self.provider_menu(
             ui,
-            area(234. - g.x * 0.5, 237. + g.top, 118. + g.x * 0.5, 44.),
-            &provider_label,
-            FIELD,
-            if self.provider_filter.is_some() {
-                MINT
-            } else {
-                WHITE
-            },
+            area(218. - g.x * 0.5, 237. + g.top, 134. + g.x * 0.5, 44.),
+            &providers,
         ) {
-            self.provider_filter = match &self.provider_filter {
-                None => providers.first().cloned(),
-                Some(current) => providers
-                    .iter()
-                    .position(|x| x.eq_ignore_ascii_case(current))
-                    .and_then(|idx| providers.get(idx + 1))
-                    .cloned(),
-            };
             self.anchor = 0;
         }
         if !self.renewals {

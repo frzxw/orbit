@@ -2,7 +2,9 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
 type Result<T> = std::result::Result<T, &'static str>;
-pub const TYPES: [&str; 4] = ["codex", "claude", "agy", "desktop"];
+pub const TYPES: [&str; 7] = [
+    "codex", "claude", "agy", "desktop", "grok", "cursor", "copilot",
+];
 fn local() -> Result<PathBuf> {
     crate::local::data()
         .filter(|p| p.is_absolute())
@@ -60,8 +62,13 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
         .ok_or("No Windows home.")?;
     let exe = match kind {
         "desktop" => base.join("Programs/antigravity/Antigravity.exe"),
-        "agy" | "claude" | "codex" => crate::executable::executable(kind)
-            .ok_or("Install the provider CLI for Windows and add it to PATH.")?,
+        "agy" | "claude" | "codex" | "grok" => crate::executable::executable(kind)
+            .ok_or("Install the provider CLI and add it to PATH.")?,
+        "cursor" => crate::executable::executable("cursor-agent")
+            .ok_or("Install the Cursor CLI and add it to PATH.")?,
+        "copilot" => {
+            crate::executable::executable("gh").ok_or("Install GitHub CLI and add it to PATH.")?
+        }
         _ => return Err("Unknown provider."),
     };
     if !exe.is_file() {
@@ -81,6 +88,12 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
         "GOOGLE_APPLICATION_CREDENTIALS",
+        "GROK_HOME",
+        "XAI_API_KEY",
+        "CURSOR_API_KEY",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_HOST",
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_USE_VERTEX",
         "CLAUDE_CODE_USE_FOUNDRY",
@@ -104,6 +117,9 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
             }
             "agy" => {
                 cmd.env("USERPROFILE", &dir).env("HOME", &dir);
+            }
+            "grok" => {
+                cmd.env("GROK_HOME", dir);
             }
             "desktop" => {
                 cmd.arg(format!("--user-data-dir={}", dir.join("browser").display()))

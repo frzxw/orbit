@@ -142,9 +142,8 @@ impl Island {
         }
         let now = Instant::now();
         let epoch_now = Utc::now().timestamp();
-        let due_for = |(p, name): (&poll::Poll, &String)| {
-            p.due(now, epoch_now, interval, name.starts_with("Claude "))
-        };
+        let due_for =
+            |(p, name): (&poll::Poll, &String)| p.due(now, epoch_now, interval, poll::slow(name));
         let slots = self.polls.iter().zip(&self.names);
         if !slots.clone().any(due_for) {
             return false;

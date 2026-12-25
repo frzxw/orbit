@@ -199,17 +199,23 @@ fn run(args: &[&str]) -> Result<Value> {
             ))
         }
         ["connections"] => Ok(Value::Array(
-            catalog::MONITORED
-                .iter()
-                .zip(profiles::TYPES)
-                .map(|(provider, kind)| {
-                    json!({
-                        "provider": provider,
-                        "kind": kind,
-                        "installed": executable::executable(kind).is_some(),
-                    })
+            [
+                ("Codex", "codex", "codex"),
+                ("Claude", "claude", "claude"),
+                ("Antigravity", "agy", "agy"),
+                ("Grok Build", "cursor", "cursor-agent"),
+                ("Grok Build", "grok", "grok"),
+                ("GitHub Copilot", "copilot", "gh"),
+            ]
+            .iter()
+            .map(|(provider, kind, bin)| {
+                json!({
+                    "provider": provider,
+                    "kind": kind,
+                    "installed": executable::executable(bin).is_some(),
                 })
-                .collect(),
+            })
+            .collect(),
         )),
         ["tools"] => Ok(Value::Array(
             tools::TOOLS

@@ -17,7 +17,7 @@ Commands return JSON on stdout. Failures return a nonzero exit status and a JSON
 
 ## Check local availability
 
-Run `orbit-cli connections` to see installation status and profile counts for the three native providers. Counts include the default profile slot even before login. This command never verifies a session. On Windows, `orbit.exe --check-cli` checks linked identities and CLI availability. Codex also checks local login status. Claude and Antigravity require matching local files. This check does not verify remote quota.
+Run `orbit-cli connections` to see which provider CLIs are installed. This command never verifies a session. On Windows, `orbit.exe --check-cli` checks linked identities and CLI availability. Codex also checks local login status. Claude and Antigravity require matching local files. This check does not verify remote quota.
 
 ## Select a profile
 
@@ -85,7 +85,7 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Grok Build via cursor-agent | [Browser login](https://forum.cursor.com/t/new-permission-based-user-api-keys-cant-run-cli-sdk-agents-service-unavailable-http-503-older-key-works/174583) |
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
-Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all four curated pages. Use `orbit-cli catalog live` for providers that support a Windows quota connection. The existing `catalog` command still returns all billing suggestions.
+Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all four curated pages. Use `orbit-cli catalog live` for providers with a live quota connection. The existing `catalog` command still returns all billing suggestions.
 
 ## WSL and SSH terminals
 
@@ -123,6 +123,6 @@ orbit-cli remote forget ssh dev-server codex work
 
 The name `default` uses the provider's usual directories. Named profiles use `~/.local/share/Orbit/profiles/<provider>/profile-<name>` on the destination. Codex uses file-backed credentials in CODEX_HOME. Claude uses CLAUDE_CONFIG_DIR. Antigravity uses a separate home and launches without a shared server. Profiles can still share OS keyrings and filesystem access. Use different OS users for separate trust boundaries.
 
-To monitor quota, choose **Accounts → Add account → Options** or **Manage** on Windows and select the same destination. This requires Python 3, file-backed credentials and a working non-interactive transport. Orbit runs the quota reader on the destination. The Windows app receives the identity, workspace where applicable, plan and usage windows. Unlink the account to stop background checks. Forgetting the shortcut alone leaves a verified quota connection active.
+Remote profiles are for launching agents only. Quota is read from sign-ins on the device that runs Orbit; see [Connect accounts](../README.md#connect-accounts).
 
 Orbit stores the four shortcut fields in `Orbit/remote-profiles.json` in its local data directory. Hostnames and profile names are visible there. Orbit does not copy remote credential files into the Windows account store. The SSH client handles host keys and authentication. Agent and port forwarding are disabled for these launches.

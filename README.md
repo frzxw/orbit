@@ -72,22 +72,22 @@ Open **Plans → Add subscription**. Search the provider picker or type a custom
 
 | Use | Providers |
 | --- | --- |
-| Live quota on Windows and billing on all platforms | Codex, Claude, Antigravity |
-| Chat and coding expenses | Grok Build, GitHub Copilot, Gemini, ChatGPT, Kiro, OpenCode, Perplexity, Mistral Vibe, v0 |
+| Live quota | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, OpenCode, OpenRouter, Z.ai, Kimi, ElevenLabs |
+| Chat and coding expenses | Gemini, ChatGPT, Kiro, Perplexity, Mistral Vibe, v0 |
 | Design and productivity | Figma, Notion, Canva |
-| Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, ElevenLabs, Suno |
+| Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, Suno |
 | Development and hosting | InstaBox, Lovable, Replit |
 | Coding and automation | JetBrains AI, Devin, Bolt, Factory, Augment Code, Amp, Kilo Code, Qwen Code, Manus |
-| Models, chat and inference | Ollama, Hugging Face, Kimi, MiniMax, Z.ai, Poe, OpenRouter, DeepSeek, LM Studio |
+| Models, chat and inference | Ollama, Hugging Face, MiniMax, Poe, DeepSeek, LM Studio |
 | API expenses | OpenAI API, Anthropic API, Google AI Studio, xAI API, Groq, Replicate |
 
 The [selection criteria](docs/plans.md#provider-selection) reflect developer adoption and consumer use. Type another name to track a different subscription. Existing records keep their original prices and renewal dates.
 
-**Billing** tracks expenses and renewal dates. **Live quota** indicates a supported Windows integration. Adding a subscription never creates a live connection. Manual entries stay out of the widget and capacity ranking. If one invoice covers several tools, record it once.
+**Billing** tracks expenses and renewal dates. **Live quota** indicates a supported integration. Adding a subscription never creates a live connection. Manual entries stay out of the widget and capacity ranking. If one invoice covers several tools, record it once.
 
 Use the arrows to select an account email, [plan](docs/plans.png), price or [currency](docs/currencies.png). You can also type a custom value. Orbit fills in the [US list price](docs/plans.md) for recognized plans, including detected plans on linked accounts. Switch between **Monthly** and **Yearly** to see the amount for the whole cycle. Enter a discount or select **Use list price** to restore the standard rate. An existing discount stays with its account. If the provider reports only Business, choose a seat type first. Check your invoice before saving.
 
-Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. Set **End date (trial)** to track free or paid trials with countdown badges (`Trial`, `Ends …`, `Ended`) and expiry reminders. Filter subscriptions in one click by **provider**, status (`All`, `Active`, `Trial`, `Paused`, `Cancelled`), or full-text search across provider, email, plan, notes and currency. A saved plan overrides the provider label. Clear the field to return to automatic detection.
+Select a row to edit it. Use **Choose** or enter a date as `YYYY-MM-DD`. Without a first renewal, Orbit calculates it from the start date and cycle. Set **End date (trial)** to track free or paid trials with countdown badges (`Trial`, `Ends …`, `Ended`) and expiry reminders. Filter subscriptions in one click by **provider** from the menu, status (`All`, `Active`, `Trial`, `Paused`, `Cancelled`), or full-text search across provider, email, plan, notes and currency. A saved plan overrides the provider label. Clear the field to return to automatic detection.
 
 Orbit shows monthly averages and annual estimates for active, priced subscriptions. Select the currency to convert the dashboard total without changing saved invoices. Search by currency code or select from the grid. Orbit flags missing conversions.
 
@@ -103,16 +103,28 @@ Orbit uses the Windows display language or the locale environment on Linux and m
 
 ## Connect accounts
 
-Multi-account browser sign-in, re-linking, and live quota work on **Windows, macOS, and Linux** without spawning WSL2, Python or shell scripts.
+Choose **Accounts → Add account**, pick a provider, then a method. Orbit uses a session you are already signed in to, or starts the provider CLI's own sign-in and shows its link or one-time code. You review the identity and first quota reading before anything is saved.
 
-Choose **Accounts → Add account** and pick **Browser sign-in** (supports unlimited accounts per provider with auto-open browser, automatic localhost redirect, **Copy link**, and manual authorization code/callback paste) or **Local session** to import an existing CLI login. To fix an expired or invalid account, select it and choose **Browser sign-in (re-link)**.
+| Provider | How it connects | Separate logins |
+| --- | --- | --- |
+| Codex | [Codex CLI](https://developers.openai.com/codex/cli) | Several |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | Several |
+| Antigravity | [Antigravity CLI](https://antigravity.google/docs/cli/install) | Several |
+| Grok Build | [Cursor CLI](https://cursor.com/docs/cli/installation) or [Grok CLI](https://x.ai/cli) | Several with Grok CLI |
+| GitHub Copilot | [GitHub CLI](https://cli.github.com) | One |
+| OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs | API key | Several |
 
-### Realtime local telemetry (zero 429, zero relogin)
+Orbit does not copy or refresh CLI tokens. It reads them when it checks quota and sends each one only to its own provider. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS. Unlinking leaves the CLI signed in. When a session expires, open the account and choose **Sign in again**.
 
-- **Claude** uses your local Windows Claude Code OAuth session (`%USERPROFILE%\.claude\.credentials.json`) with automatic `refresh_token` rotation so sessions stay active past the 8-hour access token TTL. Click **Install hook** in **Accounts** (or run `orbit-cli.exe install-hook`) to connect Claude Code's `statusLine` directly to Orbit for sub-second updates with zero API polling while coding.
-- **Codex (ChatGPT)** reads `%USERPROFILE%\.codex\auth.json` and tails local Codex session JSONL files from the last byte offset for live 5-hour and weekly updates without HTTP polling.
-- **Antigravity** reads the Gemini pool from `%LOCALAPPDATA%\agy\bin\agy.exe usage --json`.
-- **Any other AI CLI** can push live readings into Orbit using `orbit-cli.exe report <provider> <used_percent> [reset_epoch]`.
+Some quota endpoints are not documented for third parties, and Anthropic's terms restrict third-party use of Claude.ai sessions. They can change without notice, and a provider may restrict an account. Link only accounts you accept that risk for.
+
+### Local telemetry
+
+- **Claude:** choose **Install hook** in **Accounts** (or run `orbit-cli install-hook`) to receive Claude Code `statusLine` updates without polling.
+- **Codex:** Orbit tails local session files for 5-hour and weekly updates.
+- **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
+
+Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start.
 
 When a known `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 
@@ -219,8 +231,8 @@ Run diagnostics separately. They take precedence over UI options.
 
 - `%LOCALAPPDATA%\Orbit\profiles` can contain provider credentials. Uninstalling preserves these directories, the rail position and the welcome preference.
 - `%LOCALAPPDATA%\Orbit\quota-view.json` stores the last display choice. Demo mode leaves it unchanged.
-- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` imports older installations automatically. Orbit drops empty placeholders and stores the provider with each link on the next edit. Back up the file before editing if you plan to downgrade. Windows user protection covers email, workspace ID, profile path and usage access tokens. The optional `orca.json` maps legacy cache slots.
-- Codex owns the sessions in `%LOCALAPPDATA%\Orbit\codex-N` created by **Browser sign-in**. Treat CLI files and backups as secrets. See [security guidance](SECURITY.md).
+- `%LOCALAPPDATA%\QuotaIsland\profiles.dpapi` (Linux and macOS: `Orbit/profiles.json`) holds linked accounts: email, provider, login folder, workspace ID and, for API-key providers, the key. It keeps no CLI tokens. Older files are read as they are and tokens stored by earlier versions are dropped on the next change. A `.bak` copy of the previous file sits next to it.
+- `%LOCALAPPDATA%\Orbit\profiles` contains the separate logins made by **Sign in**. Treat them as secrets. See [security guidance](SECURITY.md).
 
 ## Build from source
 

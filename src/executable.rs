@@ -12,6 +12,12 @@ pub fn executable(bin: &str) -> Option<PathBuf> {
         if bin == "codex" {
             dirs.push(local.join("Programs/Codex"));
         }
+        if bin == "cursor-agent" {
+            dirs.push(local.join("cursor-agent"));
+        }
+        if bin == "gh" {
+            dirs.push(local.join("Programs/GitHub CLI"));
+        }
         if bin == "ollama" {
             dirs.push(local.join("Programs/Ollama"));
         }

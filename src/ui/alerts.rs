@@ -69,7 +69,7 @@ impl Alerts {
             )
             && self.issues.insert(name.to_string())
         {
-            let provider = name.split_whitespace().next().unwrap_or("AI");
+            let provider = crate::catalog::provider_of(name);
             let title = if super::locale::id() {
                 "Periksa sesi masuk"
             } else {
@@ -122,7 +122,7 @@ impl Alerts {
             } else {
                 continue;
             };
-            let provider = name.split_whitespace().next().unwrap_or("AI");
+            let provider = crate::catalog::provider_of(name);
             let window = super::period(new.minutes, index);
             let period = super::locale::tr(&window);
             let left = if super::locale::id() {
@@ -142,7 +142,7 @@ impl Alerts {
             return;
         }
         self.waste_notified.insert(name.to_owned(), reset_at);
-        let provider = name.split_whitespace().next().unwrap_or("AI");
+        let provider = crate::catalog::provider_of(name);
         let body = if super::locale::id() {
             format!(
                 "{provider} #{} · Sisa {left}% akan reset dalam {mins} mnt",

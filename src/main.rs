@@ -11,6 +11,7 @@ mod http;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
+mod link;
 mod local;
 #[cfg(windows)]
 mod native;

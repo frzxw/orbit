@@ -26,7 +26,7 @@ impl Cache {
         let keys: Vec<String> = serde_json::from_slice(&fs::read(mapping).ok()?).ok()?;
         #[cfg(windows)]
         let keys = {
-            let profiles = crate::native::profiles()?;
+            let profiles = crate::accounts::load_profiles()?;
             (0..profiles.len())
                 .map(|i| {
                     if profiles[i]["skip_cache"] == true || profiles[i]["email"].as_str().is_none()

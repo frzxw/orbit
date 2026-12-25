@@ -1,6 +1,5 @@
-//! Cross-platform account storage (DPAPI on Windows, 0600 JSON on Linux/macOS),
-//! multi-account session reading, OAuth token persistence, and safe relinking.
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+//! Linked-account storage: DPAPI on Windows, a 0600 JSON file elsewhere.
+//! A store that exists but cannot be read is never overwritten.
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -8,36 +7,20 @@ use std::{
 };
 type Result<T> = std::result::Result<T, &'static str>;
 
-fn home_dir() -> Result<PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from)
-        .ok_or("No home directory.")
+pub const UNREADABLE: &str = "Account file unreadable. Nothing was changed.";
+
+pub fn store_path() -> Option<PathBuf> {
+    // Windows keeps the folder name of earlier releases so their links survive the update.
+    let (dir, file) = if cfg!(windows) {
+        ("QuotaIsland", "profiles.dpapi")
+    } else {
+        ("Orbit", "profiles.json")
+    };
+    Some(crate::local::data()?.join(dir).join(file))
 }
 
-fn codex(raw: &Value) -> Result<Value> {
-    let tokens = &raw["tokens"];
-    let error = "Sign in to Codex in this profile first.";
-    let body = tokens["id_token"]
-        .as_str()
-        .and_then(|s| s.split('.').nth(1))
-        .ok_or(error)?;
-    let bytes = URL_SAFE_NO_PAD
-        .decode(body.trim_end_matches('='))
-        .map_err(|_| error)?;
-    let info: Value = serde_json::from_slice(&bytes).map_err(|_| error)?;
-    let account = tokens["account_id"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .ok_or(error)?;
-    let access = tokens["access_token"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .ok_or(error)?;
-    Ok(json!({"email":info["email"],"account":account,"access":access}))
-}
-
-// Only the legacy DPAPI format implied a provider from the array position.
+/// Only the legacy DPAPI format implied a provider from the array position.
+/// Records this version does not understand are kept as they are.
 pub fn normalize(records: Vec<Value>) -> Option<Vec<Value>> {
     let legacy = records.len() == 6 && records.iter().all(|r| r.get("provider").is_none());
     let mut result = Vec::with_capacity(records.len());
@@ -53,11 +36,7 @@ pub fn normalize(records: Vec<Value>) -> Option<Vec<Value>> {
             });
             item["cache_index"] = json!(index);
         }
-        if !matches!(
-            item["provider"].as_str(),
-            Some("Codex" | "Claude" | "Antigravity")
-        ) || !item["email"].as_str()?.contains('@')
-        {
+        if !item["provider"].is_string() || !item["email"].is_string() {
             return None;
         }
         result.push(item);
@@ -65,271 +44,114 @@ pub fn normalize(records: Vec<Value>) -> Option<Vec<Value>> {
     Some(result)
 }
 
+fn decode(bytes: &mut [u8]) -> Option<Vec<Value>> {
+    #[cfg(windows)]
+    let parsed = crate::native::decrypt(bytes);
+    #[cfg(not(windows))]
+    let parsed = serde_json::from_slice(bytes).ok();
+    parsed.and_then(normalize)
+}
+
+fn load_from(path: &Path) -> Result<Vec<Value>> {
+    match fs::read(path) {
+        Ok(mut bytes) => decode(&mut bytes).ok_or(UNREADABLE),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(_) => Err(UNREADABLE),
+    }
+}
+
+pub fn load() -> Result<Vec<Value>> {
+    load_from(&store_path().ok_or("Local storage unavailable.")?)
+}
+
+/// Tokens written by earlier versions are dropped: provider CLIs own them.
+fn strip_tokens(all: &[Value]) -> Vec<Value> {
+    let mut all = all.to_vec();
+    for item in &mut all {
+        if let Some(obj) = item.as_object_mut() {
+            for key in ["access", "refresh", "expires_at", "remote"] {
+                obj.remove(key);
+            }
+        }
+    }
+    all
+}
+
+fn save_to(path: &Path, all: &[Value]) -> Result<()> {
+    let err = "Unable to save account profiles.";
+    // Refuse to replace a store that cannot be read back.
+    load_from(path)?;
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Refusing to write to a symlinked profiles file.");
+    }
+    fs::create_dir_all(path.parent().ok_or(err)?).map_err(|_| err)?;
+    let all = strip_tokens(all);
+    #[cfg(windows)]
+    let bytes = crate::native::encrypt(&all)?;
+    #[cfg(not(windows))]
+    let bytes = serde_json::to_vec(&all).map_err(|_| err)?;
+    let tmp = path.with_extension("new");
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    std::io::Write::write_all(&mut options.open(&tmp).map_err(|_| err)?, &bytes)
+        .map_err(|_| err)?;
+    if path.exists() {
+        fs::copy(path, path.with_extension("bak")).map_err(|_| err)?;
+    }
+    fs::rename(tmp, path).map_err(|_| err)
+}
+
+/// Read, change and write under one lock.
+fn update(change: impl FnOnce(&mut Vec<Value>) -> Result<()>) -> Result<()> {
+    let path = store_path().ok_or("Local storage unavailable.")?;
+    fs::create_dir_all(path.parent().ok_or(UNREADABLE)?)
+        .map_err(|_| "Unable to save account profiles.")?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .map_err(|_| "Accounts busy. Try again.")?;
+    lock.try_lock().map_err(|_| "Accounts busy. Try again.")?;
+    let mut all = load_from(&path)?;
+    change(&mut all)?;
+    save_to(&path, &all)
+}
+
+fn same_identity(a: &Value, b: &Value) -> bool {
+    a["provider"] == b["provider"]
+        && a["account"] == b["account"]
+        && a["email"]
+            .as_str()
+            .zip(b["email"].as_str())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+}
+
 fn validate(all: &[Value], slot: usize, candidate: &Value) -> Result<()> {
-    let email = candidate["email"]
+    candidate["email"]
         .as_str()
         .filter(|s| s.contains('@') && !s.contains(char::is_whitespace))
-        .ok_or("No account email in this session.")?;
-    // Reject duplicates on OTHER slots while always allowing re-linking the target slot.
-    if all.iter().enumerate().any(|(i, p)| {
-        i != slot
-            && p["provider"] == candidate["provider"]
-            && p["email"]
-                .as_str()
-                .is_some_and(|e| e.eq_ignore_ascii_case(email))
-    }) {
-        return Err("This account is already linked. Choose another profile.");
+        .ok_or("Enter an account email.")?;
+    if all
+        .iter()
+        .enumerate()
+        .any(|(i, p)| i != slot && same_identity(p, candidate))
+    {
+        return Err("This account is already linked.");
     }
     Ok(())
 }
 
-pub fn load_profiles() -> Option<Vec<Value>> {
-    #[cfg(windows)]
-    {
-        crate::native::profiles()
-    }
-    #[cfg(not(windows))]
-    {
-        let path = crate::local::data()?.join("Orbit/profiles.json");
-        let bytes = fs::read(path).ok()?;
-        serde_json::from_slice(&bytes).ok().and_then(normalize)
-    }
-}
-
-fn save_profiles(all: &[Value]) -> Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        let dir =
-            PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows storage unavailable.")?)
-                .join("QuotaIsland");
-        let path = dir.join("profiles.dpapi");
-        let err = "Unable to save the Windows profile.";
-        fs::create_dir_all(&dir).map_err(|_| err)?;
-        let _lock = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .share_mode(0)
-            .open(dir.join("profiles.dpapi.lock"))
-            .map_err(|_| "Accounts busy. Try again.")?;
-        let tmp = dir.join("profiles.dpapi.new");
-        fs::write(&tmp, crate::native::encrypt(all)?).map_err(|_| err)?;
-        fs::rename(tmp, path).map_err(|_| err)?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let dir = crate::local::data()
-            .ok_or("Local storage unavailable.")?
-            .join("Orbit");
-        let path = dir.join("profiles.json");
-        let err = "Unable to save account profiles.";
-        fs::create_dir_all(&dir).map_err(|_| err)?;
-        if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err("Refusing to write to a symlinked profiles file.");
-        }
-        let mut bytes = serde_json::to_vec(all).map_err(|_| err)?;
-        let tmp = dir.join("profiles.json.tmp");
-        fs::write(&tmp, &bytes).map_err(|_| err)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-        }
-        fs::rename(&tmp, &path).map_err(|_| err)?;
-        for b in &mut bytes {
-            // SAFETY: volatile write clears serialized token buffer before drop.
-            unsafe {
-                std::ptr::write_volatile(b, 0);
-            }
-        }
-        Ok(())
-    }
-}
-
-fn read_json(path: &Path) -> Result<Value> {
-    let data = fs::read(path).map_err(|_| "Session not found. Sign in first.")?;
-    serde_json::from_slice(&data).map_err(|_| "Unreadable CLI session.")
-}
-
-pub fn session(provider: &str, folder: &str) -> Result<Value> {
-    let home = home_dir()?;
-    let named = if folder.is_empty() || folder == "default" || provider == "Codex" {
-        None
-    } else {
-        crate::profiles::folder(
-            if provider == "Claude" {
-                "claude"
-            } else {
-                "agy"
-            },
-            folder,
-        )?
-    };
-    match provider {
-        "Claude" => {
-            let config = read_json(&named.as_ref().unwrap_or(&home).join(".claude.json"))?;
-            let auth = read_json(
-                &named
-                    .unwrap_or_else(|| home.join(".claude"))
-                    .join(".credentials.json"),
-            )?;
-            let oauth = &auth["claudeAiOauth"];
-            let refresh = oauth["refreshToken"].as_str().filter(|s| !s.is_empty());
-            let expires_at = oauth["expiresAt"].as_i64().unwrap_or_default();
-            let expired = expires_at <= chrono::Utc::now().timestamp_millis();
-            if expired && refresh.is_none() {
-                return Err("Sign in required");
-            }
-            let mut record = json!({
-                "email": config["oauthAccount"]["emailAddress"],
-                "access": oauth["accessToken"],
-                "expires_at": expires_at,
-            });
-            if let Some(token) = refresh {
-                record["refresh"] = json!(token);
-            }
-            Ok(record)
-        }
-        "Antigravity" => {
-            let home = named.unwrap_or(home);
-            let auth = read_json(&home.join(".gemini/antigravity-cli/antigravity-oauth-token"))?;
-            Ok(json!({"email": auth["id_token_email"]}))
-        }
-        "Codex" => {
-            let path = if folder.trim().is_empty() || folder.trim() == "default" {
-                home.join(".codex")
-            } else {
-                let raw = PathBuf::from(folder.trim().trim_matches('"'));
-                if raw.is_absolute() {
-                    raw
-                } else {
-                    crate::profiles::folder("codex", folder.trim())?
-                        .unwrap_or_else(|| home.join(".codex"))
-                }
-            };
-            let mut profile = codex(&read_json(&path.join("auth.json"))?)?;
-            profile["home"] = json!(path);
-            Ok(profile)
-        }
-        _ => Err("Unsupported provider."),
-    }
-}
-
-pub fn current_session(expected: &Value) -> Option<Value> {
-    if expected.get("remote").is_some() {
-        return None;
-    }
-    let provider = expected["provider"].as_str()?;
-    // Direct PKCE Claude accounts store refresh tokens directly in Orbit's store without a CLI folder.
-    if provider == "Claude"
-        && expected["home"].as_str().is_none_or(str::is_empty)
-        && expected["refresh"].as_str().is_some_and(|s| !s.is_empty())
-    {
-        return Some(expected.clone());
-    }
-    let folder = expected["home"].as_str().unwrap_or_default();
-    let mut candidate = session(provider, folder).ok()?;
-    candidate["provider"] = expected["provider"].clone();
-    candidate["home"] = expected["home"].clone();
-    (candidate["email"] == expected["email"] && candidate["account"] == expected["account"])
-        .then_some(candidate)
-}
-
-/// Persist refreshed Claude OAuth tokens to both the source CLI file (when present
-/// and matching) and Orbit's encrypted/0600 account store.
-pub fn update_claude_tokens(
-    expected: &Value,
-    access: &str,
-    refresh: Option<&str>,
-    expires_at: i64,
-) {
-    let Some(email) = expected["email"].as_str() else {
-        return;
-    };
-    if let Ok(home) = home_dir() {
-        let folder = expected["home"].as_str().unwrap_or_default();
-        let named = if folder.is_empty() || folder == "default" {
-            Ok(None)
-        } else {
-            crate::profiles::folder("claude", folder)
-        };
-        if let Ok(named) = named {
-            let config_path = named.as_ref().unwrap_or(&home).join(".claude.json");
-            let creds_path = named
-                .unwrap_or_else(|| home.join(".claude"))
-                .join(".credentials.json");
-            if let Ok(config) = read_json(&config_path)
-                && config["oauthAccount"]["emailAddress"]
-                    .as_str()
-                    .is_some_and(|e| e.eq_ignore_ascii_case(email))
-                && let Ok(mut auth) = read_json(&creds_path)
-                && let Some(oauth) = auth.get_mut("claudeAiOauth").and_then(Value::as_object_mut)
-            {
-                oauth.insert("accessToken".into(), json!(access));
-                oauth.insert("expiresAt".into(), json!(expires_at));
-                if let Some(token) = refresh.filter(|s| !s.is_empty()) {
-                    oauth.insert("refreshToken".into(), json!(token));
-                }
-                if let Ok(mut bytes) = serde_json::to_vec(&auth) {
-                    let tmp = creds_path.with_extension("json.tmp");
-                    let is_symlink =
-                        fs::symlink_metadata(&creds_path).is_ok_and(|m| m.file_type().is_symlink());
-                    if !is_symlink && fs::write(&tmp, &bytes).is_ok() {
-                        let _ = fs::rename(&tmp, &creds_path);
-                    }
-                    for b in &mut bytes {
-                        // SAFETY: volatile write clears serialized token buffer before drop.
-                        unsafe {
-                            std::ptr::write_volatile(b, 0);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let Some(mut all) = load_profiles() else {
-        return;
-    };
-    let mut updated = false;
-    for item in &mut all {
-        if item["provider"] == "Claude"
-            && item.get("remote").is_none()
-            && item["email"]
-                .as_str()
-                .is_some_and(|e| e.eq_ignore_ascii_case(email))
-        {
-            item["access"] = json!(access);
-            item["expires_at"] = json!(expires_at);
-            if let Some(token) = refresh.filter(|s| !s.is_empty()) {
-                item["refresh"] = json!(token);
-            }
-            updated = true;
-        }
-    }
-    if updated {
-        let _ = save_profiles(&all);
-    }
-}
-
-/// Save or replace a linked account directly from a verified session or OAuth PKCE record.
-pub fn save_direct(slot: usize, mut candidate: Value) -> Result<crate::providers::Update> {
-    let mut all = load_profiles().unwrap_or_default();
+fn place(all: &mut Vec<Value>, slot: usize, mut candidate: Value) -> Result<()> {
     if slot > all.len() {
         return Err("Profiles changed. Restart Orbit.");
     }
-    if let Some(obj) = candidate.as_object_mut() {
-        obj.remove("remote");
-    }
-    validate(&all, slot, &candidate)?;
-    let result = crate::providers::probe(slot, &candidate);
-    // Allow linking even if rate-limited right now, as long as credentials are valid.
-    if let Err(err) = result.1
-        && err != "Rate limited"
-    {
-        return Err(err);
-    }
+    validate(all, slot, &candidate)?;
     if let Some(old) = all.get_mut(slot) {
         candidate["cache_index"] = old["cache_index"].clone();
         candidate["skip_cache"] = old["skip_cache"].clone();
@@ -338,70 +160,81 @@ pub fn save_direct(slot: usize, mut candidate: Value) -> Result<crate::providers
         candidate["skip_cache"] = json!(true);
         all.push(candidate);
     }
-    save_profiles(&all)?;
-    Ok(result)
+    Ok(())
 }
 
-pub fn change(
-    slot: usize,
-    provider: &str,
-    folder: &str,
-    unlink: bool,
-    reviewed: Option<(String, Option<String>)>,
-) -> Result<crate::providers::Update> {
-    let mut all = load_profiles().unwrap_or_default();
-    if slot > all.len() || (unlink && slot >= all.len()) {
-        return Err("Profiles changed. Restart Orbit.");
-    }
-    if unlink {
+/// Save a reviewed account at `slot` (the list length adds one).
+pub fn save(slot: usize, candidate: Value) -> Result<()> {
+    update(|all| place(all, slot, candidate))
+}
+
+/// Remove the link. The CLI stays signed in.
+pub fn unlink(slot: usize) -> Result<()> {
+    update(|all| {
+        if slot >= all.len() {
+            return Err("Profiles changed. Restart Orbit.");
+        }
         all.remove(slot);
-        save_profiles(&all)?;
-        return Ok((slot, Err("Not linked"), None));
-    }
-    let mut candidate = session(provider, folder)?;
-    if let Some((email, workspace)) = reviewed
-        && (!candidate["email"]
-            .as_str()
-            .is_some_and(|e| e.eq_ignore_ascii_case(&email))
-            || (workspace.is_some() && candidate["account"].as_str() != workspace.as_deref()))
-    {
-        return Err("Session changed. Check the account again.");
-    }
-    candidate["provider"] = json!(provider);
-    if provider != "Codex" {
-        candidate["home"] = json!(folder);
-    }
-    save_direct(slot, candidate)
+        Ok(())
+    })
+}
+
+pub fn load_profiles() -> Option<Vec<Value>> {
+    load().ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn record(provider: &str, email: &str, account: &str) -> Value {
+        json!({"provider":provider,"email":email,"account":account})
+    }
+
     #[test]
-    fn import_keeps_only_usage_fields() {
-        let body = URL_SAFE_NO_PAD.encode(br#"{"email":"alex@example.org"}"#);
-        let session = json!({"tokens":{"id_token":format!("a.{body}.b"),"account_id":"one","access_token":"sample","refresh_token":"private"}});
-        let profile = codex(&session).unwrap();
+    fn same_email_in_two_workspaces_links_twice_but_not_the_same_one() {
+        let mut all = vec![record("Codex", "a@b", "personal")];
+        place(&mut all, 1, record("Codex", "a@b", "team")).unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(place(&mut all, 2, record("Codex", "A@B", "team")).is_err());
+        // Re-linking a slot with its own identity is allowed.
+        place(&mut all, 0, record("Codex", "a@b", "personal")).unwrap();
+        assert!(place(&mut all, 9, record("Codex", "c@d", "x")).is_err());
+        assert!(place(&mut all, 2, record("Codex", "no email", "x")).is_err());
+    }
+
+    #[test]
+    fn unreadable_store_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("orbit-store-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("profiles.json");
+        assert!(load_from(&path).unwrap().is_empty());
+        fs::write(&path, b"not accounts").unwrap();
+        assert_eq!(load_from(&path), Err(UNREADABLE));
         assert_eq!(
-            profile,
-            json!({"access":"sample","email":"alex@example.org","account":"one"})
+            save_to(&path, &[record("Codex", "a@b", "1")]),
+            Err(UNREADABLE)
         );
-        assert!(codex(&json!({})).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"not accounts");
+        let _ = fs::remove_dir_all(&dir);
     }
+
+    #[cfg(not(windows))]
     #[test]
-    fn relink_allows_replacing_invalid_slot_while_blocking_other_duplicates() {
-        let all = vec![
-            json!({"provider":"Claude","email":"old@b","remote":{"target":"wsl"}}),
-            json!({"provider":"Claude","email":"other@b"}),
-        ];
-        // Re-linking slot 0 with a new or same email succeeds.
-        assert!(validate(&all, 0, &json!({"provider":"Claude","email":"old@b"})).is_ok());
-        assert!(validate(&all, 0, &json!({"provider":"Claude","email":"new@b"})).is_ok());
-        // Cannot duplicate slot 1's email onto slot 0.
-        assert!(validate(&all, 0, &json!({"provider":"Claude","email":"other@b"})).is_err());
-        // Multi-account: adding a 3rd Claude email succeeds.
-        assert!(validate(&all, 2, &json!({"provider":"Claude","email":"third@b"})).is_ok());
+    fn saving_keeps_unknown_records_drops_tokens_and_backs_up() {
+        let dir = std::env::temp_dir().join(format!("orbit-keep-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("profiles.json");
+        let future = json!({"provider":"Future","email":"a@b","extra":1,"refresh":"secret"});
+        save_to(&path, std::slice::from_ref(&future)).unwrap();
+        let saved = load_from(&path).unwrap();
+        assert_eq!(saved[0]["extra"], 1);
+        assert!(saved[0].get("refresh").is_none());
+        save_to(&path, &saved).unwrap();
+        assert!(path.with_extension("bak").is_file());
+        let _ = fs::remove_dir_all(&dir);
     }
+
     #[test]
     fn legacy_and_dynamic() {
         let mut old = vec![json!({}); 6];
@@ -410,10 +243,6 @@ mod tests {
         assert_eq!(migrated.len(), 1);
         assert_eq!(migrated[0]["provider"], "Antigravity");
         assert_eq!(migrated[0]["cache_index"], 5);
-        let many = (0..25)
-            .map(|i| json!({"provider":"Claude","email":format!("a{i}@b")}))
-            .collect();
-        assert_eq!(normalize(many).unwrap().len(), 25);
         assert!(normalize(vec![]).unwrap().is_empty());
         assert!(normalize(vec![json!({"email":"a@b"})]).is_none());
     }
