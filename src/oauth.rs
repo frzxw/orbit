@@ -225,10 +225,10 @@ fn sha256(data: &[u8]) -> [u8; 32] {
         msg.push(0);
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
-        for (i, b) in chunk.chunks_exact(4).enumerate() {
-            w[i] = u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+        for (i, b) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes(*b);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -282,21 +282,21 @@ fn random_bytes() -> [u8; 32] {
     {
         use std::collections::hash_map::RandomState;
         use std::hash::{BuildHasher, Hasher};
-        for chunk in buf.chunks_exact_mut(8) {
+        for chunk in buf.as_chunks_mut::<8>().0 {
             let mut h = RandomState::new().build_hasher();
             h.write_u64(chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default() as u64);
             h.write_u32(std::process::id());
-            chunk.copy_from_slice(&h.finish().to_ne_bytes());
+            *chunk = h.finish().to_ne_bytes();
         }
-        return buf;
+        buf
     }
     #[cfg(not(windows))]
     {
         use std::collections::hash_map::RandomState;
         use std::hash::{BuildHasher, Hasher};
-        for chunk in buf.chunks_exact_mut(8) {
+        for chunk in buf.as_chunks_mut::<8>().0 {
             let h = RandomState::new().build_hasher().finish();
-            chunk.copy_from_slice(&h.to_ne_bytes());
+            *chunk = h.to_ne_bytes();
         }
         buf
     }
