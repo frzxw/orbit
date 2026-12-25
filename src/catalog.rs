@@ -256,7 +256,15 @@ pub const CATALOG: &[(&str, &[&str])] = &[
 /// Provider part of an account label "Provider identity"; the identity has no spaces.
 #[allow(dead_code)]
 pub fn provider_of(name: &str) -> &str {
-    name.rsplit_once(' ').map_or(name, |(provider, _)| provider)
+    MONITORED
+        .iter()
+        .find(|p| {
+            name.strip_prefix(**p)
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+        .copied()
+        .or_else(|| name.split_once(' ').map(|(provider, _)| provider))
+        .unwrap_or(name)
 }
 
 pub fn canonical(provider: &str) -> &str {
@@ -410,6 +418,13 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn provider_of_never_includes_the_identity() {
+        assert_eq!(provider_of("Claude a@b.c Work"), "Claude");
+        assert_eq!(provider_of("Grok Build a@b.c"), "Grok Build");
+        assert_eq!(provider_of("Codex a@b.c"), "Codex");
+    }
+
     #[test]
     fn curated_catalog() {
         let mut seen = std::collections::HashSet::new();

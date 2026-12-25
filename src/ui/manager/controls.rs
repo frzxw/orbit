@@ -103,7 +103,7 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
     let response = ui.place(
         r,
         TextEdit::singleline(s)
-            .password(id == "Authorization code")
+            .password(matches!(id, "Authorization code" | "API key"))
             .id(key)
             .font(FontId::new(14., FontFamily::Name("regular".into())))
             .frame(Frame::NONE)
@@ -114,7 +114,7 @@ pub(super) fn input(ui: &mut Ui, r: Rect, id: &str, s: &mut String, placeholder:
             .desired_width(r.width())
             .char_limit(match id {
                 "Notes" => 600,
-                "Authorization code" => 4096,
+                "Authorization code" | "API key" => 4096,
                 _ => 160,
             }),
     );

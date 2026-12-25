@@ -69,7 +69,7 @@ fn strip_tokens(all: &[Value]) -> Vec<Value> {
     let mut all = all.to_vec();
     for item in &mut all {
         if let Some(obj) = item.as_object_mut() {
-            for key in ["access", "refresh", "expires_at", "remote"] {
+            for key in ["access", "refresh", "expires_at"] {
                 obj.remove(key);
             }
         }
@@ -225,10 +225,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orbit-keep-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("profiles.json");
-        let future = json!({"provider":"Future","email":"a@b","extra":1,"refresh":"secret"});
+        let future =
+            json!({"provider":"Future","email":"a@b","extra":1,"refresh":"secret","remote":{}});
         save_to(&path, std::slice::from_ref(&future)).unwrap();
         let saved = load_from(&path).unwrap();
         assert_eq!(saved[0]["extra"], 1);
+        assert!(saved[0].get("remote").is_some());
         assert!(saved[0].get("refresh").is_none());
         save_to(&path, &saved).unwrap();
         assert!(path.with_extension("bak").is_file());

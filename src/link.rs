@@ -269,6 +269,44 @@ fn cursor_files() -> Result<(PathBuf, PathBuf)> {
     Ok((auth, home.join(".cursor/cli-config.json")))
 }
 
+/// macOS keeps the login in the Keychain and writes the file only when that fails.
+fn claude_auth(dir: Option<&std::path::Path>, base: &std::path::Path) -> Result<Value> {
+    #[cfg(target_os = "macos")]
+    if let Some(auth) = keychain(dir) {
+        return Ok(auth);
+    }
+    let folder = dir.map_or_else(|| base.join(".claude"), PathBuf::from);
+    read_json(folder.join(".credentials.json"))
+}
+
+/// Item name used by Claude Code: a custom config directory adds 8 hex digits of its SHA-256.
+#[cfg(target_os = "macos")]
+fn keychain(dir: Option<&std::path::Path>) -> Option<Value> {
+    use std::{io::Write, process::Command};
+    let mut service = "Claude Code-credentials".to_string();
+    if let Some(dir) = dir {
+        let mut hash = Command::new("shasum")
+            .args(["-a", "256"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?;
+        hash.stdin
+            .take()?
+            .write_all(dir.to_str()?.as_bytes())
+            .ok()?;
+        let out = hash.wait_with_output().ok()?;
+        let suffix = std::str::from_utf8(out.stdout.get(..8)?).ok()?;
+        service = format!("{service}-{suffix}");
+    }
+    let out = Command::new("security")
+        .args(["find-generic-password", "-s", &service, "-w"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
 /// Newer `agy` releases renamed the token file.
 fn agy_auth(dir: PathBuf) -> Result<Value> {
     read_json(dir.join("antigravity-oauth-token-unified"))
@@ -310,10 +348,7 @@ fn session(method: &Method, home: &str) -> Result<Session> {
         }
         "claude" => {
             let config = read_json(dir.as_ref().unwrap_or(&base).join(".claude.json"))?;
-            let auth = read_json(
-                dir.unwrap_or_else(|| base.join(".claude"))
-                    .join(".credentials.json"),
-            )?;
+            let auth = claude_auth(dir.as_deref(), &base)?;
             let oauth = &auth["claudeAiOauth"];
             let identity = Identity {
                 email: email(&config["oauthAccount"]["emailAddress"])?,
@@ -724,17 +759,30 @@ pub fn parse(method: &str, raw: &Value) -> (Reading, Option<String>) {
                 window(Some(100. - left), &reset, MONTH)
             })
         }
-        "opencode" => [("rolling", HOURS_5), ("weekly", WEEK)].map(|(key, minutes)| {
-            let item = &raw["usage"][key];
-            window(number(&item["percent"]), &item["resetsAt"], minutes)
-        }),
+        "opencode" => {
+            let read = |key: &str, minutes| {
+                let item = &raw["usage"][key];
+                window(number(&item["percent"]), &item["resetsAt"], minutes)
+            };
+            // Two slots: the short window and whichever long one is closer to empty.
+            let long = [read("weekly", WEEK), read("monthly", MONTH)]
+                .into_iter()
+                .flatten()
+                .min_by_key(|l| l.left);
+            [read("rolling", HOURS_5), long]
+        }
         "openrouter" => {
             let data = &raw["data"];
             let limit = number(&data["limit"]);
             let used = number(&data["limit_remaining"])
                 .zip(limit)
                 .map(|(left, limit)| limit - left);
-            [window(share(used, limit), &Value::Null, MONTH), None]
+            let minutes = match data["limit_reset"].as_str() {
+                Some("daily") => 1_440,
+                Some("weekly") => WEEK,
+                _ => MONTH,
+            };
+            [window(share(used, limit), &Value::Null, minutes), None]
         }
         "zai" => {
             let mut limits: Vec<(u64, crate::data::Limit)> = raw["data"]["limits"]
@@ -885,6 +933,12 @@ mod tests {
             ),
             [Some(75), None]
         );
+    }
+
+    #[test]
+    fn an_exhausted_month_is_not_hidden_by_a_fresh_week() {
+        let raw = json!({"usage":{"rolling":{"percent":0},"weekly":{"percent":0},"monthly":{"percent":100}}});
+        assert_eq!(left("opencode", raw), [Some(100), Some(0)]);
     }
 
     #[test]

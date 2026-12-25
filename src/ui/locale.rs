@@ -208,6 +208,7 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Install guide"=>"Panduan pasang",
         "Check again"=>"Periksa lagi",
         "Use this session"=>"Pakai sesi ini",
+        "Replace CLI sign-in"=>"Ganti login CLI",
         "Sign in another"=>"Masuk akun lain",
         "Used to tell accounts apart"=>"Untuk membedakan akun",
         "Paste the key"=>"Tempel kunci",

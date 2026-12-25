@@ -67,7 +67,7 @@ impl Manager {
             FIELD,
             MINT,
         ) {
-            self.connections.install_claude_hook();
+            self.connections.install_claude_hook(demo);
         }
         text(
             &p,

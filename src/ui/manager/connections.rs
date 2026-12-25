@@ -13,12 +13,22 @@ struct Offer {
     signed_in: Option<String>,
 }
 
+/// A login directory made by this attempt. Dropping it removes it, wherever the review ends up.
+struct Staged(Option<std::path::PathBuf>);
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
 struct Review {
     record: Value,
     reading: Reading,
     plan: Option<String>,
-    /// Login directory created by this attempt, removed again if the user backs out.
-    staged: Option<std::path::PathBuf>,
+    staged: Staged,
 }
 
 enum Done {
@@ -62,12 +72,6 @@ pub struct Connections {
     scroll: usize,
 }
 
-fn discard(staged: &Option<std::path::PathBuf>) {
-    if let Some(dir) = staged {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
-
 fn open_link(url: &str) -> bool {
     #[cfg(windows)]
     {
@@ -106,18 +110,8 @@ fn offers(provider: Option<&str>) -> Vec<Offer> {
 }
 
 /// Build the record for a verified identity and take a first reading.
-fn review(
-    method: &'static Method,
-    home: &str,
-    staged: Option<std::path::PathBuf>,
-) -> Result<Done, &'static str> {
-    let identity = match link::identity(method, home) {
-        Ok(identity) => identity,
-        Err(e) => {
-            discard(&staged);
-            return Err(e);
-        }
-    };
+fn review(method: &'static Method, home: &str, staged: Staged) -> Result<Done, &'static str> {
+    let identity = link::identity(method, home)?;
     let mut record = json!({
         "provider": method.provider,
         "via": method.id,
@@ -130,7 +124,7 @@ fn review(
     Ok(reviewed(record, identity.plan, staged))
 }
 
-fn reviewed(record: Value, plan: Option<String>, staged: Option<std::path::PathBuf>) -> Done {
+fn reviewed(record: Value, plan: Option<String>, staged: Staged) -> Done {
     let (_, reading, reported) = providers::probe(0, &record);
     Done::Reviewed(Box::new(Review {
         record,
@@ -146,19 +140,16 @@ fn sign_in(method: &'static Method, worker: oauth::Worker) -> Result<Done, &'sta
     } else {
         "default".into()
     };
-    let staged = if method.isolated {
+    let staged = Staged(if method.isolated {
         crate::profiles::folder(method.id, &id)?
     } else {
         None
-    };
+    });
     let result = crate::profiles::command(method.id, &id, true).and_then(|mut cmd| {
         cmd.args(method.login);
         worker.run_cli(cmd, method.provider)
     });
-    if let Err(e) = result {
-        discard(&staged);
-        return Err(e);
-    }
+    result?;
     review(method, &id, staged)
 }
 
@@ -240,10 +231,7 @@ impl Connections {
         let (tx, rx) = mpsc::channel();
         self.job = Some(rx);
         std::thread::spawn(move || {
-            // A receiver dropped by Cancel must not leave a staged login behind.
-            if let Err(mpsc::SendError(Ok(Done::Reviewed(review)))) = tx.send(work()) {
-                discard(&review.staged);
-            }
+            let _ = tx.send(work());
         });
     }
 
@@ -273,9 +261,6 @@ impl Connections {
     }
 
     fn leave(&mut self) {
-        if let Step::Review(review) = &self.step {
-            discard(&review.staged);
-        }
         if let Some(flow) = self.flow.take() {
             let _ = flow.requests.send(oauth::Request::Cancel);
         }
@@ -288,7 +273,11 @@ impl Connections {
         self.code.clear();
     }
 
-    pub(super) fn install_claude_hook(&mut self) {
+    pub(super) fn install_claude_hook(&mut self, demo: bool) {
+        if demo || self.passive {
+            self.note = Some(("Open Orbit in normal mode to manage connections.", true));
+            return;
+        }
         let home = std::env::var_os("USERPROFILE")
             .or_else(|| std::env::var_os("HOME"))
             .map(std::path::PathBuf::from);
@@ -374,7 +363,7 @@ impl Connections {
             GRAY,
         );
         if button(ui, area(574., 98., 162., 44.), "Install hook", FIELD, MINT) {
-            self.install_claude_hook();
+            self.install_claude_hook(demo);
         }
         if button(ui, area(750., 98., 186., 44.), "Add account", MINT, BG) {
             self.add(demo);
@@ -561,12 +550,12 @@ impl Connections {
                     }
                     x += 202.;
                 }
-                // Without isolation a second sign-in would replace the CLI's only session.
-                if m.isolated || offer.signed_in.is_none() {
-                    let title = if offer.signed_in.is_some() {
-                        "Sign in another"
-                    } else {
-                        "Sign in"
+                {
+                    // Without isolation this replaces the CLI's only session, so it says so.
+                    let title = match (&offer.signed_in, m.isolated) {
+                        (Some(_), true) => "Sign in another",
+                        (Some(_), false) => "Replace CLI sign-in",
+                        (None, _) => "Sign in",
                     };
                     let primary = offer.signed_in.is_none();
                     if button(
@@ -588,7 +577,7 @@ impl Connections {
             Some(Pick::Use(m)) => {
                 self.note = None;
                 self.step = Step::Waiting(provider);
-                self.spawn(move || review(m, "default", None));
+                self.spawn(move || review(m, "default", Staged(None)));
             }
             Some(Pick::Login(m)) => {
                 self.note = None;
@@ -645,7 +634,7 @@ impl Connections {
                 self.spawn(move || {
                     let record =
                         json!({"provider": m.provider, "via": m.id, "email": email, "key": key});
-                    Ok(reviewed(record, None, None))
+                    Ok(reviewed(record, None, Staged(None)))
                 });
             }
         }
@@ -714,7 +703,6 @@ impl Connections {
         let record = review.record.clone();
         let provider = record["provider"].as_str().unwrap_or_default().to_string();
         let email = record["email"].as_str().unwrap_or_default().to_string();
-        let name = format!("{provider} {email}");
         let account = record["account"].as_str().map(str::to_owned);
         let plan = review.plan.clone();
         let quota = quota_text(&review.reading);
@@ -753,11 +741,19 @@ impl Connections {
                     .is_some_and(|e| e.eq_ignore_ascii_case(&email))
         });
         // Re-linking with a different identity must be an explicit choice.
-        let other = self
-            .relink
-            .and_then(|slot| names.get(slot))
-            .filter(|old| !old.eq_ignore_ascii_case(&name))
-            .cloned();
+        let other = self.relink.and_then(|slot| {
+            let old = profiles.get(slot)?;
+            let same = old["provider"] == record["provider"]
+                && old["account"] == record["account"]
+                && old["email"]
+                    .as_str()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(&email));
+            let label = names.get(slot).cloned().unwrap_or_default();
+            (!same).then(|| match old["account"].as_str() {
+                Some(workspace) => format!("{label} (workspace {workspace})"),
+                None => label,
+            })
+        });
         let mut save_at = None;
         if let Some(slot) = duplicate {
             text(p, 148., 414., "This account is already linked.", 14., GOLD);
@@ -796,11 +792,13 @@ impl Connections {
             save_at = Some(self.relink.unwrap_or(names.len()));
         }
         if let Some(slot) = save_at {
-            let Step::Review(review) = std::mem::take(&mut self.step) else {
+            let Step::Review(mut review) = std::mem::take(&mut self.step) else {
                 return;
             };
             match crate::accounts::save(slot, review.record.clone()) {
                 Ok(()) => {
+                    // The saved account now owns the login directory.
+                    review.staged.0 = None;
                     self.saved = Some((slot, review.reading, review.plan));
                     self.leave();
                     self.note = Some(("Account linked.", false));
