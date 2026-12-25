@@ -58,6 +58,18 @@ impl Manager {
         ) {
             self.directory = Some(super::tool_directory::Directory::scan(ui.ctx()));
         }
+        if cfg!(windows)
+            && button(
+                ui,
+                area(start + 394., top + 134., 140., 44.),
+                "Profiles",
+                FIELD,
+                WHITE,
+            )
+        {
+            self.settings_open = false;
+            self.connections.open_profiles(demo);
+        }
         let y = card.bottom() + 93.;
         text(&p, start + 6., y, "Claude live telemetry", 17., WHITE);
         if button(

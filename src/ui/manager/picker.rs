@@ -24,17 +24,24 @@ impl Field {
     }
     pub fn input(self, ui: &mut Ui, r: Rect, value: &mut String, hint: &str) -> (bool, bool) {
         let title = self.title();
-        let mut left = r;
-        left.max.x -= 46.;
         text(ui.painter(), r.left(), r.top() - 15., title, 13., GRAY);
-        let changed = input(ui, left, title, value, hint);
+        let changed = input_with(ui, r, 38., title, value, hint);
         let arrow = area(r.right() - 44., r.top(), 44., 44.);
-        let clicked = button(ui, arrow, "", FIELD, WHITE);
-        let c = arrow.center();
-        ui.painter().add(Shape::line(
-            vec![c + vec2(-5., -2.), c + vec2(0., 3.), c + vec2(5., -2.)],
-            Stroke::new(1.6_f32, MINT),
-        ));
+        let b = ui
+            .interact(arrow, Id::new(("suggestions", title)), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let active = b.hovered() || b.has_focus();
+        chevron(
+            ui.painter(),
+            arrow.center(),
+            if active { WHITE } else { MINT },
+        );
+        if b.has_focus() {
+            let ring = arrow.shrink(4.);
+            ui.painter()
+                .rect_stroke(ring, 10, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
+        }
+        let clicked = b.clicked();
         (changed, clicked)
     }
 }
@@ -281,7 +288,7 @@ impl Picker {
             };
             let mut width = 300. - offset;
             if self.field == Field::Provider {
-                let live = cfg!(windows) && MONITORED.contains(&value.as_str());
+                let live = MONITORED.contains(&value.as_str());
                 width -= 108.;
                 label(
                     &p,

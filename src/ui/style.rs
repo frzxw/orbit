@@ -63,7 +63,8 @@ pub fn install_fonts(ctx: &Context) {
     ctx.set_fonts(fonts);
 }
 
-pub(super) fn icon(p: &Painter, center: Pos2, index: usize, hover: bool) {
+/// `left` mirrors the collapse arrow, so it points at the edge the widget returns to.
+pub(super) fn icon(p: &Painter, center: Pos2, index: usize, hover: bool, left: bool) {
     let stroke = Stroke::new(1.6_f32, if hover { WHITE } else { GRAY });
     if hover {
         p.circle_filled(center, 14., Color32::from_gray(37));
@@ -79,8 +80,9 @@ pub(super) fn icon(p: &Painter, center: Pos2, index: usize, hover: bool) {
             line(vec2(4.7, -3.6), vec2(0.3, -3.6));
         }
         1 => {
-            line(vec2(-2.5, -5.), vec2(2.5, 0.));
-            line(vec2(2.5, 0.), vec2(-2.5, 5.));
+            let x = if left { -2.5 } else { 2.5 };
+            line(vec2(-x, -5.), vec2(x, 0.));
+            line(vec2(x, 0.), vec2(-x, 5.));
         }
         _ => {
             line(vec2(-4.5, -4.5), vec2(4.5, 4.5));

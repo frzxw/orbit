@@ -13,13 +13,22 @@
 - Re-linking with a different identity asks whether to replace the account or add it. The same email in another workspace can be linked separately.
 - An account file that cannot be read is never overwritten, and each save keeps a `.bak` copy.
 - Missing or unlimited quota shows as "No quota reported", never as 0%.
+- **Accounts** is now a table like Plans, with where each account signs in, both quota windows and their resets. An account's page shows its quota, its details and every action.
+- Linking takes three steps, and the second asks where the login lives: this device, WSL or SSH. A failed or cancelled attempt returns to the step it started from.
 - The provider filter is now a pop-up menu that lists every choice, instead of a button that cycled through them.
 - Verified against real accounts on Linux: Claude, Antigravity, Cursor, xAI CLI and GitHub Copilot. API-key providers and the Windows-only paths are tested against response fixtures.
 
-### Realtime Quota & Zero-WSL Architecture
-- Replaced remote SSH/WSL/Python/Bash polling with native local telemetry: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
+### Accounts where they live
+- Accounts signed in on WSL or an SSH host are back, now for Codex, Claude, Antigravity and both kinds of Grok Build account. Quota is read on that machine and its credentials never leave it. Links saved by 0.5.1 work again without re-linking.
+- **Open CLI** starts a linked account's own CLI in a new window after checking who is signed in, on Windows, WSL or SSH.
+- **Profiles** keeps several named logins per provider, shows which account each one holds, and opens the Antigravity app with a separate profile.
+- **Models** in a subscription records the models of that plan and suggests them from the linked account's CLI.
+- WSL and SSH accounts are checked at most every five minutes, plus once after a known reset, and a stopped WSL distribution is never started for a background check.
+- Linux and macOS now show the **Accounts** tab. Linking was built for them but hidden.
+
+### Realtime Quota
+- Added native local telemetry for accounts on this device: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
 - Added boundary-aware reconciliation: zero HTTP polling while local telemetry is active, with a single targeted refresh 15 seconds after a known reset boundary so idle users still receive immediate replenishment updates and notifications.
-- Removed automatic WSL2 fallback and external process spawning for minimal steady-state RAM.
 
 ### Token-Maximizer Pacing & Natural Sorting
 - Fixed quota sorting and availability rules so an exhausted weekly limit (`0%`) always marks an account blocked even when the 5-hour window shows `100%`, excludes it from best-headroom recommendations and waste alerts, and orders exhausted accounts by soonest unblocking time.
@@ -27,7 +36,7 @@
 
 ### Fluid Left/Right Edge Widget, Trials & Notifications
 - Enabled full 2D drag-and-grab across the screen to dock the widget on either the left or right rail, with mirrored concave shoulders, fluid grab lift, and ease-out snap persistence.
-- Docking is now liquid on both edges: a neck stretches between the screen edge and the widget as it approaches or leaves, and the widget settles with a short splash. The left dock mirrors the right one, with meters facing the edge. Reduced motion turns the splash off.
+- Docking is now liquid on both edges: a neck stretches between the screen edge and the widget as it approaches or leaves, and the widget settles with a short splash. The left dock mirrors the right one, with meters and the collapse arrow facing the edge. Reduced motion turns the splash off.
 - Added manual trial end dates (`End date (trial)`) in the subscription editor with calendar picker, `Trial` / `Ends …` / `Ended` row indicators, reminders for free trials, and one-click provider & trial filters plus notes/currency search.
 - Windows notifications now display the matching subscription/provider logo for each alert.
 - Updated the Codex icon to use the ChatGPT logo and compacted all 64 provider PNG icons to 64×64 (64% smaller icon payload).

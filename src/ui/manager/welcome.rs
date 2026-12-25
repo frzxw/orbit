@@ -26,16 +26,11 @@ impl Manager {
         );
         center(
             336.,
-            if cfg!(windows) {
-                "Start with a signed-in Windows CLI or track a subscription manually."
-            } else {
-                "Track billing"
-            },
+            "Start with a signed-in CLI or track a subscription manually.",
             15.,
             GRAY,
         );
-        let link =
-            cfg!(windows) && button(ui, area(334., 389., 316., 48.), "Link an account", MINT, BG);
+        let link = button(ui, area(334., 389., 316., 48.), "Link an account", MINT, BG);
         let add = button(
             ui,
             area(334., 450., 316., 48.),

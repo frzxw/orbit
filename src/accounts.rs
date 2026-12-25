@@ -111,13 +111,11 @@ fn update(change: impl FnOnce(&mut Vec<Value>) -> Result<()>) -> Result<()> {
     let path = store_path().ok_or("Local storage unavailable.")?;
     fs::create_dir_all(path.parent().ok_or(UNREADABLE)?)
         .map_err(|_| "Unable to save account profiles.")?;
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path.with_extension("lock"))
-        .map_err(|_| "Accounts busy. Try again.")?;
-    lock.try_lock().map_err(|_| "Accounts busy. Try again.")?;
+    let _lock =
+        crate::local::Lock::acquire(&path.with_extension("lock")).map_err(|e| match e.kind() {
+            std::io::ErrorKind::WouldBlock => "Accounts busy. Try again.",
+            _ => "Unable to save account profiles.",
+        })?;
     let mut all = load_from(&path)?;
     change(&mut all)?;
     save_to(&path, &all)

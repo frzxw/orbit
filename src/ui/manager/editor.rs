@@ -6,6 +6,7 @@ use std::sync::Arc;
 pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
+    models: Option<super::models::Models>,
     // Keep the original input through repeated currency switches.
     custom: Option<(String, String)>,
     rates: Arc<Rates>,
@@ -37,6 +38,7 @@ impl Editor {
             end: s.ends.map(|v| v.to_string()).unwrap_or_default(),
             price: s.cents.or(list).map(price_text).unwrap_or_default(),
             picker: None,
+            models: None,
             custom: s
                 .cents
                 .filter(|_| s.cents != list || s.currency != "USD")
@@ -171,8 +173,14 @@ impl Editor {
         store: &mut Store,
         names: &[String],
         logos: &Logos,
-        _online: bool,
+        online: bool,
     ) -> bool {
+        if let Some(panel) = &mut self.models {
+            if panel.show(ui, &mut self.entry, logos) {
+                self.models = None;
+            }
+            return false;
+        }
         if self.rates.date < Rates::current().date && !self.unavailable {
             self.autofill();
         }
@@ -201,6 +209,12 @@ impl Editor {
             return false;
         }
         let p = ui.painter().clone();
+        if !self.entry.record.provider.trim().is_empty()
+            && button(ui, area(656., 81., 180., 44.), "Models", FIELD, MINT)
+        {
+            self.models = Some(super::models::Models::new(&self.entry, online, ui.ctx()));
+            return false;
+        }
         let linked = self.entry.slot.is_some();
         let s = &mut self.entry.record;
         text(
@@ -318,7 +332,7 @@ impl Editor {
         ] {
             let (typed, clicked) = field.input(ui, r, value, hint);
             #[cfg(windows)]
-            if _online && field == Field::Currency && (typed || clicked) {
+            if online && field == Field::Currency && (typed || clicked) {
                 Rates::refresh();
             }
             if typed {
@@ -461,7 +475,7 @@ impl Editor {
         if self.entry.index.is_some()
             && button(
                 ui,
-                area(148., 599., 157., 42.),
+                area(148., 599., 157., 44.),
                 if self.confirm {
                     if linked {
                         "Remove details"
@@ -484,14 +498,14 @@ impl Editor {
                 self.error.clear();
             }
         }
-        if button(ui, area(593., 599., 100., 42.), "Cancel", FIELD, WHITE)
+        if button(ui, area(593., 599., 100., 44.), "Cancel", FIELD, WHITE)
             || ui.input(|i| i.key_pressed(Key::Escape))
         {
             return true;
         }
         let save = button(
             ui,
-            area(707., 599., 129., 42.),
+            area(707., 599., 129., 44.),
             if self.entry.index.is_some() {
                 "Save changes"
             } else {

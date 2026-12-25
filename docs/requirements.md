@@ -10,7 +10,7 @@ Orbit uses [Windows settings guidance](https://learn.microsoft.com/en-us/windows
 
 | Priority | Persona and problem | User story | Acceptance check |
 | --- | --- | --- | --- |
-| P0 | Developer using a VM or VPS | I want my agent to run on the machine that has the workspace and login. | A remote profile works without a Windows provider CLI. Check never installs software. Setup reuses existing sign-in and saves a shortcut only after a successful provider status check. |
+| P0 | Developer using a VM or VPS | I want my agent to run on the machine that has the workspace and login. | A WSL or SSH account works without a Windows provider CLI. Reading quota never installs software. Sign in keeps an existing login, and nothing is saved before the identity review. |
 | P0 | Contractor with work and personal profiles | I need to know which account will be saved before Orbit reads quota. | Show the session email and available workspace ID. Reject duplicate identities, account changes and failed quota checks. The Windows smoke test changes the email during review. |
 | P0 | Google user signing in on another device | I need to know where to paste a code and how to cancel. | Pair with code starts a separate agy profile. The terminal receives the code. Cancel or timeout leaves no new link. Verify browser consent manually with an authorized test account. |
 | P0 | Developer evaluating a new CLI | I need to tell a detected tool from a verified connection. | Search by tool or service. A launcher returns started and verified separately. A billing record never creates a live quota row. |

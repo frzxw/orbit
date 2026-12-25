@@ -181,7 +181,7 @@ impl Island {
                 Rect::from_center_size(center, Vec2::splat(44.)),
                 10 + id,
             );
-            icon(p, center, id, b.hovered() || b.has_focus());
+            icon(p, center, id, b.hovered() || b.has_focus(), self.rail_left);
             if b.clicked() {
                 match id {
                     0 => self.refresh(),

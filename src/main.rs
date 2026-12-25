@@ -8,6 +8,7 @@ mod data;
 mod desktop;
 mod executable;
 mod http;
+mod inventory;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
@@ -19,6 +20,7 @@ mod oauth;
 #[allow(dead_code)]
 mod profiles;
 mod providers;
+mod remote;
 mod telemetry;
 #[cfg(windows)]
 mod tools;

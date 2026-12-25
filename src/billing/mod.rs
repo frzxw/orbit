@@ -223,6 +223,26 @@ mod tests {
         }
         assert!(date("2025-02-29").is_err());
     }
+    #[cfg(unix)]
+    #[test]
+    fn a_process_started_during_a_save_does_not_keep_the_lock() {
+        let dir = std::env::temp_dir().join(format!("orbit-lock-{}", std::process::id()));
+        let mut store = Store::load(dir.join("test.json"));
+        std::thread::scope(|s| {
+            let spawner = s.spawn(|| {
+                for _ in 0..150 {
+                    let _ = std::process::Command::new("true").status();
+                }
+            });
+            loop {
+                store.save(vec![item()]).unwrap();
+                if spawner.is_finished() {
+                    break;
+                }
+            }
+        });
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn persists_and_rejects_stale_updates() {
         let dir = std::env::temp_dir().join(format!(
