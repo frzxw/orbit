@@ -344,11 +344,12 @@ pub fn run() {
             } else {
                 visible
             });
+            let (rail_origin, rail_available) = rail.active_work(origin, available);
             if !hidden && (!app.managing || transition.is_some()) {
                 let moving = rail.moving();
                 let changed = rail.update(
-                    origin,
-                    available,
+                    rail_origin,
+                    rail_available,
                     visible,
                     desired > 0. && transition.is_none(),
                 );
@@ -364,9 +365,9 @@ pub fn run() {
             }
             if !app.managing {
                 let gap = if rail.left {
-                    (rail.center.x - origin.x).max(0.)
+                    (rail.center.x - rail_origin.x).max(0.)
                 } else {
-                    (origin.x + available.x - rail.center.x).max(0.)
+                    (rail_origin.x + rail_available.x - rail.center.x).max(0.)
                 };
                 app.rail_position = egui::vec2(gap, rail.center.y) / scale;
                 app.rail_left = rail.left;
@@ -761,10 +762,11 @@ pub fn run() {
                     let up = message.message == WM_LBUTTONUP;
                     rail.moved |= (cursor - drag.start).length() > 4. * scale;
                     if rail.moved {
-                        rail.drag_to(cursor, origin, available, visible);
+                        let (v_origin, v_size) = layout::virtual_bounds();
+                        rail.drag_to(cursor, v_origin, v_size, visible);
                     }
                     if up {
-                        rail.end_drag(origin, available, rail.moved);
+                        rail.end_drag(rail.moved);
                         ReleaseCapture();
                     }
                     grab.show(!up);
