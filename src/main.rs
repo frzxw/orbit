@@ -17,6 +17,7 @@ mod local;
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
+#[allow(dead_code)]
 mod profiles;
 mod providers;
 mod telemetry;

@@ -610,7 +610,6 @@ pub fn run() {
                         manager,
                         widget,
                         app.rail_position.x,
-                        rail.left,
                     );
                     size.cx = (frame.size.x.round() as i32).min(surface.size.cx);
                     size.cy = (frame.size.y.round() as i32).min(surface.size.cy);
@@ -623,7 +622,11 @@ pub fn run() {
                     }
                 }
                 if app.managing != bounds.1 && ctx.global_style().animation_time > 0. {
-                    transition = Some(transition::Transition::new(out.shapes.clone(), scale));
+                    transition = Some(transition::Transition::new(
+                        out.shapes.clone(),
+                        scale,
+                        rail.left,
+                    ));
                 }
                 let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
                 renderer.render(
