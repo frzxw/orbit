@@ -62,7 +62,7 @@ cargo build --release --locked --features portable-ui --bins
 ./target/release/orbit
 ```
 
-Choose **Add a subscription** on first launch. The operating system manages the window. Close the app before moving your local records. To update a clean checkout, run `git pull --ff-only` and repeat the build command. To remove the build, delete the compiled executables. The [data directory](#privacy-and-recovery) stays in place.
+On first launch, choose **Link an account** or **Add a subscription**. The operating system manages the window. Close the app before moving your local records. To update a clean checkout, run `git pull --ff-only` and repeat the build command. To remove the build, delete the compiled executables. The [data directory](#privacy-and-recovery) stays in place.
 
 For JSON output, run `./target/release/orbit-cli catalog` for plan suggestions or `./target/release/orbit-cli subscriptions` for saved billing records.
 
@@ -118,13 +118,17 @@ Orbit does not copy or refresh CLI tokens. It reads them when it checks quota an
 
 Some quota endpoints are not documented for third parties, and Anthropic's terms restrict third-party use of Claude.ai sessions. They can change without notice, and a provider may restrict an account. Link only accounts you accept that risk for.
 
+### Accounts on WSL, SSH and named profiles
+
+Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. Choose **On WSL or SSH** after picking the provider. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of any linked account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
+
 ### Local telemetry
 
 - **Claude:** choose **Install hook** in **Accounts** (or run `orbit-cli install-hook`) to receive Claude Code `statusLine` updates without polling.
 - **Codex:** Orbit tails local session files for 5-hour and weekly updates.
 - **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
 
-Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start.
+Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account.
 
 When a known `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 

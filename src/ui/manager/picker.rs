@@ -281,7 +281,7 @@ impl Picker {
             };
             let mut width = 300. - offset;
             if self.field == Field::Provider {
-                let live = cfg!(windows) && MONITORED.contains(&value.as_str());
+                let live = MONITORED.contains(&value.as_str());
                 width -= 108.;
                 label(
                     &p,

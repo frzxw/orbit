@@ -28,6 +28,17 @@ pub fn names(demo: bool) -> Vec<String> {
         })
         .collect()
 }
+/// Which accounts are read through WSL or SSH, in the order of `names`.
+pub fn hosted(demo: bool) -> Vec<bool> {
+    if demo {
+        return vec![false; names(true).len()];
+    }
+    crate::accounts::load_profiles()
+        .unwrap_or_default()
+        .iter()
+        .map(|p| p.get("remote").is_some())
+        .collect()
+}
 pub type Update = (usize, Reading, Option<String>);
 pub fn refresh_native(
     tx: mpsc::Sender<Update>,
@@ -76,9 +87,6 @@ pub fn refresh_native(
 pub fn probe(i: usize, profile: &Value) -> Update {
     if profile["email"].as_str().is_none_or(str::is_empty) {
         return (i, Err("Not linked"), None);
-    }
-    if profile.get("remote").is_some() {
-        return (i, Err("Re-link account"), None);
     }
     match crate::link::usage(profile) {
         Ok((limits, plan)) => (i, Ok(limits), plan),

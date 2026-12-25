@@ -45,6 +45,10 @@ pub fn list(kind: &str) -> Result<Vec<String>> {
     Ok(names)
 }
 pub fn folder(kind: &str, id: &str) -> Result<Option<PathBuf>> {
+    // Accounts linked by earlier versions store the Codex directory itself.
+    if kind == "codex" && std::path::Path::new(id).is_absolute() {
+        return Ok(Some(id.into()));
+    }
     if !TYPES.contains(&kind) || !valid(id) {
         return Err("Use lowercase letters, digits, underscores or hyphens for the profile name.");
     }
@@ -132,19 +136,10 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
     }
     Ok(cmd)
 }
-pub fn launch(kind: &str, id: &str, login: bool) -> Result<()> {
-    let mut cmd = command(kind, id, login || kind == "desktop")?;
-    if login {
-        match kind {
-            "claude" => {
-                cmd.args(["auth", "login"]);
-            }
-            "codex" | "agy" => {
-                cmd.arg("login");
-            }
-            _ => {}
-        }
-    } else if kind == "agy" && id != "default" {
+/// Open the profile's app or CLI in its own window. Only the desktop app may create a profile.
+pub fn launch(kind: &str, id: &str) -> Result<()> {
+    let mut cmd = command(kind, id, kind == "desktop")?;
+    if kind == "agy" && id != "default" {
         cmd.arg("--no-server");
     }
     #[cfg(windows)]

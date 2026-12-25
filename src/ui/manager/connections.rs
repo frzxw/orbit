@@ -1,5 +1,6 @@
 //! One linking flow for every provider: choose provider, choose method, sign in,
 //! review the identity, then save. Nothing is stored before the review.
+mod places;
 use super::*;
 use crate::{data::Reading, link, oauth, providers};
 use link::{Kind, METHODS, Method};
@@ -34,6 +35,9 @@ struct Review {
 enum Done {
     Offers(Vec<Offer>),
     Reviewed(Box<Review>),
+    Distros(Vec<String>),
+    Profiles(Vec<(String, Option<String>)>),
+    Opened,
 }
 
 #[derive(Default)]
@@ -43,6 +47,8 @@ enum Step {
     Provider,
     Method(&'static str),
     Key(&'static Method),
+    Host(&'static str),
+    Profiles(usize),
     Waiting(&'static str),
     Review(Box<Review>),
     Detail(usize),
@@ -55,6 +61,10 @@ pub struct Connections {
     pub more_tools: bool,
     pub add_subscription: bool,
     step: Step,
+    /// Where a failed attempt returns to, instead of the provider list.
+    resume: Option<Step>,
+    host: places::HostForm,
+    profiles: places::ProfileForm,
     /// Slot being re-linked, `None` when adding.
     relink: Option<usize>,
     offers: Vec<Offer>,
@@ -134,23 +144,43 @@ fn reviewed(record: Value, plan: Option<String>, staged: Staged) -> Done {
     }))
 }
 
-fn sign_in(method: &'static Method, worker: oauth::Worker) -> Result<Done, &'static str> {
-    let id = if method.isolated {
-        format!("acct-{}", chrono::Utc::now().timestamp_micros())
-    } else {
-        "default".into()
-    };
-    let staged = Staged(if method.isolated {
-        crate::profiles::folder(method.id, &id)?
-    } else {
-        None
+/// `named` signs in to a profile the user keeps even without linking it.
+fn sign_in(
+    method: &'static Method,
+    named: Option<String>,
+    worker: oauth::Worker,
+) -> Result<Done, &'static str> {
+    let keep = named.is_some();
+    let id = named.unwrap_or_else(|| {
+        if method.isolated {
+            format!("acct-{}", chrono::Utc::now().timestamp_micros())
+        } else {
+            "default".into()
+        }
     });
+    // Only a directory this attempt creates may be removed again.
+    let mut staged = Staged(crate::profiles::folder(method.id, &id)?.filter(|d| !d.exists()));
     let result = crate::profiles::command(method.id, &id, true).and_then(|mut cmd| {
         cmd.args(method.login);
         worker.run_cli(cmd, method.provider)
     });
     result?;
+    if keep {
+        staged.0 = None;
+    }
     review(method, &id, staged)
+}
+
+/// Where the login behind this record lives.
+fn location(record: &Value) -> String {
+    match crate::remote::linked(record) {
+        Ok(Some(host)) => host.label(),
+        Err(e) => e.into(),
+        Ok(None) => match record["home"].as_str().unwrap_or_default() {
+            "" | "default" => "This device".into(),
+            home => format!("This device · {home}"),
+        },
+    }
 }
 
 fn quota_text(reading: &Reading) -> String {
@@ -208,11 +238,23 @@ impl Connections {
                     match done {
                         Ok(Done::Offers(offers)) => self.offers = offers,
                         Ok(Done::Reviewed(review)) => self.step = Step::Review(review),
+                        Ok(Done::Distros(names)) => self.host.distros = names,
+                        Ok(Done::Profiles(items)) => self.profiles.items = items,
+                        Ok(Done::Opened) => {
+                            self.note = Some(("CLI started in a new window.", false));
+                        }
                         Err(e) => {
                             self.note = Some((e, true));
                             if matches!(self.step, Step::Waiting(_)) {
-                                self.step = Step::Provider;
-                                self.load(None);
+                                match self.resume.take() {
+                                    // Lists a profile directory this attempt may have made.
+                                    Some(Step::Profiles(i)) => self.choose_profiles(i),
+                                    Some(step) => self.step = step,
+                                    None => {
+                                        self.step = Step::Provider;
+                                        self.load(None);
+                                    }
+                                }
                             }
                         }
                     }
@@ -254,6 +296,14 @@ impl Connections {
         self.load(None);
     }
 
+    /// Re-link starts where the account's login lives.
+    fn reconnect(&mut self, method: &'static Method, record: &Value) {
+        match crate::remote::linked(record) {
+            Ok(Some(host)) => self.choose_host(method.provider, Some(host), true),
+            _ => self.choose_method(method.provider),
+        }
+    }
+
     fn choose_method(&mut self, provider: &'static str) {
         self.note = None;
         self.step = Step::Method(provider);
@@ -265,6 +315,7 @@ impl Connections {
             let _ = flow.requests.send(oauth::Request::Cancel);
         }
         self.job = None;
+        self.resume = None;
         self.step = Step::List;
         self.relink = None;
         self.confirm = false;
@@ -317,6 +368,8 @@ impl Connections {
             Step::Provider => self.show_providers(ui, logos),
             Step::Method(provider) => self.show_methods(ui, provider, names.len(), logos),
             Step::Key(method) => self.show_key(ui, method, logos),
+            Step::Host(provider) => self.show_host(ui, provider, logos),
+            Step::Profiles(index) => self.show_profiles(ui, index, logos),
             Step::Waiting(provider) => self.show_waiting(ui, provider, logos),
             Step::Review(_) => self.show_review(ui, names, logos),
             Step::Detail(slot) => self.show_detail(ui, slot, names, logos, demo),
@@ -354,14 +407,14 @@ impl Connections {
     fn show_list(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
         text(&p, 48., 118., "Accounts", 28., WHITE);
-        text(
-            &p,
-            48.,
-            152.,
-            "Sign-in stays with each provider's own CLI. Orbit reads quota only.",
-            14.,
-            GRAY,
-        );
+        let (line, color) = match self.note {
+            Some((msg, err)) => (msg, if err { RED } else { MINT }),
+            None => (
+                "Sign-in stays with each provider's own CLI. Orbit reads quota only.",
+                GRAY,
+            ),
+        };
+        fit(&p, 48., 152., 510., line, 14., color);
         if button(ui, area(574., 98., 162., 44.), "Install hook", FIELD, MINT) {
             self.install_claude_hook(demo);
         }
@@ -423,8 +476,8 @@ impl Connections {
         ) {
             self.add_subscription = true;
         }
-        if let Some((msg, err)) = self.note {
-            fit(&p, 456., 641., 290., msg, 13., if err { RED } else { MINT });
+        if cfg!(windows) && button(ui, area(452., 620., 140., 42.), "Profiles", FIELD, WHITE) {
+            self.open_profiles(demo);
         }
     }
 
@@ -515,6 +568,7 @@ impl Connections {
             Key(&'static Method),
             Guide(&'static str),
             Rescan,
+            Host,
         }
         let mut pick = None;
         let mut y = 204.;
@@ -571,6 +625,16 @@ impl Connections {
             }
             y += 122.;
         }
+        if Self::offers_hosts(provider) {
+            let title = if cfg!(windows) {
+                "On WSL or SSH"
+            } else {
+                "On an SSH host"
+            };
+            if button(ui, area(300., 599., 190., 44.), title, FIELD, MINT) {
+                pick = Some(Pick::Host);
+            }
+        }
         let slot = self.relink.unwrap_or(next);
         debug_assert!(slot <= next);
         match pick {
@@ -584,7 +648,7 @@ impl Connections {
                 self.step = Step::Waiting(provider);
                 let (flow, worker) = oauth::channel();
                 self.flow = Some(flow);
-                self.spawn(move || sign_in(m, worker));
+                self.spawn(move || sign_in(m, None, worker));
             }
             Some(Pick::Key(m)) => {
                 self.note = None;
@@ -595,6 +659,7 @@ impl Connections {
             }
             Some(Pick::Guide(_)) => {}
             Some(Pick::Rescan) => self.load(Some(provider)),
+            Some(Pick::Host) => self.choose_host(provider, None, false),
             None => {}
         }
         if self.footer(ui, "Back") && matches!(self.step, Step::Method(_)) {
@@ -709,9 +774,10 @@ impl Connections {
         let rejected = matches!(review.reading, Err("Sign in required" | "Account changed"));
         self.heading(ui, logos, &provider, "Check the account", &provider);
         let p = ui.painter();
-        p.rect_filled(area(148., 190., 688., 196.), 16, SURFACE);
+        p.rect_filled(area(148., 184., 688., 208.), 16, SURFACE);
         for (i, (label, value)) in [
             ("Account", Some(email.clone())),
+            ("Location", Some(location(&record))),
             ("Workspace", account),
             ("Plan", plan),
             ("Quota", Some(quota)),
@@ -719,7 +785,7 @@ impl Connections {
         .into_iter()
         .enumerate()
         {
-            let y = 222. + i as f32 * 44.;
+            let y = 210. + i as f32 * 39.;
             text(p, 172., y, label, 13., GRAY);
             fit(
                 p,
@@ -777,7 +843,7 @@ impl Connections {
                 let relink = self.relink;
                 self.leave();
                 self.relink = relink;
-                self.choose_method(method.provider);
+                self.reconnect(method, &record);
                 return;
             }
         } else if let (Some(old), Some(slot)) = (other, self.relink) {
@@ -837,7 +903,8 @@ impl Connections {
         let method = link::method_of(&record);
         let reading = self.results.get(slot).copied();
         let p = ui.painter();
-        p.rect_filled(area(148., 190., 688., 152.), 16, SURFACE);
+        p.rect_filled(area(148., 190., 688., 196.), 16, SURFACE);
+        let place = location(&record);
         let status = reading
             .as_ref()
             .map_or_else(|| "Pending".into(), quota_text);
@@ -846,6 +913,7 @@ impl Connections {
                 "Connected through",
                 method.map_or("Unsupported provider", |m| m.label),
             ),
+            ("Location", place.as_str()),
             (
                 "Workspace",
                 record["account"].as_str().unwrap_or("Not reported"),
@@ -859,17 +927,12 @@ impl Connections {
             text(p, 172., y, label, 13., GRAY);
             fit(p, 320., y, 492., value, 15., WHITE);
         }
-        let broken = matches!(
-            reading,
-            Some(Err("Sign in required"
-                | "Account changed"
-                | "Re-link account"))
-        );
+        let broken = matches!(reading, Some(Err("Sign in required" | "Account changed")));
         if let Some(m) = method {
             let title = if broken { "Sign in again" } else { "Re-link" };
             if button(
                 ui,
-                area(148., 366., 190., 44.),
+                area(148., 410., 190., 44.),
                 title,
                 if broken { MINT } else { FIELD },
                 if broken { BG } else { WHITE },
@@ -878,11 +941,23 @@ impl Connections {
                     self.note = Some(("Open Orbit in normal mode to manage connections.", true));
                 } else if !self.refreshing {
                     self.relink = Some(slot);
-                    self.choose_method(m.provider);
+                    self.reconnect(m, &record);
                     return;
                 } else {
                     self.note = Some(("Wait for the quota check to finish and try again.", true));
                 }
+            }
+        }
+        if cfg!(windows)
+            && method.is_some_and(|m| m.kind == Kind::Cli && m.id != "copilot")
+            && button(ui, area(552., 410., 190., 44.), "Open CLI", FIELD, MINT)
+        {
+            if demo || self.passive {
+                self.note = Some(("Open Orbit in normal mode to manage connections.", true));
+            } else if !self.busy() {
+                self.note = Some(("Checking the account…", false));
+                let record = record.clone();
+                self.spawn(move || link::open(&record).map(|()| Done::Opened));
             }
         }
         let title = if self.confirm {
@@ -890,7 +965,7 @@ impl Connections {
         } else {
             "Unlink account"
         };
-        if button(ui, area(350., 366., 190., 44.), title, FIELD, RED) {
+        if button(ui, area(350., 410., 190., 44.), title, FIELD, RED) {
             if demo || self.passive || self.refreshing {
                 self.note = Some(("Wait for the quota check to finish and try again.", true));
             } else if self.confirm {

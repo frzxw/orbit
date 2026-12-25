@@ -4,6 +4,7 @@ mod connections;
 mod controls;
 mod editor;
 pub(crate) mod grid;
+mod models;
 mod picker;
 use grid::Grid;
 mod preferences;
@@ -382,25 +383,20 @@ impl Manager {
             }
             return false;
         }
-        let compact_nav = !cfg!(windows) && !demo;
         if let Some(index) = segments(
             ui,
             area(213. + (-rect.left()).clamp(0., 56.), y + 17., 446., 44.),
-            if compact_nav {
-                &["Plans", "Renewals", "Settings"]
-            } else {
-                &["Plans", "Renewals", "Accounts", "Settings"]
-            },
+            &["Plans", "Renewals", "Accounts", "Settings"],
             if self.connections.active {
                 2
             } else if self.settings_open {
-                if compact_nav { 2 } else { 3 }
+                3
             } else {
                 usize::from(self.renewals)
             },
         ) {
-            self.connections.active = !compact_nav && index == 2;
-            self.settings_open = index == if compact_nav { 2 } else { 3 };
+            self.connections.active = index == 2;
+            self.settings_open = index == 3;
             self.widget_settings = false;
             #[cfg(windows)]
             {
@@ -597,7 +593,7 @@ impl Manager {
                 } else if self.store.items.is_empty()
                     && !names.iter().any(|name| name.contains(' '))
                 {
-                    if cfg!(windows) && !self.connections.passive {
+                    if !self.connections.passive {
                         "Add a subscription or link an account to get started."
                     } else {
                         "Add a subscription to track expenses and renewals."

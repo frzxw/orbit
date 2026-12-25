@@ -428,8 +428,20 @@ pub fn identity(method: &Method, home: &str) -> Result<Identity> {
     session(method, home).map(|s| s.identity)
 }
 
-/// Run a short CLI command and parse its JSON. The child is always reaped.
+/// Run a short CLI command. The child is always reaped.
 fn run(method: &Method, home: &str, args: &[&str]) -> Result<Value> {
+    // Stops at the end of the JSON value: a helper process may hold the pipe open.
+    output(method, home, args, |out| {
+        serde_json::from_reader(out.take(1024 * 1024)).ok()
+    })
+}
+
+fn output<T: Send + 'static>(
+    method: &Method,
+    home: &str,
+    args: &[&str],
+    read: fn(std::process::ChildStdout) -> Option<T>,
+) -> Result<T> {
     let id = home.trim();
     let id = if id.is_empty() || !method.isolated {
         "default"
@@ -450,12 +462,70 @@ fn run(method: &Method, home: &str, args: &[&str]) -> Result<Value> {
     let stdout = child.stdout.take().ok_or("CLI failed to start")?;
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(serde_json::from_reader::<_, Value>(stdout.take(1024 * 1024)).ok());
+        let _ = tx.send(read(stdout));
     });
     let result = rx.recv_timeout(Duration::from_secs(35));
     let _ = child.kill();
     let _ = child.wait();
     result.map_err(|_| "Timed out")?.ok_or("Check CLI login")
+}
+
+/// The login in use still belongs to the linked account.
+fn same_account(record: &Value, found: &Identity) -> Result<()> {
+    let email = record["email"].as_str().unwrap_or_default();
+    if !found.email.eq_ignore_ascii_case(email)
+        || (record["account"].is_string() && record["account"].as_str() != found.account.as_deref())
+    {
+        return Err("Account changed");
+    }
+    Ok(())
+}
+
+/// Open the account's own CLI in a new window, after checking who is signed in there.
+pub fn open(record: &Value) -> Result<()> {
+    let m = method_of(record).ok_or("Unsupported provider.")?;
+    if let Some(host) = crate::remote::linked(record)? {
+        same_account(record, &host.identity()?)?;
+        return host.open();
+    }
+    let home = record["home"].as_str().unwrap_or_default().trim();
+    same_account(record, &identity(m, home)?)?;
+    let id = if home.is_empty() || !m.isolated {
+        "default"
+    } else {
+        home
+    };
+    crate::profiles::launch(m.id, id)
+}
+
+/// Models the account's CLI lists or has cached.
+pub fn models(record: &Value) -> Result<Vec<String>> {
+    let m = method_of(record).ok_or("Unsupported provider.")?;
+    if let Some(host) = crate::remote::linked(record)? {
+        same_account(record, &host.identity()?)?;
+        return host.models();
+    }
+    let home = record["home"].as_str().unwrap_or_default();
+    same_account(record, &identity(m, home)?)?;
+    let cache = |folder: &str| -> Result<PathBuf> {
+        match profile(m, home)? {
+            Some(dir) => Ok(dir),
+            None => Ok(user_home()?.join(folder)),
+        }
+    };
+    match m.id {
+        "agy" => {
+            let text = output(m, home, &["models"], |out| {
+                let mut text = String::new();
+                out.take(1024 * 1024).read_to_string(&mut text).ok()?;
+                Some(text)
+            })?;
+            crate::inventory::listed(&text)
+        }
+        "codex" => crate::inventory::cached(true, &cache(".codex")?),
+        "claude" => crate::inventory::cached(false, &cache(".claude")?),
+        _ => Err("No supported model list returned."),
+    }
 }
 
 fn copilot() -> Result<Value> {
@@ -488,6 +558,17 @@ pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
     let name = format!("{} {saved}", m.provider);
     if crate::cooldown::remaining(&name) > 0 {
         return Err("Rate limited");
+    }
+    if let Some(host) = crate::remote::linked(record)? {
+        let raw = host.quota(&name)?;
+        let found = Identity {
+            email: raw["email"].as_str().unwrap_or_default().into(),
+            account: raw["account"].as_str().map(str::to_owned),
+            plan: plan_name(&raw["plan"]),
+        };
+        same_account(record, &found)?;
+        let (reading, reported) = parse(m.id, &raw["usage"]);
+        return reading.map(|limits| (limits, found.plan.or(reported)));
     }
     let accept = "Accept: application/json".to_string();
     let bearer = |token: &str| format!("Authorization: Bearer {token}");
@@ -523,12 +604,7 @@ pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
         (raw, plan)
     } else {
         let s = session(m, home)?;
-        if !s.identity.email.eq_ignore_ascii_case(saved)
-            || (record["account"].is_string()
-                && record["account"].as_str() != s.identity.account.as_deref())
-        {
-            return Err("Account changed");
-        }
+        same_account(record, &s.identity)?;
         let plan = s.identity.plan.clone();
         let raw = match m.id {
             "codex" => {

@@ -16,10 +16,17 @@
 - The provider filter is now a pop-up menu that lists every choice, instead of a button that cycled through them.
 - Verified against real accounts on Linux: Claude, Antigravity, Cursor, xAI CLI and GitHub Copilot. API-key providers and the Windows-only paths are tested against response fixtures.
 
-### Realtime Quota & Zero-WSL Architecture
-- Replaced remote SSH/WSL/Python/Bash polling with native local telemetry: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
+### Accounts where they live
+- Accounts signed in on WSL or an SSH host are back, now for Codex, Claude, Antigravity and both kinds of Grok Build account. Quota is read on that machine and its credentials never leave it. Links saved by 0.5.1 work again without re-linking.
+- **Open CLI** starts a linked account's own CLI in a new window after checking who is signed in, on Windows, WSL or SSH.
+- **Profiles** keeps several named logins per provider, shows which account each one holds, and opens the Antigravity app with a separate profile.
+- **Models** in a subscription records the models of that plan and suggests them from the linked account's CLI.
+- WSL and SSH accounts are checked at most every five minutes, and a stopped WSL distribution is never started for a background check.
+- Linux and macOS now show the **Accounts** tab. Linking was built for them but hidden.
+
+### Realtime Quota
+- Added native local telemetry for accounts on this device: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
 - Added boundary-aware reconciliation: zero HTTP polling while local telemetry is active, with a single targeted refresh 15 seconds after a known reset boundary so idle users still receive immediate replenishment updates and notifications.
-- Removed automatic WSL2 fallback and external process spawning for minimal steady-state RAM.
 
 ### Token-Maximizer Pacing & Natural Sorting
 - Fixed quota sorting and availability rules so an exhausted weekly limit (`0%`) always marks an account blocked even when the 5-hour window shows `100%`, excludes it from best-headroom recommendations and waste alerts, and orders exhausted accounts by soonest unblocking time.

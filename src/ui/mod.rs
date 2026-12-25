@@ -39,6 +39,8 @@ pub struct Island {
     pub(crate) alerts: alerts::Alerts,
     demo: bool,
     names: Vec<String>,
+    /// Accounts read through WSL or SSH. Local telemetry never describes them.
+    hosted: Vec<bool>,
     cache: Option<crate::usage_cache::Cache>,
     fallback: Option<crate::usage_cache::Cache>,
     plans: Vec<Option<String>>,
@@ -70,6 +72,7 @@ impl Island {
         let n = names.len();
         let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
+            hosted: providers::hosted(demo),
             alerts: alerts::Alerts::new(!demo && !passive),
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),
@@ -145,9 +148,10 @@ impl Island {
         }
         let now = Instant::now();
         let epoch_now = Utc::now().timestamp();
-        let due_for =
-            |(p, name): (&poll::Poll, &String)| p.due(now, epoch_now, interval, poll::slow(name));
-        let slots = self.polls.iter().zip(&self.names);
+        let due_for = |((p, name), hosted): ((&poll::Poll, &String), &bool)| {
+            p.due(now, epoch_now, interval, *hosted || poll::slow(name))
+        };
+        let slots = self.polls.iter().zip(&self.names).zip(&self.hosted);
         if !slots.clone().any(due_for) {
             return false;
         }
@@ -186,11 +190,11 @@ impl Island {
                     .names
                     .iter()
                     .enumerate()
-                    .filter(|(_, name)| {
+                    .filter(|(i, name)| {
                         if let Some(email) = snap.email.as_deref() {
                             name.eq_ignore_ascii_case(&format!("{} {email}", snap.provider))
                         } else {
-                            name.starts_with(&prefix)
+                            name.starts_with(&prefix) && !self.hosted[*i]
                         }
                     })
                     .map(|(i, _)| i)
@@ -370,7 +374,11 @@ impl Island {
                         self.live[i] = result.is_ok();
                         if matches!(
                             result,
-                            Err("Unable to refresh" | "Rate limited" | "Network unavailable")
+                            Err("Unable to refresh"
+                                | "Rate limited"
+                                | "Network unavailable"
+                                | "Connection timed out."
+                                | crate::remote::STOPPED)
                         ) && self.rows[i].is_ok()
                         {
                             continue;
@@ -390,6 +398,7 @@ impl Island {
         if let Some((i, reading, plan)) = links.update(&self.rows, &self.live, self.rx.is_some()) {
             self.fallback = crate::usage_cache::Cache::load();
             let previous = std::mem::replace(&mut self.names, providers::names(false));
+            self.hosted = providers::hosted(false);
             self.detail = None;
             self.widget_page = 0;
             let removed = self.names.len() < previous.len() && i < previous.len();
