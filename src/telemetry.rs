@@ -12,8 +12,8 @@ use std::{
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub provider: String,
+    pub email: Option<String>,
     pub reading: Option<Limits>,
-    #[allow(dead_code)]
     pub updated_at: i64,
     #[allow(dead_code)]
     pub source: &'static str,
@@ -189,6 +189,11 @@ pub fn parse_live_snapshot(val: &Value, fallback_provider: &str, now: i64) -> Op
         .filter(|s| !s.trim().is_empty())
         .unwrap_or(fallback_provider);
     let provider = crate::catalog::canonical(provider).to_string();
+    let email = val["email"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| s.contains('@'))
+        .map(str::to_owned);
     let rl = val.get("rate_limits").unwrap_or(val);
     let updated_at = val["updated_at"].as_i64().unwrap_or(now);
     let pair = [0, 1].map(|k| {
@@ -228,6 +233,7 @@ pub fn parse_live_snapshot(val: &Value, fallback_provider: &str, now: i64) -> Op
     }
     Some(Snapshot {
         provider,
+        email,
         reading: Some(pair),
         updated_at,
         source: "Live hook",
@@ -291,6 +297,7 @@ fn tail_codex_jsonl(path: &Path, offset: &mut u64, now: i64) -> Option<Snapshot>
         {
             latest = Some(Snapshot {
                 provider: "Codex".into(),
+                email: None,
                 reading: Some(limits),
                 updated_at: now,
                 source: "Live session",
@@ -350,7 +357,9 @@ pub fn install_claude_hook(settings_path: &Path, cli_exe: &str) -> Result<(), &'
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.contains("orbit-cli"));
     let command = if let Some(prev) = existing {
-        format!("\"{cli_exe}\" hook claude --wrap \"{prev}\"")
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        let encoded = URL_SAFE_NO_PAD.encode(prev.as_bytes());
+        format!("\"{cli_exe}\" hook claude --wrap-b64 {encoded}")
     } else {
         format!("\"{cli_exe}\" hook claude")
     };
@@ -463,7 +472,7 @@ mod tests {
         install_claude_hook(&path, "orbit-cli").unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let cmd = saved["statusLine"]["command"].as_str().unwrap();
-        assert!(cmd.contains("orbit-cli") && cmd.contains("--wrap") && cmd.contains("my-bar"));
+        assert!(cmd.contains("orbit-cli") && cmd.contains("--wrap-b64"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

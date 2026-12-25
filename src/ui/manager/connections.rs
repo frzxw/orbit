@@ -205,9 +205,7 @@ impl Connections {
             self.note = None;
         }
         let g = Grid::new(ui.ctx().content_rect().size(), 56.);
-        let rows = g.rows.max(1);
-        let max_scroll = names.len().saturating_sub(rows);
-        self.scroll = self.scroll.min(max_scroll);
+        let first = pager(ui, &mut self.scroll, names.len(), g);
         if names.is_empty() {
             text(
                 &p,
@@ -218,8 +216,14 @@ impl Connections {
                 GRAY,
             );
         }
-        for (idx, name) in names.iter().enumerate().skip(self.scroll).take(rows) {
-            let y = 216. + (idx - self.scroll) as f32 * 56.;
+        for (pos, (idx, name)) in names
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take(g.rows)
+            .enumerate()
+        {
+            let y = 216. + pos as f32 * 56.;
             let r = area(48., y - 24., 888., 48.);
             let resp = ui
                 .interact(r, Id::new(("acct-row", idx)), Sense::click())

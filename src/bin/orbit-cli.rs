@@ -125,6 +125,14 @@ fn run(args: &[&str]) -> Result<Value> {
         ["--version"] => Ok(json!({"version": env!("CARGO_PKG_VERSION")})),
         ["hook", "claude"] => hook_claude(None),
         ["hook", "claude", "--wrap", cmd] => hook_claude(Some(cmd)),
+        ["hook", "claude", "--wrap-b64", encoded] => {
+            use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+            let decoded = URL_SAFE_NO_PAD
+                .decode(encoded.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok());
+            hook_claude(decoded.as_deref())
+        }
         ["install-hook"] => {
             let home = env::var_os("USERPROFILE")
                 .or_else(|| env::var_os("HOME"))
