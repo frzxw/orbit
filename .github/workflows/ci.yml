@@ -25,15 +25,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - if: runner.os == 'Linux'
-        run: python3 tests/remote_session.py
       - if: runner.os == 'Windows'
         shell: powershell
         run: ./tests/windows-setup.ps1
       - if: runner.os == 'Windows'
         run: ./scripts/package.ps1
       - if: runner.os == 'Windows'
-        name: Test model planning with isolated profiles
+        name: Test CLI tools, hooks and live telemetry
         shell: powershell
         run: ./tests/windows-cli.ps1 -Executable ./target/x86_64-pc-windows-msvc/release/orbit-cli.exe
       - if: runner.os == 'Windows'

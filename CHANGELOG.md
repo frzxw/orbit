@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0](https://github.com/frzxw/orbit/releases/tag/v1.0.0)
+
+### Realtime Quota & Zero-WSL Architecture
+- Replaced remote SSH/WSL/Python/Bash polling with native local telemetry: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
+- Added boundary-aware reconciliation: zero HTTP polling while local telemetry is active, with a single targeted refresh 15 seconds after a known reset boundary so idle users still receive immediate replenishment updates and notifications.
+- Added automatic Claude OAuth token refresh (`refresh_token` rotation written back atomically) to eliminate 8-hour re-login prompts.
+- Removed automatic WSL2 fallback and external process spawning for minimal steady-state RAM.
+
+### Token-Maximizer Pacing & Natural Sorting
+- Fixed quota sorting and availability rules so an exhausted weekly limit (`0%`) always marks an account blocked even when the 5-hour window shows `100%`, excludes it from best-headroom recommendations and waste alerts, and orders exhausted accounts by soonest unblocking time.
+- Added live burn-rate ETA, best-headroom highlighting, and unused-quota-before-reset alerts.
+
+### Fluid Left/Right Edge Widget, Trials & Notifications
+- Enabled full 2D drag-and-grab across the screen to dock the widget on either the left or right rail, with mirrored concave shoulders, fluid grab lift, and ease-out snap persistence.
+- Added manual trial end dates (`End date (trial)`) in the subscription editor with calendar picker, `Trial` / `Ends …` / `Ended` row indicators, reminders for free trials, and one-click provider & trial filters plus notes/currency search.
+- Windows notifications now display the matching subscription/provider logo for each alert.
+- Updated the Codex icon to use the ChatGPT logo and compacted all 64 provider PNG icons to 64×64 (64% smaller icon payload).
+
 ## 0.5.1
 
 Choose **Connect** to sign in through the browser. Orbit displays provider-specific pairing instructions and a fallback link. Use **Options** to choose Windows, WSL2 or SSH when linking Codex, Claude Code or Antigravity. The linked host handles quota checks, model discovery and CLI launches. Remote quota checks require Python 3 on the destination. Existing links stay unchanged until you verify a new destination.

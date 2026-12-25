@@ -151,19 +151,6 @@ impl Manager {
                     ][i],
                 );
             }
-            if installed
-                && !blocked
-                && button(
-                    ui,
-                    area(end - 174., cy - 22., 156., 44.),
-                    "Open a profile",
-                    FIELD,
-                    MINT,
-                )
-            {
-                self.settings_open = false;
-                self.connections.open_profiles(i, 0);
-            }
         }
         let y = card.bottom() + 25.;
         text(
@@ -177,34 +164,27 @@ impl Manager {
             } else if blocked {
                 "Finish the open account action in Accounts first."
             } else {
-                if self.cli_status.found == Some([true; 3]) {
-                    "Link an account for quota or open a profile to use its CLI."
-                } else {
-                    "Link an account on Windows, WSL2 or SSH."
-                }
+                "Link local Windows CLI sessions for realtime quota without WSL overhead."
             },
             14.,
             GRAY,
         );
         if !blocked {
-            text(&p, start + 6., y + 68., "Remote profiles", 17., WHITE);
-            for (i, name) in ["WSL2", "SSH"].iter().enumerate() {
-                if button(
-                    ui,
-                    area(end - 260. + i as f32 * 136., y + 46., 124., 44.),
-                    name,
-                    FIELD,
-                    WHITE,
-                ) {
-                    self.settings_open = false;
-                    self.connections.open_profiles(0, i + 1);
-                }
+            text(&p, start + 6., y + 68., "Claude live telemetry", 17., WHITE);
+            if button(
+                ui,
+                area(end - 180., y + 46., 180., 44.),
+                "Install hook",
+                FIELD,
+                MINT,
+            ) {
+                self.connections.install_claude_hook();
             }
             text(
                 &p,
                 start + 6.,
                 y + 112.,
-                "Set up a provider on a Linux VM, VPS or WSL distribution.",
+                "Reads Claude Code statusLine updates locally with zero HTTP 429.",
                 14.,
                 GRAY,
             );

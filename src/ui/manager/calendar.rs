@@ -1,17 +1,24 @@
 use super::*;
 use chrono::{Datelike, Months};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DateField {
+    Start,
+    Renewal,
+    End,
+}
+
 pub(super) struct Calendar {
-    pub renewal: bool,
+    pub field: DateField,
     month: NaiveDate,
 }
 impl Calendar {
-    pub fn new(renewal: bool, value: &str) -> Self {
+    pub fn new(field: DateField, value: &str) -> Self {
         let date = value
             .parse::<NaiveDate>()
             .unwrap_or_else(|_| Local::now().date_naive());
         Self {
-            renewal,
+            field,
             month: date.with_day(1).unwrap(),
         }
     }
@@ -24,10 +31,10 @@ impl Calendar {
             &p,
             332.,
             132.,
-            if self.renewal {
-                "First renewal"
-            } else {
-                "Start date"
+            match self.field {
+                DateField::Start => "Start date",
+                DateField::Renewal => "First renewal",
+                DateField::End => "End date (trial)",
             },
             20.,
             WHITE,

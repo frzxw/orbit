@@ -48,7 +48,10 @@ pub struct Island {
     open: bool,
     motion: notch::Motion,
     pub(crate) rail_position: Vec2,
+    pub(crate) rail_left: bool,
+    pub(crate) rail_grab: bool,
     logos: logos::Logos,
+    telemetry: crate::telemetry::Telemetry,
     rows: Vec<Reading>,
     rx: Option<mpsc::Receiver<providers::Update>>,
     last: Instant,
@@ -95,7 +98,10 @@ impl Island {
             open: true,
             motion: notch::Motion::expanded(),
             rail_position: Vec2::ZERO,
+            rail_left: false,
+            rail_grab: false,
             logos: logos::Logos::new(ctx),
+            telemetry: crate::telemetry::Telemetry::default(),
             rows: vec![Err("Loading…"); n],
             rx: None,
             last: Instant::now(),
@@ -135,8 +141,10 @@ impl Island {
             return false;
         }
         let now = Instant::now();
-        let due_for =
-            |(p, name): (&poll::Poll, &String)| p.due(now, interval, name.starts_with("Claude "));
+        let epoch_now = Utc::now().timestamp();
+        let due_for = |(p, name): (&poll::Poll, &String)| {
+            p.due(now, epoch_now, interval, name.starts_with("Claude "))
+        };
         let slots = self.polls.iter().zip(&self.names);
         if !slots.clone().any(due_for) {
             return false;
@@ -158,8 +166,70 @@ impl Island {
             if let Some(due) = self.manager.payment_status(today) {
                 changed = true;
                 if !self.passive && self.manager.preferences().alerts == 0 {
-                    self.alerts
-                        .reminders(today, due, self.manager.preferences().renewal_days());
+                    self.alerts.reminders(today, &due);
+                }
+            }
+            // Event-driven local telemetry updates before falling back to HTTP.
+            let instant_now = Instant::now();
+            for snap in self.telemetry.poll_live(now) {
+                if let Some(pair) = snap.reading {
+                    let prefix = format!("{} ", snap.provider);
+                    for (i, name) in self.names.iter().enumerate() {
+                        if name.starts_with(&prefix) && self.rows[i] != Ok(pair) {
+                            self.rows[i] = Ok(pair);
+                            self.live[i] = true;
+                            self.polls[i].live_at = Some(instant_now);
+                            self.polls[i].track_reset(pair);
+                            self.telemetry.record(i, now, pair);
+                            if !self.passive && self.manager.preferences().alerts < 2 {
+                                let prefs = self.manager.preferences();
+                                self.alerts.observe(
+                                    name,
+                                    i,
+                                    pair,
+                                    now,
+                                    prefs.quota_events,
+                                    prefs.low_percent(),
+                                );
+                            }
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if let Some(snap) = self.telemetry.poll_codex(now)
+                && let Some(pair) = snap.reading
+            {
+                for (i, name) in self.names.iter().enumerate() {
+                    if name.starts_with("Codex ") && self.rows[i] != Ok(pair) {
+                        self.rows[i] = Ok(pair);
+                        self.live[i] = true;
+                        self.polls[i].live_at = Some(instant_now);
+                        self.polls[i].track_reset(pair);
+                        self.telemetry.record(i, now, pair);
+                        if !self.passive && self.manager.preferences().alerts < 2 {
+                            let prefs = self.manager.preferences();
+                            self.alerts.observe(
+                                name,
+                                i,
+                                pair,
+                                now,
+                                prefs.quota_events,
+                                prefs.low_percent(),
+                            );
+                        }
+                        changed = true;
+                    }
+                }
+            }
+            if !self.passive && self.manager.preferences().alerts < 2 {
+                for (i, row) in self.rows.iter().enumerate() {
+                    if let Ok(pair) = *row
+                        && let Some((left, mins)) = crate::telemetry::waste_risk(pair, now)
+                        && let Some(reset_at) = pair[0].and_then(|l| l.reset)
+                    {
+                        self.alerts.waste(&self.names[i], i, left, mins, reset_at);
+                    }
                 }
             }
             changed |= self.alerts.has_pending();
@@ -260,6 +330,10 @@ impl Island {
                                 result.as_ref().err().copied(),
                                 prefs.alerts < 2 && prefs.connection_notifications,
                             );
+                        }
+                        if let Ok(pair) = result {
+                            self.polls[i].track_reset(pair);
+                            self.telemetry.record(i, Utc::now().timestamp(), pair);
                         }
                         if let Ok(pair) = result
                             && !self.demo

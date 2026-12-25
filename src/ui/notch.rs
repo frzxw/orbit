@@ -70,11 +70,16 @@ pub fn size(count: usize, compact: bool) -> Vec2 {
         OPEN - vec2(0., 62. * missing)
     }
 }
-fn bounds(t: f32, count: usize) -> Rect {
+fn bounds(t: f32, count: usize, left: bool) -> Rect {
     let open = size(count, false);
     let closed = size(count, true);
     let size = closed + (open - closed) * t;
-    Rect::from_center_size(pos2(open.x - size.x / 2., open.y / 2.), size)
+    let x = if left {
+        size.x / 2.
+    } else {
+        open.x - size.x / 2.
+    };
+    Rect::from_center_size(pos2(x, open.y / 2.), size)
 }
 
 pub fn detachment(gap: f32) -> f32 {
@@ -82,9 +87,17 @@ pub fn detachment(gap: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-pub(super) fn paint(p: &Painter, t: f32, count: usize, gap: f32, stretch: f32) -> Rect {
-    let rect = bounds(t, count);
-    let lift = detachment(gap);
+pub(super) fn paint(
+    p: &Painter,
+    t: f32,
+    count: usize,
+    gap: f32,
+    stretch: f32,
+    left: bool,
+    grab: f32,
+) -> Rect {
+    let rect = bounds(t, count, left);
+    let lift = detachment(gap).max(grab * 0.55);
     let inset = 6. + 13. * t;
     let mut body = rect.shrink2(vec2(0., inset));
     // The trailing end lags behind the content. Never scale glyphs or icons.
@@ -93,13 +106,26 @@ pub(super) fn paint(p: &Painter, t: f32, count: usize, gap: f32, stretch: f32) -
     body.max.y += (-stretch).max(0.) * travel;
     let outer = 14. + 10. * t + lift * 8.;
     let inner = (outer * ((lift - 0.25) / 0.75).max(0.)).round() as u8;
-    let corners = CornerRadius {
-        nw: outer.round() as u8,
-        sw: outer.round() as u8,
-        ne: inner,
-        se: inner,
+    let corners = if left {
+        CornerRadius {
+            nw: inner,
+            sw: inner,
+            ne: outer.round() as u8,
+            se: outer.round() as u8,
+        }
+    } else {
+        CornerRadius {
+            nw: outer.round() as u8,
+            sw: outer.round() as u8,
+            ne: inner,
+            se: inner,
+        }
     };
-    body.max.x += 2. * (1. - lift);
+    if left {
+        body.min.x -= 2. * (1. - lift);
+    } else {
+        body.max.x += 2. * (1. - lift);
+    }
     p.rect_filled(body, corners, Color32::BLACK);
     let shoulder_size = inset * (1. - (lift * 4.).min(1.));
     if shoulder_size > 0.1 {
@@ -113,24 +139,26 @@ pub(super) fn paint(p: &Painter, t: f32, count: usize, gap: f32, stretch: f32) -
                 shoulder_size,
                 p.ctx().pixels_per_point(),
                 bottom,
+                left,
             )));
         }
     }
     rect
 }
-pub fn shoulder(rect: Rect, r: f32, scale: f32, bottom: bool) -> Mesh {
+pub fn shoulder(rect: Rect, r: f32, scale: f32, bottom: bool, left: bool) -> Mesh {
     let h = rect.height();
-    let w = rect.right();
     let mut mesh = Mesh::default();
     let point = |x, y| pos2(x, rect.top() + if bottom { h - y } else { y });
-    mesh.colored_vertex(point(w + 1., r + 1.), Color32::BLACK);
+    let edge = if left { rect.left() } else { rect.right() };
+    let sign = if left { -1. } else { 1. };
+    mesh.colored_vertex(point(edge + sign, r + 1.), Color32::BLACK);
     // Concave shoulders meet the panel and display at tangent endpoints.
     const N: u32 = 24;
     for i in 0..=N {
         let u = i as f32 / N as f32;
-        let x = w - r * u * u;
+        let x = edge - sign * r * u * u;
         let y = r * u * (2. - u);
-        let n = vec2(1. - u, -u).normalized() * (0.5 / scale);
+        let n = vec2(sign * (1. - u), -u).normalized() * (0.5 / scale);
         mesh.colored_vertex(point(x + n.x, y + n.y), Color32::TRANSPARENT);
         mesh.colored_vertex(point(x - n.x, y - n.y), Color32::BLACK);
         if i > 0 {
@@ -140,7 +168,7 @@ pub fn shoulder(rect: Rect, r: f32, scale: f32, bottom: bool) -> Mesh {
             mesh.add_triangle(j, j + 1, j + 2);
         }
     }
-    mesh.colored_vertex(point(w - r, r + 1.), Color32::BLACK);
+    mesh.colored_vertex(point(edge - sign * r, r + 1.), Color32::BLACK);
     mesh.add_triangle(0, 2 * N + 2, 2 * N + 3);
     mesh
 }
@@ -172,11 +200,18 @@ mod tests {
         assert_eq!(size(3, false).y, 374.);
         assert_eq!(size(3, true).y, 156.);
         for count in 0..=PAGE {
-            let open = bounds(1., count);
-            let pill = bounds(0., count);
-            assert_eq!(open.center().y, pill.center().y);
-            assert_eq!(open.height(), 188. + 62. * count.max(1) as f32);
-            assert_eq!(pill.height(), 36. + 40. * count.max(1) as f32);
+            for left in [false, true] {
+                let open = bounds(1., count, left);
+                let pill = bounds(0., count, left);
+                assert_eq!(open.center().y, pill.center().y);
+                assert_eq!(open.height(), 188. + 62. * count.max(1) as f32);
+                assert_eq!(pill.height(), 36. + 40. * count.max(1) as f32);
+                if left {
+                    assert_eq!(pill.left(), 0.);
+                } else {
+                    assert_eq!(pill.right(), OPEN.x);
+                }
+            }
         }
     }
     #[test]
@@ -184,9 +219,11 @@ mod tests {
         let mut motion = Motion::default();
         for i in 0..100 {
             let t = motion.advance(!(12..22).contains(&i), i as f64 / 60.);
-            let rect = bounds(t, PAGE);
+            let rect = bounds(t, PAGE, false);
             assert!((rect.right() - OPEN.x).abs() < 0.001);
             assert!((rect.center().y - OPEN.y / 2.).abs() < 0.001);
+            let left_rect = bounds(t, PAGE, true);
+            assert!(left_rect.left().abs() < 0.001);
             assert!((0.0..=1.00001).contains(&t));
         }
         assert_eq!(motion.progress, 1.);

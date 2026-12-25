@@ -1,4 +1,4 @@
-use super::calendar::Calendar;
+use super::calendar::{Calendar, DateField};
 use super::picker::{Field, Picker};
 use super::*;
 use billing::fx::Rates;
@@ -6,7 +6,6 @@ use std::sync::Arc;
 pub(super) struct Editor {
     entry: Entry,
     picker: Option<Picker>,
-    models: Option<super::models::Models>,
     // Keep the original input through repeated currency switches.
     custom: Option<(String, String)>,
     rates: Arc<Rates>,
@@ -14,6 +13,7 @@ pub(super) struct Editor {
     calendar: Option<Calendar>,
     start: String,
     renew: String,
+    end: String,
     price: String,
     confirm: bool,
     error: String,
@@ -34,9 +34,9 @@ impl Editor {
         Self {
             start: s.started.map(|v| v.to_string()).unwrap_or_default(),
             renew: s.anchor.map(|v| v.to_string()).unwrap_or_default(),
+            end: s.ends.map(|v| v.to_string()).unwrap_or_default(),
             price: s.cents.or(list).map(price_text).unwrap_or_default(),
             picker: None,
-            models: None,
             custom: s
                 .cents
                 .filter(|_| s.cents != list || s.currency != "USD")
@@ -154,6 +154,7 @@ impl Editor {
             s.plan = s.plan.trim().into();
             s.started = billing::date(&self.start)?;
             s.anchor = billing::date(&self.renew)?;
+            s.ends = billing::date(&self.end)?;
             s.cents = billing::amount(&self.price)?;
             s.validate()?;
             if let Some(i) = self.entry.index {
@@ -172,12 +173,6 @@ impl Editor {
         logos: &Logos,
         _online: bool,
     ) -> bool {
-        if let Some(panel) = &mut self.models {
-            if panel.show(ui, &mut self.entry, logos) {
-                self.models = None;
-            }
-            return false;
-        }
         if self.rates.date < Rates::current().date && !self.unavailable {
             self.autofill();
         }
@@ -195,10 +190,10 @@ impl Editor {
         let mut pick = None;
         let mut changed = false;
         if let Some(calendar) = &mut self.calendar {
-            let field = if calendar.renewal {
-                &mut self.renew
-            } else {
-                &mut self.start
+            let field = match calendar.field {
+                DateField::Start => &mut self.start,
+                DateField::Renewal => &mut self.renew,
+                DateField::End => &mut self.end,
             };
             if calendar.show(ui, field) {
                 self.calendar = None;
@@ -206,12 +201,6 @@ impl Editor {
             return false;
         }
         let p = ui.painter().clone();
-        if !self.entry.record.provider.trim().is_empty()
-            && button(ui, area(656., 81., 180., 44.), "Models", FIELD, MINT)
-        {
-            self.models = Some(super::models::Models::new(&self.entry, _online, ui.ctx()));
-            return false;
-        }
         let linked = self.entry.slot.is_some();
         let s = &mut self.entry.record;
         text(
@@ -290,19 +279,25 @@ impl Editor {
         ) {
             s.status = states[i];
         }
-        for (x, title, value, hint, renewal) in [
-            (148., "Start date", &mut self.start, "YYYY-MM-DD", false),
+        for (x, title, value, hint, which) in [
+            (
+                148.,
+                "Start date",
+                &mut self.start,
+                "YYYY-MM-DD",
+                DateField::Start,
+            ),
             (
                 499.,
                 "First renewal (optional)",
                 &mut self.renew,
                 "One cycle after start date",
-                true,
+                DateField::Renewal,
             ),
         ] {
             field(ui, x, 315., 252., title, value, hint);
             if button(ui, area(x + 260., 330., 75., 44.), "Choose", FIELD, MINT) {
-                self.calendar = Some(Calendar::new(renewal, value));
+                self.calendar = Some(Calendar::new(which, value));
             }
         }
 
@@ -359,11 +354,23 @@ impl Editor {
             ui,
             148.,
             477.,
-            688.,
+            335.,
             "Notes",
             &mut s.notes,
             "Workspace or renewal details",
         );
+        field(
+            ui,
+            499.,
+            477.,
+            252.,
+            "End date (trial)",
+            &mut self.end,
+            "YYYY-MM-DD",
+        );
+        if button(ui, area(759., 492., 75., 44.), "Choose", FIELD, MINT) {
+            self.calendar = Some(Calendar::new(DateField::End, &self.end));
+        }
         if changed {
             self.autofill();
             ui.ctx().request_repaint();

@@ -15,6 +15,7 @@ pub(crate) struct Settings {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct State {
     left: Option<u8>,
+    secondary: u8,
     reset: Option<i64>,
     tier: u8,
     live: bool,
@@ -34,15 +35,30 @@ fn tier(plan: &str) -> u8 {
 impl State {
     fn from(row: Reading, live: bool, plan: &str) -> Self {
         let limits = row.unwrap_or_default();
+        // Effective usable quota is bounded by the tightest active window:
+        // if weekly is 0%, 5h being 100% is still blocked (effective = 0%).
         let left = limits.iter().flatten().map(|q| q.left).min();
-        let reset = limits
-            .iter()
-            .flatten()
-            .filter(|q| Some(q.left) == left)
-            .filter_map(|q| q.reset)
-            .max();
+        let secondary = limits.iter().flatten().map(|q| q.left).max().unwrap_or(0);
+        // When exhausted, the account stays blocked until ALL zeroed windows reset (max).
+        // When usable, track the earliest reset among the bottleneck window(s).
+        let reset = if left == Some(0) {
+            limits
+                .iter()
+                .flatten()
+                .filter(|q| q.left == 0)
+                .filter_map(|q| q.reset)
+                .max()
+        } else {
+            limits
+                .iter()
+                .flatten()
+                .filter(|q| Some(q.left) == left)
+                .filter_map(|q| q.reset)
+                .min()
+        };
         Self {
             left,
+            secondary,
             reset,
             tier: tier(plan),
             live,
@@ -50,7 +66,7 @@ impl State {
         }
     }
     fn ready(self, floor: u8) -> bool {
-        self.live && self.complete && self.left.is_some_and(|v| v > floor)
+        self.live && self.left.is_some_and(|v| v > floor)
     }
 }
 const RESERVES: [u8; 4] = [0, 10, 20, 30];
@@ -82,26 +98,44 @@ impl Settings {
     fn order(&self, states: &[State]) -> Vec<usize> {
         let mut order: Vec<_> = (0..states.len()).collect();
         if self.sort != 2 {
+            let floor = RESERVES[self.reserve];
             order.sort_unstable_by_key(|&i| {
                 let s = states[i];
-                let left = s.left.unwrap_or_default();
-                let class = if s.ready(RESERVES[self.reserve]) {
-                    4
-                } else if left == 0 {
-                    0
-                } else if !s.live {
-                    1
-                } else if !s.complete {
-                    2
-                } else {
-                    3
+                let left = s.left.unwrap_or(0);
+                // 5: live & above reserve, 4: live & usable (<= reserve),
+                // 3: cached & usable, 2: exhausted (ordered by soonest unblock),
+                // 1: unknown/error.
+                let class: u8 = match s.left {
+                    None => 1,
+                    Some(0) => 2,
+                    Some(v) if s.live && v > floor => 5,
+                    Some(_) if s.live => 4,
+                    Some(_) => 3,
                 };
-                let (a, b) = if self.sort == 1 {
-                    (left, s.tier)
+                if class == 2 {
+                    // Among exhausted accounts, the one unblocking soonest ranks highest.
+                    let unblock = s.reset.unwrap_or(i64::MAX);
+                    (
+                        std::cmp::Reverse((class, 0u8, 0u8, 0u8)),
+                        unblock,
+                        std::cmp::Reverse(s.tier),
+                        i,
+                    )
                 } else {
-                    (s.tier, left)
-                };
-                (std::cmp::Reverse((class, a, b)), i)
+                    let (a, b) = if self.sort == 1 {
+                        (left, s.secondary)
+                    } else {
+                        (s.tier, left)
+                    };
+                    // Prefer sooner reset on ties so expiring headroom gets used first.
+                    let reset_tie = s.reset.unwrap_or(i64::MAX);
+                    (
+                        std::cmp::Reverse((class, a, b, s.tier)),
+                        reset_tie,
+                        std::cmp::Reverse(0u8),
+                        i,
+                    )
+                }
             });
         }
         order
@@ -334,6 +368,23 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::Limit;
+
+    fn lim(five_h: Option<(u8, i64)>, weekly: Option<(u8, i64)>) -> Reading {
+        Ok([
+            five_h.map(|(left, reset)| Limit {
+                left,
+                reset: Some(reset),
+                minutes: Some(300),
+            }),
+            weekly.map(|(left, reset)| Limit {
+                left,
+                reset: Some(reset),
+                minutes: Some(10080),
+            }),
+        ])
+    }
+
     #[test]
     fn available_before_exhausted_and_unknown() {
         let mut s = [State::default(); 6];
@@ -347,6 +398,7 @@ mod tests {
         ] {
             s[i] = State {
                 left: Some(left),
+                secondary: left,
                 tier,
                 live,
                 complete: true,
@@ -359,11 +411,44 @@ mod tests {
         assert_eq!(cfg.order(&s)[0], 1);
         cfg.ready_only = true;
         cfg.reserve = 2;
-        s[2].complete = false;
-        assert!(!cfg.visible(2, s[2]));
         assert!(!cfg.visible(0, s[0]));
         assert!(!cfg.visible(3, s[3]));
         cfg.hidden = vec![false, true];
         assert!(!cfg.visible(1, s[1]));
+    }
+
+    #[test]
+    fn weekly_exhausted_blocks_even_when_five_hour_is_full() {
+        let states = [
+            // 0: Weekly 0% (resets in 4 days), 5h 100% -> blocked for 4 days
+            State::from(lim(Some((100, 1_000)), Some((0, 350_000))), true, "Max 20x"),
+            // 1: 5h 0% (resets in 20m), Weekly 80% -> unblocks in 20m
+            State::from(lim(Some((0, 1_200)), Some((80, 350_000))), true, "Pro"),
+            // 2: Usable (5h 15%, Weekly 25%) -> usable right now!
+            State::from(lim(Some((15, 2_000)), Some((25, 350_000))), true, "Pro"),
+            // 3: Both 0% -> blocked until later reset (350_000)
+            State::from(lim(Some((0, 1_000)), Some((0, 350_000))), true, "Max 20x"),
+            // 4: Error / unknown -> always last
+            State::from(Err("Sign in required"), false, "Max 20x"),
+            // 5: Single-window provider (only 5h = 60%) -> still ready & usable
+            State::from(lim(Some((60, 3_000)), None), true, "Pro"),
+        ];
+        assert!(!states[0].ready(0));
+        assert_eq!(states[0].left, Some(0));
+        assert_eq!(states[0].reset, Some(350_000));
+        assert_eq!(states[1].reset, Some(1_200));
+        assert_eq!(states[3].reset, Some(350_000));
+        assert!(states[5].ready(0));
+
+        let cfg = Settings {
+            sort: 1, // Most quota
+            ..Default::default()
+        };
+        let order = cfg.order(&states);
+        // Usable first (5: 60%, 2: 15%), then exhausted by soonest unblock (1: 1200s before 0 & 3: 350000s), then error (4).
+        assert_eq!(order[0], 5);
+        assert_eq!(order[1], 2);
+        assert_eq!(order[2], 1);
+        assert_eq!(order[5], 4);
     }
 }

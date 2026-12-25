@@ -66,6 +66,8 @@ pub fn names(demo: bool) -> Vec<String> {
         Vec::new()
     }
 }
+#[cfg(windows)]
+#[allow(dead_code)]
 pub fn detect() -> Vec<&'static str> {
     let mut found = Vec::new();
     for (env, path, name) in [
@@ -122,11 +124,7 @@ pub fn refresh_native(
                         if due.as_ref().is_some_and(|mask| mask.get(i) != Some(&true)) {
                             continue;
                         }
-                        let refreshed = profile
-                            .get("remote")
-                            .is_none()
-                            .then(|| crate::accounts::current_session(profile))
-                            .flatten();
+                        let refreshed = crate::accounts::current_session(profile);
                         if tx
                             .send(probe(i, refreshed.as_ref().unwrap_or(profile)))
                             .is_err()
@@ -149,14 +147,7 @@ pub fn probe(i: usize, profile: &Value) -> Update {
     }
     let provider = profile["provider"].as_str().unwrap_or_default();
     if profile.get("remote").is_some() {
-        return match crate::host_session::usage(profile) {
-            Ok(raw) => (
-                i,
-                native_windows(&raw["usage"], provider),
-                plan_name(&raw["plan"]),
-            ),
-            Err(e) => (i, Err(e), None),
-        };
+        return (i, Err("Re-link locally on Windows"), None);
     }
     let raw = if provider == "Antigravity" {
         antigravity(profile)
