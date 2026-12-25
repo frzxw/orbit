@@ -131,10 +131,13 @@ fn neck(body: Rect, edge: f32, gap: f32, scale: f32, left: bool) -> Mesh {
         let h = bezier(at_edge, control, at_pill).max(0.);
         let soft = 0.5 / scale;
         let y = body.center().y;
+        // Below one physical pixel the core closes and fades, so it never crosses over itself.
+        let core = (h - soft).max(0.);
+        let ink = Color32::from_black_alpha(((h / soft).min(1.) * 255.) as u8);
         for (offset, color) in [
             (-h - soft, Color32::TRANSPARENT),
-            (-h + soft, Color32::BLACK),
-            (h - soft, Color32::BLACK),
+            (-core, ink),
+            (core, ink),
             (h + soft, Color32::TRANSPARENT),
         ] {
             mesh.colored_vertex(pos2(x, y + offset), color);
