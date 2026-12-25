@@ -36,16 +36,16 @@ pub const MONITORED: &[&str] = &[
     "Z.ai",
     "Kimi",
     "ElevenLabs",
+    "Mistral Vibe",
+    "Factory",
+    "Cline",
+    "Kilo Code",
+    "Ollama",
+    "Amp",
+    "Muse Code",
 ];
 /// Providers with billing presets but no direct quota connection.
-pub const BILLING: &[&str] = &[
-    "Gemini",
-    "ChatGPT",
-    "Kiro",
-    "Perplexity",
-    "Mistral Vibe",
-    "v0",
-];
+pub const BILLING: &[&str] = &["Gemini", "ChatGPT", "Kiro", "Perplexity", "v0"];
 /// Additional subscription suggestions, separate from the coding shortcuts.
 pub const MORE_BILLING: &[&str] = &[
     "Higgsfield",
@@ -62,14 +62,10 @@ pub const MORE_BILLING: &[&str] = &[
     "JetBrains AI",
     "Devin",
     "Bolt",
-    "Factory",
     "Augment Code",
-    "Ollama",
     "Hugging Face",
     "MiniMax",
     "Poe",
-    "Amp",
-    "Kilo Code",
     "Qwen Code",
     "DeepSeek",
     "LM Studio",
@@ -437,9 +433,9 @@ mod tests {
         assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
         assert_eq!(usd("Cursor", "Pro", false), Some(2000));
         assert_eq!(usd("Cursor", "Ultra", true), None);
-        assert_eq!(MONITORED.len() + BILLING.len(), 16);
+        assert_eq!(MONITORED.len() + BILLING.len(), 22);
         assert!(BILLING.contains(&"Kiro"));
-        assert!(BILLING.contains(&"Mistral Vibe"));
+        assert!(MONITORED.contains(&"Mistral Vibe"));
         assert!(BILLING.contains(&"v0"));
         for name in MONITORED.iter().chain(BILLING).chain(MORE_BILLING) {
             assert!(seen.insert(*name));

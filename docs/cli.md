@@ -19,13 +19,45 @@ Run `orbit-cli connections` to see which provider CLIs are installed. This comma
 
 ## Named profiles
 
-On Windows, open **Accounts → Profiles**. A profile is a separate login for Codex, Claude, Antigravity, Grok Build or the Antigravity desktop app. Names accept 1–48 lowercase ASCII letters, digits, underscores and hyphens. `default` is your usual login, and Orbit does not offer to sign in over it.
+On Windows, open **Accounts → Profiles**. Pick any supported CLI from the menu. A profile is a separate login for that CLI. Names accept 1–48 lowercase ASCII letters, digits, underscores and hyphens. `default` is your usual login. Orbit does not offer to sign in over it for Codex, Claude, Antigravity or Grok Build.
 
 - **Sign in** creates or renews the profile through the provider CLI and then offers to track its quota.
 - **Track quota** links an existing profile as an account.
 - **Open** starts the CLI or app with that login in a new window. Check the account there before working.
 
 Orbit stores profiles in `%LOCALAPPDATA%\Orbit\profiles`. Codex uses CODEX_HOME and file-backed login, Claude uses CLAUDE_CONFIG_DIR, Grok uses GROK_HOME and Antigravity uses a separate home. The desktop launcher requests a separate user-data directory and is experimental: some versions reuse a running instance or OS credentials. Profile directories can contain secrets. Sign out through the provider before deleting them.
+
+Orbit verifies the account behind Codex, Claude, Antigravity and Grok Build profiles. For every other CLI it only starts the program, so check the account there. A named profile also ignores API keys inherited from your shell.
+
+| CLI | Separate logins through |
+| --- | --- |
+| GitHub Copilot | `COPILOT_HOME` |
+| Gemini | `GEMINI_CLI_HOME` |
+| Qwen Code | `QWEN_HOME` |
+| Cline | `CLINE_DATA_DIR` |
+| Continue | `CONTINUE_GLOBAL_DIR` |
+| Hugging Face | `HF_HOME` (also moves the model cache) |
+| Pi | `PI_CODING_AGENT_DIR` |
+| Hermes Agent | `HERMES_HOME` |
+| Kimi | `KIMI_CODE_HOME` |
+| DeepSeek | `DSH_HOME` |
+| Augment Code | `--augment-cache-dir` |
+| OpenCode, Kiro, Mistral Vibe, Factory, Amp, Ollama, Muse Code, Kilo Code, Devin, LM Studio, Cursor CLI | One login per user |
+
+## Which CLIs report quota
+
+| Source | Providers |
+| --- | --- |
+| Session of the CLI | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, Amp, Muse Code |
+| API key | OpenCode Go, OpenRouter, Z.ai, Kimi, ElevenLabs, Mistral Vibe, Factory, ClinePass, Kilo Pass, Ollama Cloud |
+| None | Gemini, Kiro, Qwen Code, Devin, Augment Code, Hermes Agent, Continue, Pi, Hugging Face, LM Studio, DeepSeek |
+
+The last group has no quota source that works without a browser session, a token refresh Orbit would have to perform, or a new chat session. Track their bills in **Plans**, or push a reading with `orbit-cli report`.
+
+- **Mistral:** the key needs the `see_org_inference_usage` permission for the [Billing API](https://docs.mistral.ai/api/endpoint/beta/billing).
+- **Ollama:** documented in the [balance endpoint](https://docs.ollama.com/api/balance).
+- **Factory, Cline, Kilo and Muse:** the endpoints are not documented for third parties. The response formats come from [CodexBar](https://github.com/steipete/CodexBar) and are tested against fixtures, not live accounts.
+- **Muse Code:** its CLI reports no account name, so Orbit shows `this-device@muse` and cannot detect a changed login.
 
 ## Estimate metered costs
 
@@ -69,7 +101,7 @@ Run `orbit-cli tools` to list supported launchers, local detection results and p
 | Grok Build via cursor-agent | [Browser login](https://forum.cursor.com/t/new-permission-based-user-api-keys-cant-run-cli-sdk-agents-service-unavailable-http-503-older-key-works/174583) |
 | Devin | [Authentication](https://docs.devin.ai/get-started/devin-intro) |
 
-Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picker. Use `orbit-cli catalog featured` for all four curated pages. Use `orbit-cli catalog live` for providers with a live quota connection. The existing `catalog` command still returns all billing suggestions.
+Use `orbit-cli catalog coding` for the coding providers in the desktop picker. Use `orbit-cli catalog featured` for all curated suggestions. Use `orbit-cli catalog live` for providers with a live quota connection. The existing `catalog` command still returns all billing suggestions.
 
 ## WSL and SSH accounts
 

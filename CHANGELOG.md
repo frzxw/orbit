@@ -6,9 +6,9 @@
 
 **Unofficial quota sources.** Several readings use endpoints that providers do not document for third parties, and Anthropic's terms restrict third-party use of Claude.ai sessions. A provider may change them without notice or restrict an account. Link only accounts you accept that risk for.
 
-### One linking flow for ten providers
+### One linking flow for 17 providers
 - Add account now goes choose provider, choose method, sign in, review identity and quota, then save. Nothing is stored before the review.
-- Live quota for Codex, Claude, Antigravity, Grok Build (Cursor or xAI account), GitHub Copilot, OpenCode Go, OpenRouter, Z.ai, Kimi Code and ElevenLabs. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS.
+- Live quota for Codex, Claude, Antigravity, Grok Build (Cursor or xAI account), GitHub Copilot, OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs, Mistral Vibe, Factory, ClinePass, Kilo Pass, Ollama Cloud, Amp and Muse Code. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS.
 - Codex, Claude, Antigravity and xAI accounts can each hold several logins in separate homes.
 - Re-linking with a different identity asks whether to replace the account or add it. The same email in another workspace can be linked separately.
 - An account file that cannot be read is never overwritten, and each save keeps a `.bak` copy.
@@ -21,7 +21,9 @@
 ### Accounts where they live
 - Accounts signed in on WSL or an SSH host are back, now for Codex, Claude, Antigravity and both kinds of Grok Build account. Quota is read on that machine and its credentials never leave it. Links saved by 0.5.1 work again without re-linking.
 - **Open CLI** starts a linked account's own CLI in a new window after checking who is signed in, on Windows, WSL or SSH.
-- **Profiles** keeps several named logins per provider, shows which account each one holds, and opens the Antigravity app with a separate profile.
+- **Profiles** lists every supported CLI, not only four. It shows the account behind Codex, Claude, Antigravity and xAI logins, and keeps separate named logins for 11 more CLIs that document their own home directory. The remaining CLIs keep one login per user, and Orbit says so.
+- Kimi quota also reads the response format of the current Kimi Code CLI.
+- Augment sign-in uses `auggie auth login`, the command of Auggie 1.x.
 - **Models** in a subscription records the models of that plan and suggests them from the linked account's CLI.
 - WSL and SSH accounts are checked at most every five minutes, plus once after a known reset, and a stopped WSL distribution is never started for a background check.
 - Linux and macOS now show the **Accounts** tab. Linking was built for them but hidden.

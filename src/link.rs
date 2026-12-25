@@ -163,6 +163,76 @@ pub const METHODS: &[Method] = &[
         true,
         "https://elevenlabs.io/app/settings/api-keys"
     ),
+    method!(
+        "mistral",
+        "Mistral Vibe",
+        "API key with billing access",
+        Key,
+        "",
+        &[],
+        true,
+        "https://console.mistral.ai/api-keys"
+    ),
+    method!(
+        "factory",
+        "Factory",
+        "API key",
+        Key,
+        "",
+        &[],
+        true,
+        "https://app.factory.ai/settings/api-keys"
+    ),
+    method!(
+        "cline",
+        "Cline",
+        "ClinePass API key",
+        Key,
+        "",
+        &[],
+        true,
+        "https://app.cline.bot/dashboard"
+    ),
+    method!(
+        "kilo",
+        "Kilo Code",
+        "Kilo Pass API key",
+        Key,
+        "",
+        &[],
+        true,
+        "https://app.kilo.ai/profile"
+    ),
+    method!(
+        "ollama",
+        "Ollama",
+        "Cloud API key",
+        Key,
+        "",
+        &[],
+        true,
+        "https://ollama.com/settings/keys"
+    ),
+    method!(
+        "amp",
+        "Amp",
+        "Amp CLI",
+        Cli,
+        "amp",
+        &["login"],
+        false,
+        "https://ampcode.com/manual"
+    ),
+    method!(
+        "muse",
+        "Muse Code",
+        "Muse CLI",
+        Cli,
+        "muse",
+        &["login"],
+        false,
+        "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-muse.md"
+    ),
 ];
 
 pub fn method(id: &str) -> Option<&'static Method> {
@@ -419,6 +489,25 @@ fn session(method: &Method, home: &str) -> Result<Session> {
             };
             Ok(plain(identity, String::new()))
         }
+        "amp" => {
+            let raw = amp()?;
+            let identity = Identity {
+                email: amp_email(&raw).ok_or("Sign in required")?,
+                account: None,
+                plan: None,
+            };
+            Ok(plain(identity, String::new()))
+        }
+        "muse" => {
+            muse()?;
+            // The CLI reports no account name and keeps one login per user.
+            let identity = Identity {
+                email: "this-device@muse".into(),
+                account: None,
+                plan: None,
+            };
+            Ok(plain(identity, String::new()))
+        }
         _ => Err("Unsupported provider."),
     }
 }
@@ -450,6 +539,7 @@ fn output<T: Send + 'static>(
     };
     let mut cmd = crate::profiles::command(method.id, id, false)?;
     cmd.args(args)
+        .envs([("NO_COLOR", "1"), ("MUSE_NO_AUTO_UPDATE", "1")])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -514,18 +604,52 @@ pub fn models(record: &Value) -> Result<Vec<String>> {
         }
     };
     match m.id {
-        "agy" => {
-            let text = output(m, home, &["models"], |out| {
-                let mut text = String::new();
-                out.take(1024 * 1024).read_to_string(&mut text).ok()?;
-                Some(text)
-            })?;
-            crate::inventory::listed(&text)
-        }
+        "agy" => crate::inventory::listed(&output(m, home, &["models"], all)?),
         "codex" => crate::inventory::cached(true, &cache(".codex")?),
         "claude" => crate::inventory::cached(false, &cache(".claude")?),
         _ => Err("No supported model list returned."),
     }
+}
+
+fn all(out: std::process::ChildStdout) -> Option<String> {
+    let mut text = String::new();
+    out.take(1024 * 1024).read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
+/// Amp only prints its usage as text.
+fn amp() -> Result<Value> {
+    let m = method("amp").ok_or("Unsupported provider.")?;
+    output(m, "default", &["usage"], all).map(Value::String)
+}
+
+fn amp_email(raw: &Value) -> Option<String> {
+    raw.as_str()?.lines().find_map(|l| {
+        let word = l.trim().strip_prefix("Signed in as ")?.split(' ').next()?;
+        word.contains('@').then(|| word.to_owned())
+    })
+}
+
+/// Versions without the command would send `usage` to the model as a prompt, so ask first.
+fn muse() -> Result<Value> {
+    let m = method("muse").ok_or("Unsupported provider.")?;
+    let help = output(m, "default", &["--help"], all)?;
+    if !lists_command(&help, "usage") {
+        return Err("Update Muse Code to read its usage.");
+    }
+    let raw = run(m, "default", &["usage", "--json"])?;
+    if raw["reason"] == "not_logged_in" {
+        return Err("Sign in required");
+    }
+    Ok(raw)
+}
+
+fn lists_command(help: &str, name: &str) -> bool {
+    help.lines()
+        .skip_while(|l| l.trim_end() != "Commands:")
+        .skip(1)
+        .take_while(|l| l.is_empty() || l.starts_with([' ', '\t']))
+        .any(|l| l.split_whitespace().next() == Some(name))
 }
 
 fn copilot() -> Result<Value> {
@@ -592,6 +716,27 @@ pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
                 &[format!("xi-api-key: {key}"), accept_json()],
                 &name,
             )?,
+            "factory" => get("api.factory.ai", "/api/billing/limits", &auth, &name)?,
+            "cline" => get(
+                "api.cline.bot",
+                "/api/v1/users/me/plan/usage-limits",
+                &auth,
+                &name,
+            )?,
+            "ollama" => get("ollama.com", "/api/balance", &auth, &name)?,
+            "mistral" => get(
+                "api.mistral.ai",
+                "/v1/billing/budget",
+                &[format!("x-api-key: {key}"), accept_json()],
+                &name,
+            )?,
+            // One tRPC batch with an empty input, percent-encoded.
+            "kilo" => get(
+                "app.kilo.ai",
+                "/api/trpc/kiloPass.getState?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D",
+                &auth,
+                &name,
+            )?,
             _ => return Err("Unsupported provider."),
         };
         (raw, None)
@@ -602,6 +747,15 @@ pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
         }
         let plan = plan_name(&raw["copilot_plan"]);
         (raw, plan)
+    } else if m.id == "amp" {
+        let raw = amp()?;
+        let email = amp_email(&raw).ok_or("Sign in required")?;
+        if !email.eq_ignore_ascii_case(saved) {
+            return Err("Account changed");
+        }
+        (raw, None)
+    } else if m.id == "muse" {
+        (muse()?, None)
     } else {
         let s = session(m, home)?;
         same_account(record, &s.identity)?;
@@ -730,9 +884,59 @@ fn share(used: Option<f64>, limit: Option<f64>) -> Option<f64> {
     Some(100. * used? / limit)
 }
 
+/// Every number in a line such as `$1,234.50 of $2,000 remaining`.
+fn numbers(line: &str) -> Vec<f64> {
+    line.split(|c: char| !c.is_ascii_digit() && c != '.' && c != ',')
+        .filter_map(|w| w.trim_matches(['.', ',']).replace(',', "").parse().ok())
+        .collect()
+}
+
+/// `amp usage`: the daily free tier and the monthly plan, each on its own line.
+fn amp_limits(text: &str) -> (Limits, Option<String>) {
+    let (mut free, mut paid, mut plan) = (None, None, None);
+    for line in text.lines() {
+        let line = line.trim().replace("**", "");
+        let Some((title, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let n = numbers(rest);
+        let left = |left: Option<&f64>, of: f64| share(left.map(|l| of - l), Some(of));
+        if title == "Amp Free" && rest.contains("remaining") {
+            let percent = rest.trim_start().split(' ').next().unwrap_or_default();
+            let of = if percent.ends_with('%') {
+                Some(100.)
+            } else {
+                n.get(1).copied()
+            };
+            free = window(left(n.first(), of.unwrap_or(0.)), &Value::Null, 1_440);
+        } else if title.ends_with(" Tier") && rest.contains("agent usage") {
+            let date = rest
+                .split_once("period ")
+                .and_then(|(_, p)| p.split_once(" to "))
+                .and_then(|(_, end)| end.get(..10));
+            let end = date.map_or(Value::Null, |d| json!(format!("{d}T00:00:00Z")));
+            paid = window(
+                left(n.first(), n.get(1).copied().unwrap_or(0.)),
+                &end,
+                MONTH,
+            );
+            let name = title.trim_start_matches("Amp ").trim_end_matches(" Tier");
+            plan = plan_name(&json!(name));
+        } else if title.contains("Subscription") && rest.contains("other usage") {
+            paid = window(left(n.first(), 100.), &Value::Null, MONTH);
+        }
+    }
+    ([free, paid], plan)
+}
+
 const HOURS_5: u64 = 300;
 const WEEK: u64 = 10_080;
 const MONTH: u64 = 43_200;
+
+/// The long window that runs out first.
+fn tightest(windows: [Option<crate::data::Limit>; 3]) -> Option<crate::data::Limit> {
+    windows.into_iter().flatten().min_by_key(|l| l.left)
+}
 
 /// Map a provider response to at most two windows. Missing data is never shown as 0%.
 pub fn parse(method: &str, raw: &Value) -> (Reading, Option<String>) {
@@ -841,10 +1045,7 @@ pub fn parse(method: &str, raw: &Value) -> (Reading, Option<String>) {
                 window(number(&item["percent"]), &item["resetsAt"], minutes)
             };
             // Two slots: the short window and whichever long one is closer to empty.
-            let long = [read("weekly", WEEK), read("monthly", MONTH)]
-                .into_iter()
-                .flatten()
-                .min_by_key(|l| l.left);
+            let long = tightest([read("weekly", WEEK), read("monthly", MONTH), None]);
             [read("rolling", HOURS_5), long]
         }
         "openrouter" => {
@@ -883,6 +1084,21 @@ pub fn parse(method: &str, raw: &Value) -> (Reading, Option<String>) {
             limits.sort_by_key(|(minutes, _)| *minutes);
             [0, 1].map(|k| limits.get(k).map(|(_, l)| *l))
         }
+        "kimi" if raw["usages"].is_object() => {
+            let read = |key: &str, minutes| {
+                let item = &raw["usages"][key];
+                let used = number(&item["used_ratio"]).map(|r| 100. * r);
+                window(used, &item["reset_time"], minutes)
+            };
+            [
+                read("limit_5h", HOURS_5),
+                tightest([
+                    read("limit_7d", WEEK),
+                    read("limit_month_total", MONTH),
+                    read("limit_month_code", MONTH),
+                ]),
+            ]
+        }
         "kimi" => {
             let read = |d: &Value, minutes| {
                 let limit = number(&d["limit"]);
@@ -908,6 +1124,84 @@ pub fn parse(method: &str, raw: &Value) -> (Reading, Option<String>) {
                 ),
                 None,
             ]
+        }
+        "factory" => {
+            let read = |key: &str, minutes| {
+                let item = &raw["limits"]["standard"][key];
+                let now = chrono::Utc::now().timestamp();
+                let end = number(&item["secondsRemaining"])
+                    .filter(|s| *s > 0.)
+                    .map(|s| now + s as i64)
+                    .or_else(|| epoch(&item["windowEnd"]));
+                // The API keeps the last value of a window after it has ended.
+                if end.is_some_and(|e| e <= now) {
+                    return window(Some(0.), &Value::Null, minutes);
+                }
+                window(number(&item["usedPercent"]), &json!(end), minutes)
+            };
+            let long = tightest([read("weekly", WEEK), read("monthly", MONTH), None]);
+            [read("fiveHour", HOURS_5), long]
+        }
+        "cline" => {
+            let read = |kind: &str, minutes| {
+                let limits = raw["data"]["limits"].as_array()?;
+                let item = limits.iter().find(|l| l["type"] == kind)?;
+                window(number(&item["percentUsed"]), &item["resetsAt"], minutes)
+            };
+            let long = tightest([read("weekly", WEEK), read("monthly", MONTH), None]);
+            [read("five_hour", HOURS_5), long]
+        }
+        "ollama" => {
+            let included = &raw["included"];
+            let read = |key: &str, minutes| {
+                let item = &included[key];
+                let used = number(&item["remaining_percent"]).map(|left| 100. - left);
+                window(used, &item["resets_at"], minutes)
+            };
+            let allowance = number(&included["allowance_usd"]);
+            let used = number(&included["balance_usd"])
+                .zip(allowance)
+                .map(|(left, all)| all - left);
+            let month = window(share(used, allowance), &included["period"]["until"], MONTH);
+            [read("session", HOURS_5), read("weekly", WEEK).or(month)]
+        }
+        "mistral" => {
+            let item = &raw["vibe_budget"];
+            [
+                window(number(&item["usage_percentage"]), &item["reset_at"], MONTH),
+                None,
+            ]
+        }
+        "kilo" => {
+            let data = &raw[0]["result"]["data"];
+            let pass = &data.get("json").unwrap_or(data)["subscription"];
+            plan = match pass["tier"].as_str() {
+                Some("tier_19") => Some("Kilo Pass Starter".into()),
+                Some("tier_49") => Some("Kilo Pass Pro".into()),
+                Some("tier_199") => Some("Kilo Pass Expert".into()),
+                _ => None,
+            };
+            let bonus = number(&pass["currentPeriodBonusCreditsUsd"]).unwrap_or(0.);
+            let total = number(&pass["currentPeriodBaseCreditsUsd"]).map(|base| base + bonus);
+            let used = number(&pass["currentPeriodUsageUsd"]);
+            [
+                window(share(used, total), &pass["nextBillingAt"], MONTH),
+                None,
+            ]
+        }
+        "amp" => {
+            let (limits, name) = amp_limits(raw.as_str().unwrap_or_default());
+            plan = name;
+            limits
+        }
+        "muse" => {
+            let allowance = &raw["allowance"];
+            plan = plan_name(&allowance["tier"]);
+            [("window", HOURS_5), ("weekly", WEEK)].map(|(key, minutes)| {
+                let item = &allowance[key];
+                let minutes = item["windowDurationMins"].as_u64().unwrap_or(minutes);
+                window(number(&item["usedPercent"]), &item["resetsAtMs"], minutes)
+            })
         }
         _ => [None, None],
     };
@@ -1012,6 +1306,90 @@ mod tests {
     }
 
     #[test]
+    fn newer_providers_map_to_remaining_percent() {
+        for (method, raw, expected) in [
+            (
+                "kimi",
+                json!({"usages":{"limit_5h":{"used_ratio":0.3},"limit_7d":{"used_ratio":0.2},"limit_month_total":{"used_ratio":0.4}}}),
+                [Some(70), Some(60)],
+            ),
+            (
+                "factory",
+                json!({"limits":{"standard":{"fiveHour":{"usedPercent":90,"windowEnd":"2020-01-01T00:00:00Z"},"weekly":{"usedPercent":10,"secondsRemaining":60},"monthly":{"usedPercent":35}}}}),
+                [Some(100), Some(65)],
+            ),
+            (
+                "cline",
+                json!({"success":true,"data":{"limits":[{"type":"weekly","percentUsed":12},{"type":"five_hour","percentUsed":3}]}}),
+                [Some(97), Some(88)],
+            ),
+            (
+                "ollama",
+                json!({"included":{"balance_usd":72.5,"allowance_usd":100,"period":{"until":"2026-10-15T09:30:00Z"}},"purchased":{"balance_usd":25}}),
+                [None, Some(73)],
+            ),
+            (
+                "ollama",
+                json!({"included":{"session":{"remaining_percent":75},"weekly":{"remaining_percent":40}}}),
+                [Some(75), Some(40)],
+            ),
+            (
+                "mistral",
+                json!({"vibe_budget":{"usage_percentage":40,"initial_budget":10,"reset_at":null},"api_budget":null}),
+                [Some(60), None],
+            ),
+            (
+                "kilo",
+                json!([{"result":{"data":{"json":{"subscription":{"tier":"tier_19","currentPeriodUsageUsd":5,"currentPeriodBaseCreditsUsd":19,"currentPeriodBonusCreditsUsd":1}}}}}]),
+                [Some(75), None],
+            ),
+            (
+                "muse",
+                json!({"schemaVersion":1,"allowance":{"window":{"usedPercent":20,"resetsAtMs":1800000000000_i64},"weekly":{"usedPercent":50}}}),
+                [Some(80), Some(50)],
+            ),
+            (
+                "amp",
+                json!(
+                    "Signed in as a@example.org (team)\nAmp Free: $2.50 / $10 remaining (replenishes +$0.42/hour)\nIndividual credits: $5 remaining"
+                ),
+                [Some(25), None],
+            ),
+            (
+                "amp",
+                json!(
+                    "Amp Free: 40% remaining today (resets daily)\nAmp Mega Tier: agent usage $1,500 of $2,000 remaining, period 2026-12-01 to 2027-01-01, resets upon renewal in 6 days"
+                ),
+                [Some(40), Some(75)],
+            ),
+            (
+                "amp",
+                json!(
+                    "Subscription Pro: 80% other usage and 90% orb usage remaining - resets upon renewal in 5 days"
+                ),
+                [None, Some(80)],
+            ),
+        ] {
+            assert_eq!(left(method, raw), expected, "{method}");
+        }
+        let raw = json!("Signed in as a@example.org (team)");
+        assert_eq!(amp_email(&raw).as_deref(), Some("a@example.org"));
+    }
+
+    #[test]
+    fn muse_usage_runs_only_when_the_cli_lists_it() {
+        assert!(lists_command(
+            "Commands:\n  login  Sign in\n  usage  Show\n\nOptions:\n",
+            "usage"
+        ));
+        assert!(!lists_command(
+            "Commands:\n  login  Sign in\nOptions:\n  usage\n",
+            "usage"
+        ));
+        assert!(!lists_command("usage: muse [prompt]", "usage"));
+    }
+
+    #[test]
     fn an_exhausted_month_is_not_hidden_by_a_fresh_week() {
         let raw = json!({"usage":{"rolling":{"percent":0},"weekly":{"percent":0},"monthly":{"percent":100}}});
         assert_eq!(left("opencode", raw), [Some(100), Some(0)]);
@@ -1027,6 +1405,18 @@ mod tests {
                 json!({"quota_snapshots":{"chat":{"unlimited":true}}}),
             ),
             ("grok", json!({})),
+            (
+                "ollama",
+                json!({"included":{"balance_usd":0,"allowance_usd":0}}),
+            ),
+            (
+                "kilo",
+                json!([{"result":{"data":{"json":{"subscription":null}}}}]),
+            ),
+            ("mistral", json!({"vibe_budget":null})),
+            ("amp", json!("Individual credits: $5 remaining")),
+            ("muse", json!({"allowance":null,"reason":"no_usage"})),
+            ("factory", json!({"limits":null})),
         ] {
             assert_eq!(parse(method, &raw).0, Err("No quota reported"), "{method}");
         }

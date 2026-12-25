@@ -22,7 +22,7 @@ mod profiles;
 mod providers;
 mod remote;
 mod telemetry;
-#[cfg(windows)]
+#[allow(dead_code)]
 mod tools;
 mod ui;
 mod usage_cache;

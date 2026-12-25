@@ -5,6 +5,35 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub const TYPES: [&str; 7] = [
     "codex", "claude", "agy", "desktop", "grok", "cursor", "copilot",
 ];
+fn known(kind: &str) -> bool {
+    TYPES.contains(&kind) || crate::tools::find(kind).is_some()
+}
+/// Credentials from the shell that would override the login of a profile.
+pub const SECRETS: &[&str] = &[
+    "CODEX_HOME",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "CODEX_ACCESS_TOKEN",
+    "CLAUDE_CONFIG_DIR",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GROK_HOME",
+    "XAI_API_KEY",
+    "CURSOR_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_HOST",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "COPILOT_GITHUB_TOKEN",
+    "HF_TOKEN",
+    "CLINE_API_KEY",
+];
 fn local() -> Result<PathBuf> {
     crate::local::data()
         .filter(|p| p.is_absolute())
@@ -21,7 +50,7 @@ pub fn valid(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 pub fn list(kind: &str) -> Result<Vec<String>> {
-    if !TYPES.contains(&kind) {
+    if !known(kind) {
         return Err("Unknown profile type.");
     }
     let mut names = vec!["default".to_string()];
@@ -49,7 +78,7 @@ pub fn folder(kind: &str, id: &str) -> Result<Option<PathBuf>> {
     if kind == "codex" && std::path::Path::new(id).is_absolute() {
         return Ok(Some(id.into()));
     }
-    if !TYPES.contains(&kind) || !valid(id) {
+    if !known(kind) || !valid(id) {
         return Err("Use lowercase letters, digits, underscores or hyphens for the profile name.");
     }
     if id == "default" {
@@ -66,7 +95,7 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
         .ok_or("No Windows home.")?;
     let exe = match kind {
         "desktop" => base.join("Programs/antigravity/Antigravity.exe"),
-        "agy" | "claude" | "codex" | "grok" => crate::executable::executable(kind)
+        "agy" | "claude" | "codex" | "grok" | "amp" | "muse" => crate::executable::executable(kind)
             .ok_or("Install the provider CLI and add it to PATH.")?,
         "cursor" => crate::executable::executable("cursor-agent")
             .ok_or("Install the Cursor CLI and add it to PATH.")?,
@@ -80,28 +109,7 @@ pub fn command(kind: &str, id: &str, create: bool) -> Result<Command> {
     }
     let mut cmd = Command::new(exe);
     cmd.current_dir(home);
-    for key in [
-        "CODEX_HOME",
-        "OPENAI_API_KEY",
-        "CODEX_API_KEY",
-        "CODEX_ACCESS_TOKEN",
-        "CLAUDE_CONFIG_DIR",
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "GEMINI_API_KEY",
-        "GOOGLE_API_KEY",
-        "GOOGLE_APPLICATION_CREDENTIALS",
-        "GROK_HOME",
-        "XAI_API_KEY",
-        "CURSOR_API_KEY",
-        "GH_TOKEN",
-        "GITHUB_TOKEN",
-        "GH_HOST",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_USE_VERTEX",
-        "CLAUDE_CODE_USE_FOUNDRY",
-    ] {
+    for key in SECRETS {
         cmd.env_remove(key);
     }
     if let Some(dir) = folder {

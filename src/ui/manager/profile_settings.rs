@@ -22,18 +22,18 @@ impl Manager {
         let p = ui.painter().clone();
         let start = card.left();
         let end = card.right();
-        let top = card.top() + 28.;
+        let top = card.top() + 40.;
         for (i, name) in crate::catalog::MONITORED.iter().enumerate() {
             let at = pos2(
-                start + 36. + (i % 5) as f32 * ((card.width() - 72.) / 4.),
-                top + (i / 5) as f32 * 48.,
+                start + 36. + (i % 9) as f32 * ((card.width() - 72.) / 8.),
+                top + (i / 9) as f32 * 48.,
             );
             logos.paint(&p, name, at, 28.);
         }
         text(
             &p,
             start + 24.,
-            top + 112.,
+            top + 100.,
             "Sign-in stays with each provider's own CLI.",
             14.,
             GRAY,

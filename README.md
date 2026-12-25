@@ -72,7 +72,7 @@ Open **Plans → Add subscription**. Search the provider picker or type a custom
 
 | Use | Providers |
 | --- | --- |
-| Live quota | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, OpenCode, OpenRouter, Z.ai, Kimi, ElevenLabs |
+| Live quota | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, OpenCode, OpenRouter, Z.ai, Kimi, ElevenLabs, Mistral Vibe, Factory, Cline, Kilo Code, Ollama, Amp, Muse Code |
 | Chat and coding expenses | Gemini, ChatGPT, Kiro, Perplexity, Mistral Vibe, v0 |
 | Design and productivity | Figma, Notion, Canva |
 | Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, Suno |
@@ -112,7 +112,8 @@ Choose **Accounts → Add account**, pick a provider, then a method. Orbit uses 
 | Antigravity | [Antigravity CLI](https://antigravity.google/docs/cli/install) | Several |
 | Grok Build | [Cursor CLI](https://cursor.com/docs/cli/installation) or [Grok CLI](https://x.ai/cli) | Several with Grok CLI |
 | GitHub Copilot | [GitHub CLI](https://cli.github.com) | One |
-| OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs | API key | Several |
+| OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs, Mistral Vibe, Factory, ClinePass, Kilo Pass, Ollama Cloud | API key | Several |
+| Amp, Muse Code | Provider CLI | One per user |
 
 Orbit does not copy or refresh CLI tokens. It reads them when it checks quota and sends each one only to its own provider. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS. Unlinking leaves the CLI signed in. When a session expires, open the account and choose **Sign in again**.
 
@@ -120,7 +121,7 @@ Some quota endpoints are not documented for third parties, and Anthropic's terms
 
 ### Accounts on WSL, SSH and named profiles
 
-Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of a linked Codex, Claude, Antigravity or Grok Build account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
+Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** opens any of the 26 supported CLIs and keeps several named logins for those that document a separate home, and **Open CLI** starts the CLI of a linked Codex, Claude, Antigravity or Grok Build account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
 
 ### Local telemetry
 
@@ -128,7 +129,7 @@ Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distri
 - **Codex:** Orbit tails local session files for 5-hour and weekly updates.
 - **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
 
-Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account. A known reset is the one exception:
+Claude, Antigravity, Grok Build, GitHub Copilot, Amp and Muse Code are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account. A known reset is the one exception:
 
 When a `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 

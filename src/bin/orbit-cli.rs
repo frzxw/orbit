@@ -16,6 +16,7 @@ mod profiles;
 #[allow(dead_code)]
 #[path = "../telemetry.rs"]
 mod telemetry;
+#[allow(dead_code)]
 #[path = "../tools.rs"]
 mod tools;
 use serde_json::{Value, json};
@@ -206,6 +207,8 @@ fn run(args: &[&str]) -> Result<Value> {
                 ("Grok Build", "cursor", "cursor-agent"),
                 ("Grok Build", "grok", "grok"),
                 ("GitHub Copilot", "copilot", "gh"),
+                ("Amp", "amp", "amp"),
+                ("Muse Code", "muse", "muse"),
             ]
             .iter()
             .map(|(provider, kind, bin)| {
