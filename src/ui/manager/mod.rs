@@ -214,53 +214,18 @@ impl Manager {
     }
     /// Returns true when the choice changed.
     fn provider_menu(&mut self, ui: &mut Ui, r: Rect, providers: &[String]) -> bool {
-        let response = ui
-            .interact(r, Id::new("provider-filter"), Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
-        let p = ui.painter();
-        p.rect_filled(r, 22, FIELD);
-        if response.has_focus() {
-            p.rect_stroke(r, 22, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
+        let mut options = vec!["All providers"];
+        options.extend(providers.iter().map(String::as_str));
+        let selected = self
+            .provider_filter
+            .as_ref()
+            .and_then(|f| providers.iter().position(|p| p.eq_ignore_ascii_case(f)))
+            .map_or(0, |i| i + 1);
+        let picked = select(ui, r, 22, "provider-filter", &options, selected);
+        if let Some(i) = picked {
+            self.provider_filter = i.checked_sub(1).map(|i| providers[i].clone());
         }
-        let ink = if self.provider_filter.is_some() {
-            MINT
-        } else {
-            WHITE
-        };
-        fit(
-            p,
-            r.left() + 14.,
-            r.center().y,
-            r.width() - 40.,
-            self.provider_filter.as_deref().unwrap_or("All providers"),
-            14.,
-            ink,
-        );
-        let c = pos2(r.right() - 18., r.center().y);
-        let stroke = Stroke::new(1.5_f32, GRAY);
-        p.line_segment([c + vec2(-4., -2.), c + vec2(0., 2.)], stroke);
-        p.line_segment([c + vec2(0., 2.), c + vec2(4., -2.)], stroke);
-        let before = self.provider_filter.clone();
-        egui::Popup::menu(&response).show(|ui| {
-            ui.set_min_width(200.);
-            egui::ScrollArea::vertical()
-                .max_height(320.)
-                .show(ui, |ui| {
-                    let options = std::iter::once(None).chain(providers.iter().map(Some));
-                    for option in options {
-                        let title = option.map_or_else(
-                            || crate::ui::locale::tr("All providers").into_owned(),
-                            String::clone,
-                        );
-                        let selected = self.provider_filter.as_ref() == option;
-                        let mark = if selected { "✔ " } else { "    " };
-                        if ui.button(format!("{mark}{title}")).clicked() {
-                            self.provider_filter = option.cloned();
-                        }
-                    }
-                });
-        });
-        before != self.provider_filter
+        picked.is_some()
     }
     pub(super) fn show(
         &mut self,
@@ -441,18 +406,7 @@ impl Manager {
             return false;
         }
         if self.connections.active {
-            self.connections.show(ui, names, logos, demo);
-            #[cfg(windows)]
-            if std::mem::take(&mut self.connections.more_tools) {
-                self.connections.active = false;
-                self.settings_open = true;
-                self.section = preferences::Section::Profiles;
-                self.directory = Some(tool_directory::Directory::scan(ui.ctx()));
-            }
-            if std::mem::take(&mut self.connections.add_subscription) {
-                self.connections.active = false;
-                self.new_subscription();
-            }
+            self.connections.show(ui, names, logos, demo, quota.mode);
             return false;
         }
         let g = Grid::subscriptions(ui.ctx().content_rect().size());
@@ -575,7 +529,6 @@ impl Manager {
         ] {
             text(&p, x, 309. + g.top, s, 13., GRAY);
         }
-        let pages = entries.len().div_ceil(g.rows).max(1);
         let page = g.page(&mut self.anchor, entries.len());
         p.rect_filled(
             area(24. - g.x, 328. + g.top, 936. + 2. * g.x, 314. + g.height()),
@@ -609,57 +562,18 @@ impl Manager {
         }
         self.draw_rows(ui, &entries, logos, today, g, page * g.rows);
 
-        text(
-            &p,
-            36. - g.x,
-            671. + g.bottom,
+        table_footer(
+            ui,
+            &mut self.anchor,
+            entries.len(),
+            g,
             format!(
                 "{} subscription{}",
                 entries.len(),
                 if entries.len() == 1 { "" } else { "s" }
             ),
-            13.,
-            GRAY,
+            "Select a row to edit details",
         );
-        if pages > 1 {
-            if button(
-                ui,
-                area(759. + g.x, 649. + g.bottom, 44., 44.),
-                "‹",
-                FIELD,
-                WHITE,
-            ) {
-                self.anchor = page.saturating_sub(1) * g.rows;
-            }
-            label(
-                &p,
-                855.5 + g.x,
-                671. + g.bottom,
-                Align2::CENTER_CENTER,
-                format!("{} / {}", page + 1, pages),
-                13.,
-                WHITE,
-            );
-            if button(
-                ui,
-                area(908. + g.x, 649. + g.bottom, 44., 44.),
-                "›",
-                FIELD,
-                WHITE,
-            ) {
-                self.anchor = (page + 1).min(pages - 1) * g.rows;
-            }
-        } else if !entries.is_empty() {
-            label(
-                &p,
-                SIZE.x - (36. - g.x),
-                671. + g.bottom,
-                Align2::RIGHT_CENTER,
-                "Select a row to edit details",
-                13.,
-                GRAY,
-            );
-        }
         false
     }
 }

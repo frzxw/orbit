@@ -13,28 +13,8 @@ impl Manager {
 
         for (i, e) in entries.iter().skip(first).take(g.rows).enumerate() {
             let y = 355. + g.top + i as f32 * 52.;
-            let b = ui
-                .interact(
-                    area(29. - g.x, y - 24., 926. + 2. * g.x, 48.),
-                    Id::new(("subscription", first + i)),
-                    Sense::click(),
-                )
-                .on_hover_cursor(CursorIcon::PointingHand);
-            if b.hovered() || b.has_focus() {
-                p.rect_filled(b.rect, 17, Color32::from_rgb(36, 40, 46));
-                if b.has_focus() {
-                    p.rect_stroke(b.rect, 17, Stroke::new(1.0_f32, MINT), StrokeKind::Inside);
-                }
-            }
-            if b.clicked() {
+            if table_row(ui, Id::new(("subscription", first + i)), y, g, i > 0) {
                 self.editor = Some(Editor::new(e.clone()));
-            }
-            if i > 0 {
-                p.hline(
-                    (77. - g.x)..=(937. + g.x),
-                    y - 26.,
-                    Stroke::new(1.0_f32, Color32::from_gray(42)),
-                );
             }
             let s = &e.record;
             logos.paint(&p, &s.provider, pos2(53. - g.x, y), 24.);
@@ -135,7 +115,6 @@ impl Manager {
                     GRAY
                 },
             );
-            text(&p, 933. + g.x, y, "›", 18., GRAY);
         }
     }
 }

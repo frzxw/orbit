@@ -13,6 +13,8 @@
 - Re-linking with a different identity asks whether to replace the account or add it. The same email in another workspace can be linked separately.
 - An account file that cannot be read is never overwritten, and each save keeps a `.bak` copy.
 - Missing or unlimited quota shows as "No quota reported", never as 0%.
+- **Accounts** is now a table like Plans, with where each account signs in, both quota windows and their resets. An account's page shows its quota, its details and every action.
+- Linking takes three steps, and the second asks where the login lives: this device, WSL or SSH. A failed or cancelled attempt returns to the step it started from.
 - The provider filter is now a pop-up menu that lists every choice, instead of a button that cycled through them.
 - Verified against real accounts on Linux: Claude, Antigravity, Cursor, xAI CLI and GitHub Copilot. API-key providers and the Windows-only paths are tested against response fixtures.
 
@@ -34,7 +36,7 @@
 
 ### Fluid Left/Right Edge Widget, Trials & Notifications
 - Enabled full 2D drag-and-grab across the screen to dock the widget on either the left or right rail, with mirrored concave shoulders, fluid grab lift, and ease-out snap persistence.
-- Docking is now liquid on both edges: a neck stretches between the screen edge and the widget as it approaches or leaves, and the widget settles with a short splash. The left dock mirrors the right one, with meters facing the edge. Reduced motion turns the splash off.
+- Docking is now liquid on both edges: a neck stretches between the screen edge and the widget as it approaches or leaves, and the widget settles with a short splash. The left dock mirrors the right one, with meters and the collapse arrow facing the edge. Reduced motion turns the splash off.
 - Added manual trial end dates (`End date (trial)`) in the subscription editor with calendar picker, `Trial` / `Ends …` / `Ended` row indicators, reminders for free trials, and one-click provider & trial filters plus notes/currency search.
 - Windows notifications now display the matching subscription/provider logo for each alert.
 - Updated the Codex icon to use the ChatGPT logo and compacted all 64 provider PNG icons to 64×64 (64% smaller icon payload).

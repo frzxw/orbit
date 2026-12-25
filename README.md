@@ -120,11 +120,11 @@ Some quota endpoints are not documented for third parties, and Anthropic's terms
 
 ### Accounts on WSL, SSH and named profiles
 
-Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. Choose **On WSL or SSH** after picking the provider. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of any linked account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
+Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of any linked account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
 
 ### Local telemetry
 
-- **Claude:** choose **Install hook** in **Accounts** (or run `orbit-cli install-hook`) to receive Claude Code `statusLine` updates without polling.
+- **Claude:** choose **Install hook** on the page of a linked Claude account (or run `orbit-cli install-hook`) to receive Claude Code `statusLine` updates without polling.
 - **Codex:** Orbit tails local session files for 5-hour and weekly updates.
 - **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
 
@@ -136,7 +136,7 @@ When a known `resets_at` boundary passes (+15s buffer), Orbit performs a single 
 
 ### CLI directory & Orbit CLI
 
-On Windows, open **Accounts → More tools** to browse 23+ popular AI coding CLIs, view setup guides or start sign-in.
+On Windows, open **Settings → CLI profiles → More CLIs** to browse 23+ popular AI coding CLIs, view setup guides or start sign-in.
 
 The included `orbit-cli.exe` provides fast JSON commands for scripts and hooks:
 - `orbit-cli.exe install-hook` — safely configure Claude Code `statusLine` (wrapping any existing statusLine command with `--wrap-b64`).

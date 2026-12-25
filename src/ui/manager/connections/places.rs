@@ -10,11 +10,11 @@ const PROFILES: [(&str, &str); 5] = [
     ("grok", "Grok Build"),
     ("desktop", "Antigravity app"),
 ];
-const PER_PAGE: usize = 6;
+const PER_PAGE: usize = 4;
 
 #[derive(Default)]
 pub(super) struct HostForm {
-    ssh: bool,
+    pub ssh: bool,
     host: String,
     name: String,
     method: usize,
@@ -87,139 +87,122 @@ impl Connections {
         }
     }
 
-    pub(super) fn show_host(&mut self, ui: &mut Ui, provider: &'static str, logos: &Logos) {
-        self.heading(
-            ui,
-            logos,
-            provider,
-            "Login on another machine",
-            "Orbit reads quota there. Credentials stay on that machine.",
-        );
-        let form = &mut self.host;
-        if cfg!(windows)
-            && let Some(i) = segments(
-                ui,
-                area(148., 186., 330., 44.),
-                &["WSL", "SSH"],
-                usize::from(form.ssh),
-            )
-        {
-            form.ssh = i == 1;
-            form.host.clear();
+    /// Switch between WSL and SSH. A host name from one never fits the other.
+    pub(super) fn move_host(&mut self, ssh: bool) {
+        if self.host.ssh != ssh {
+            self.host.ssh = ssh;
+            self.host.host.clear();
         }
+    }
+
+    pub(super) fn show_host(&mut self, ui: &mut Ui, provider: &'static str, logos: &Logos) {
+        heading(ui, logos, provider, provider, WHERE);
+        self.show_place(ui, provider);
+        if !matches!(self.step, Step::Host(_)) {
+            return;
+        }
+        let form = &mut self.host;
         let methods = host_methods(provider);
-        if methods.len() > 1 {
-            let labels: Vec<_> = methods.iter().map(|m| m.label).collect();
-            if let Some(i) = segments(ui, area(498., 186., 338., 44.), &labels, form.method) {
-                form.method = i;
+        let method = methods[form.method.min(methods.len() - 1)];
+        let columns = 1 + usize::from(methods.len() > 1) + usize::from(method.isolated);
+        let w = (688. - 12. * (columns - 1) as f32) / columns as f32;
+        let mut x = 148.;
+        if form.ssh {
+            let hint = "user@server";
+            field(ui, x, 256., w, "SSH host", &mut form.host, hint);
+        } else {
+            text(ui.painter(), x, 256., "WSL distribution", 13., GRAY);
+            let mut names = vec!["Default distribution"];
+            names.extend(form.distros.iter().map(String::as_str));
+            let saved = form.host.as_str();
+            if !matches!(saved, "" | "default") && !names.contains(&saved) {
+                names.push(saved);
+            }
+            let selected = names.iter().position(|n| *n == saved).unwrap_or(0);
+            let r = area(x, 271., w, 44.);
+            if let Some(i) = select(ui, r, 13, "distro", &names, selected) {
+                form.host = if i == 0 {
+                    String::new()
+                } else {
+                    names[i].to_owned()
+                };
             }
         }
-        let method = methods[form.method.min(methods.len() - 1)];
-        field(
-            ui,
-            148.,
-            256.,
-            if method.isolated { 392. } else { 688. },
-            if form.ssh {
-                "SSH host"
-            } else {
-                "WSL distribution"
-            },
-            &mut form.host,
-            if form.ssh { "user@server" } else { "default" },
-        );
+        x += w + 12.;
+        if methods.len() > 1 {
+            text(ui.painter(), x, 256., "Account type", 13., GRAY);
+            let labels: Vec<_> = methods.iter().map(|m| m.label).collect();
+            let r = area(x, 271., w, 44.);
+            if let Some(i) = select(ui, r, 13, "host-method", &labels, form.method) {
+                form.method = i;
+            }
+            x += w + 12.;
+        }
         if method.isolated {
-            field(
-                ui,
-                556.,
-                256.,
-                280.,
-                "Profile name",
-                &mut form.name,
-                "default",
-            );
+            field(ui, x, 256., w, "Profile name", &mut form.name, "default");
         } else {
             form.name.clear();
         }
-        if !form.ssh {
-            for (i, name) in form.distros.iter().take(4).enumerate() {
-                if button(
-                    ui,
-                    area(148. + i as f32 * 174., 336., 166., 40.),
-                    name,
-                    FIELD,
-                    if form.host == *name { MINT } else { WHITE },
-                ) {
-                    form.host.clone_from(name);
-                }
-            }
-        }
-        for (i, line) in [
+        let renew = form.renew;
+        let end = card(ui.painter(), 335., 76., 2);
+        let ink = |primary| if primary { (MINT, BG) } else { (FIELD, WHITE) };
+        let (fill, color) = ink(!renew);
+        let existing = option_row(
+            ui,
+            373.,
+            "Use existing login",
+            "Orbit reads quota there. Credentials stay on that machine.",
+            &[("Connect", fill, color)],
+        )
+        .is_some();
+        let (fill, color) = ink(renew);
+        let login = option_row(
+            ui,
+            449.,
+            "New sign-in",
+            if renew {
+                "Sign in replaces the login saved in this profile."
+            } else if matches!(method.id, "codex" | "claude" | "agy") {
+                "Installs the official CLI there if it is missing."
+            } else {
+                "The CLI must already be installed there."
+            },
+            &[("Sign in", fill, color)],
+        )
+        .is_some();
+        fit(
+            ui.painter(),
+            170.,
+            end + 24.,
+            644.,
             if method.isolated {
                 "Use default for the usual login there, or name a separate profile."
             } else {
                 "This CLI keeps one login per user."
             },
-            if form.renew {
-                "Sign in replaces the login saved in this profile."
-            } else {
-                "Sign in keeps an existing login."
-            },
-            if matches!(method.id, "codex" | "claude" | "agy") {
-                "If the CLI is missing there, Sign in runs the provider's official installer."
-            } else {
-                "The CLI must already be installed there."
-            },
-        ]
-        .iter()
-        .enumerate()
-        {
-            fit(
-                ui.painter(),
-                148.,
-                402. + i as f32 * 24.,
-                688.,
-                line,
-                14.,
-                GRAY,
-            );
-        }
-        let renew = form.renew;
-        let ink = |primary| if primary { (MINT, BG) } else { (FIELD, WHITE) };
-        let (fill, color) = ink(!renew);
-        let existing = button(
-            ui,
-            area(148., 486., 190., 44.),
-            "Use existing login",
-            fill,
-            color,
+            13.,
+            GRAY,
         );
-        let (fill, color) = ink(renew);
-        let login = button(ui, area(350., 486., 190., 44.), "Sign in", fill, color);
         if existing || login {
             let target = if self.host.ssh { "ssh" } else { "wsl" };
             match Host::new(target, &self.host.host, method.id, &self.host.name) {
                 Err(e) => self.note = Some((e, true)),
+                Ok(host) if existing => self.attempt(provider, move || review_host(method, &host)),
                 Ok(host) => {
-                    self.note = None;
-                    self.step = Step::Waiting(provider);
-                    self.resume = Some(Step::Host(provider));
-                    if existing {
-                        self.spawn(move || review_host(method, &host));
-                    } else {
-                        let (flow, worker) = oauth::channel();
-                        self.flow = Some(flow);
-                        let action = if renew { "browser" } else { "provision" };
-                        self.spawn(move || {
-                            worker.run_cli(host.command(action)?, provider)?;
-                            review_host(method, &host)
-                        });
-                    }
+                    let (flow, worker) = oauth::channel();
+                    let action = if renew { "browser" } else { "provision" };
+                    self.attempt(provider, move || {
+                        worker.run_cli(host.command(action)?, provider)?;
+                        review_host(method, &host)
+                    });
+                    self.flow = Some(flow);
                 }
             }
         }
-        if self.footer(ui, "Back") && matches!(self.step, Step::Host(_)) {
-            self.choose_method(provider);
+        if self.footer(ui, &[("Back", FIELD, WHITE)]).is_some()
+            && matches!(self.step, Step::Host(_))
+        {
+            self.back();
         }
     }
 
@@ -243,7 +226,7 @@ impl Connections {
 
     pub(super) fn show_profiles(&mut self, ui: &mut Ui, index: usize, logos: &Logos) {
         let (kind, provider) = PROFILES[index];
-        self.heading(
+        heading(
             ui,
             logos,
             "",
@@ -252,7 +235,7 @@ impl Connections {
         );
         if let Some(i) = segments(
             ui,
-            area(148., 180., 688., 44.),
+            area(148., 186., 688., 44.),
             &PROFILES.map(|p| p.1),
             index,
         ) && i != index
@@ -261,77 +244,71 @@ impl Connections {
             self.choose_profiles(i);
             return;
         }
+        let method = link::method(kind);
+        let mut pick = None;
         let form = &mut self.profiles;
-        let pages = form.items.len().div_ceil(PER_PAGE).max(1);
-        if pages > 1 {
-            if button(ui, area(740., 96., 44., 44.), "‹", FIELD, WHITE) {
-                form.page = form.page.saturating_sub(1);
-            }
-            if button(ui, area(792., 96., 44., 44.), "›", FIELD, WHITE) {
-                form.page = (form.page + 1).min(pages - 1);
-            }
+        let total = form.items.len();
+        pages(ui, &mut form.page, total.div_ceil(PER_PAGE));
+        let shown = form.items.iter().skip(form.page * PER_PAGE).take(PER_PAGE);
+        if total > 0 {
+            card(ui.painter(), 246., 60., shown.len());
+        } else if self.job.is_some() {
+            waiting(ui, 276., "Checking this device…");
+        } else {
+            let line = "No profiles yet. Create one below.";
+            text(ui.painter(), 170., 276., line, 14., GRAY);
         }
-        for (i, (name, email)) in form
-            .items
-            .iter()
-            .skip(form.page * PER_PAGE)
-            .take(PER_PAGE)
-            .enumerate()
-        {
-            let r = area(
-                148. + 350. * (i % 2) as f32,
-                240. + 54. * (i / 2) as f32,
-                338.,
-                48.,
-            );
-            let chosen = *name == form.name;
-            if button(ui, r, "", if chosen { SURFACE } else { FIELD }, WHITE) {
-                form.name.clone_from(name);
+        for (i, (name, email)) in shown.enumerate() {
+            let y = 276. + 60. * i as f32;
+            let mut items = vec![("Open", FIELD, WHITE)];
+            if method.is_some() && email.is_some() {
+                items.push(("Track quota", FIELD, MINT));
+            } else if method.is_some() && name != "default" {
+                items.push(("Sign in", FIELD, MINT));
             }
-            let (x, y) = (r.left() + 16., r.center().y);
-            let color = if chosen { MINT } else { WHITE };
-            fit(ui.painter(), x, y - 9., 306., name, 14., color);
+            let (clicked, left) = actions(ui, 816., y - 22., &items);
             let detail = email.as_deref().unwrap_or(if kind == "desktop" {
                 "Account shown in the app"
             } else {
                 "Not signed in"
             });
-            fit(ui.painter(), x, y + 10., 306., detail, 12., GRAY);
+            let p = ui.painter();
+            fit(p, 170., y - 10., left - 178., name, 14., WHITE);
+            fit(p, 170., y + 11., left - 178., detail, 12., GRAY);
+            if let Some(i) = clicked {
+                pick = Some((name.clone(), items[i].0));
+            }
         }
+        // The desktop app signs in by itself, so a new profile only has to be opened.
+        let create = if method.is_some() { "Sign in" } else { "Open" };
+        let (clicked, left) = actions(ui, 836., 523., &[(create, MINT, BG)]);
         field(
             ui,
             148.,
-            412.,
-            688.,
-            "Profile name",
+            508.,
+            left - 148.,
+            "New profile",
             &mut form.name,
             "Lowercase letters, numbers, underscores or hyphens",
         );
-        let id = form.name.trim().to_string();
-        let exists = form.items.iter().any(|p| p.0 == id);
-        let open = button(ui, area(148., 498., 190., 44.), "Open", MINT, BG);
-        let method = link::method(kind);
-        let mut sign = false;
-        let mut track = false;
-        if method.is_some() {
-            sign = button(ui, area(350., 498., 190., 44.), "Sign in", FIELD, WHITE);
-            track = button(ui, area(552., 498., 190., 44.), "Track quota", FIELD, WHITE);
+        if clicked.is_some() {
+            pick = Some((form.name.trim().to_string(), create));
         }
-        if open || sign || track {
+        if let Some((id, action)) = pick {
+            let exists = form.items.iter().any(|p| p.0 == id);
             self.note = if !crate::profiles::valid(&id) {
                 Some((
                     "Use lowercase letters, digits, underscores or hyphens for the profile name.",
                     true,
                 ))
-            } else if !exists && !sign && kind != "desktop" {
-                Some(("Select a profile or sign in first.", true))
-            } else if sign && id == "default" {
+            } else if action == "Sign in" && id == "default" {
                 Some(("Enter a new name to keep your usual login.", true))
             } else {
                 None
             };
-            if self.note.is_none() {
-                if open {
+            match (self.note, action, method) {
+                (Some(_), ..) => {}
+                (None, "Open", _) => {
                     self.note = Some(match crate::profiles::launch(kind, &id) {
                         Ok(()) => ("Profile started. Check the account there.", false),
                         Err(e) => (e, true),
@@ -339,21 +316,23 @@ impl Connections {
                     if !exists {
                         self.choose_profiles(index);
                     }
-                } else if let Some(m) = method {
-                    self.step = Step::Waiting(provider);
-                    self.resume = Some(Step::Profiles(index));
-                    if track {
-                        self.spawn(move || review(m, &id, Staged(None)));
-                    } else {
-                        let (flow, worker) = oauth::channel();
-                        self.flow = Some(flow);
-                        self.spawn(move || sign_in(m, Some(id), worker));
-                    }
                 }
+                (None, "Track quota", Some(m)) => {
+                    self.attempt(provider, move || review(m, &id, Staged(None)));
+                }
+                (None, _, Some(m)) => {
+                    let (flow, worker) = oauth::channel();
+                    self.attempt(provider, move || sign_in(m, Some(id), worker));
+                    self.flow = Some(flow);
+                }
+                (None, _, None) => {}
             }
         }
-        if self.footer(ui, "Back") && matches!(self.step, Step::Profiles(_)) {
+        if self.footer(ui, &[("Back", FIELD, WHITE)]).is_some()
+            && matches!(self.step, Step::Profiles(_))
+        {
             self.leave();
+            self.note = None;
         }
     }
 }

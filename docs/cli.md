@@ -73,10 +73,10 @@ Use `orbit-cli catalog coding` for the first 12 suggestions in the desktop picke
 
 ## WSL and SSH accounts
 
-Choose **Accounts → Add account**, pick Codex, Claude, Antigravity or Grok Build, then **On WSL or SSH** (**On an SSH host** on Linux and macOS). Enter a WSL distribution or an OpenSSH alias such as `user@server`, and a profile name if you keep several logins there.
+Choose **Accounts → Add account**, pick Codex, Claude, Antigravity or Grok Build, then switch **This device** to **WSL** (Windows only) or **SSH**. Choose a WSL distribution or enter an OpenSSH alias such as `user@server`, and a profile name if you keep several logins there.
 
-- **Use existing login** reads the session already on that machine. It installs and changes nothing.
-- **Sign in** starts the provider's sign-in there and shows its link or code in Orbit. If the Codex, Claude or Antigravity CLI is missing, it first runs the provider's official installer as your user on that machine. An existing login is kept unless you choose **Sign in again** on the account.
+- **Use existing login → Connect** reads the session already on that machine. It installs and changes nothing.
+- **New sign-in → Sign in** starts the provider's sign-in there and shows its link or code in Orbit. If the Codex, Claude or Antigravity CLI is missing, it first runs the provider's official installer as your user on that machine. An existing login is kept unless you choose **Sign in again** on the account.
 
 The host needs Python 3 for quota and a POSIX shell. SSH runs without prompts, so the host key must already be trusted and the key must work without a password. Use your OpenSSH configuration for ports and jump hosts. Agent and port forwarding are disabled.
 

@@ -475,7 +475,7 @@ impl Editor {
         if self.entry.index.is_some()
             && button(
                 ui,
-                area(148., 599., 157., 42.),
+                area(148., 599., 157., 44.),
                 if self.confirm {
                     if linked {
                         "Remove details"
@@ -498,14 +498,14 @@ impl Editor {
                 self.error.clear();
             }
         }
-        if button(ui, area(593., 599., 100., 42.), "Cancel", FIELD, WHITE)
+        if button(ui, area(593., 599., 100., 44.), "Cancel", FIELD, WHITE)
             || ui.input(|i| i.key_pressed(Key::Escape))
         {
             return true;
         }
         let save = button(
             ui,
-            area(707., 599., 129., 42.),
+            area(707., 599., 129., 44.),
             if self.entry.index.is_some() {
                 "Save changes"
             } else {

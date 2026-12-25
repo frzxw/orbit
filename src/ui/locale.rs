@@ -33,17 +33,43 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         return s.into();
     }
     match s {
+        "Unsupported provider"=>"Penyedia belum didukung",
+        "Sign-in link copied to clipboard."=>"Tautan masuk disalin ke papan klip.",
+        "Claude live hook installed."=>"Hook langsung Claude terpasang.",
+        "Save"=>"Simpan",
+        "Status"=>"Status",
+        "Live"=>"Langsung",
+        "Pending"=>"Menunggu",
+        "Install hook"=>"Pasang hook",
+        "Attention"=>"Perhatian",
+        "Quota left"=>"Sisa kuota",
+        "Quota used"=>"Kuota terpakai",
+        "Select a row to manage an account"=>"Pilih baris untuk mengelola akun",
+        "Step 1 of 3"=>"Langkah 1 dari 3",
+        "Step 2 of 3"=>"Langkah 2 dari 3",
+        "Step 3 of 3"=>"Langkah 3 dari 3",
+        "Orbit reads live quota for these. Track any other bill from Plans."=>"Orbit membaca kuota langsung untuk penyedia ini. Catat tagihan lain di Paket.",
+        "Choose where this login lives, then how to connect it."=>"Pilih tempat login ini berada, lalu cara menghubungkannya.",
+        "Default distribution"=>"Distribusi default",
+        "Account type"=>"Jenis akun",
+        "New sign-in"=>"Masuk baru",
+        "Installs the official CLI there if it is missing."=>"Memasang CLI resmi di sana jika belum ada.",
+        "Orbit reads the account and its quota before saving anything."=>"Orbit membaca akun dan kuotanya sebelum menyimpan apa pun.",
+        "Nothing is saved until you confirm."=>"Tidak ada yang disimpan sebelum Anda konfirmasi.",
+        "Sign-in page"=>"Halaman masuk",
+        "Starting sign-in…"=>"Memulai proses masuk…",
+        "Copy code"=>"Salin kode",
+        "Code copied to clipboard."=>"Kode disalin ke papan klip.",
+        "Live updates"=>"Pembaruan langsung",
+        "Reads Claude Code statusLine updates locally, without polling."=>"Membaca pembaruan statusLine Claude Code secara lokal, tanpa polling.",
+        "Stop tracking this account? The CLI stays signed in."=>"Berhenti memantau akun ini? CLI tetap masuk.",
+        "No profiles yet. Create one below."=>"Belum ada profil. Buat di bawah.",
         "This CLI keeps one login per user."=>"CLI ini menyimpan satu login per pengguna.",
-        "Login on another machine"=>"Login di mesin lain",
         "Orbit reads quota there. Credentials stay on that machine."=>"Orbit membaca kuota di sana. Kredensial tetap di mesin itu.",
         "Use default for the usual login there, or name a separate profile."=>"Pakai default untuk login biasa di sana, atau beri nama profil terpisah.",
         "Sign in replaces the login saved in this profile."=>"Masuk akan mengganti login di profil ini.",
-        "Sign in keeps an existing login."=>"Masuk tidak mengganti login yang sudah ada.",
-        "If the CLI is missing there, Sign in runs the provider's official installer."=>"Jika CLI belum ada di sana, Masuk menjalankan pemasang resmi penyedia.",
         "The CLI must already be installed there."=>"CLI harus sudah terpasang di sana.",
         "Use existing login"=>"Pakai login yang ada",
-        "On WSL or SSH"=>"Di WSL atau SSH",
-        "On an SSH host"=>"Di host SSH",
         "Profiles"=>"Profil",
         "Separate logins on this device. Opening one never changes your usual login."=>"Login terpisah di perangkat ini. Membukanya tidak mengubah login biasa Anda.",
         "Account shown in the app"=>"Akun terlihat di aplikasi",
@@ -674,6 +700,10 @@ fn dynamic(s: &str) -> Cow<'_, str> {
         (" subscriptions", " langganan"),
         (" renewal", " perpanjangan"),
         (" renewals", " perpanjangan"),
+        (" account", " akun"),
+        (" accounts", " akun"),
+        ("% left", "% tersisa"),
+        ("% used", "% terpakai"),
         ("% cached", "% tersimpan"),
         ("% partial", "% sebagian"),
         (" connected", " terhubung"),
@@ -688,6 +718,8 @@ fn dynamic(s: &str) -> Cow<'_, str> {
     for (prefix, id) in [
         ("Automatic (", "Otomatis ("),
         ("Workspace  ", "Ruang kerja  "),
+        ("Replaces ", "Menggantikan "),
+        ("Signed in as ", "Masuk sebagai "),
         ("Profile  ", "Profil  "),
         ("Save failed. ", "Gagal menyimpan. "),
     ] {
@@ -745,6 +777,9 @@ mod tests {
         apply(Language::Indonesian);
         assert_eq!(tr("Settings"), "Pengaturan");
         assert_eq!(tr("2 active plans"), "2 paket aktif");
+        assert_eq!(tr("1 account"), "1 akun");
+        assert_eq!(tr("93% left"), "93% tersisa");
+        assert_eq!(tr("Signed in as a@b.c"), "Masuk sebagai a@b.c");
         assert_eq!(tr("Alex@example.com"), "Alex@example.com");
         apply(Language::English);
         assert_eq!(tr("Settings"), "Settings");
