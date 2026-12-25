@@ -143,7 +143,6 @@ impl Manager {
         quota: &mut Preference,
         demo: bool,
         logos: &Logos,
-        account_count: usize,
     ) {
         use crate::ui::locale::Language;
         use Section::*;
@@ -200,9 +199,6 @@ impl Manager {
                 if b.clicked() {
                     self.section = section;
                     ui.ctx().request_repaint();
-                    if section == Profiles && !demo && self.cli_status.pending.is_none() {
-                        self.cli_status.scan(ui.ctx());
-                    }
                 }
             }
         }
@@ -536,7 +532,7 @@ impl Manager {
                 }
             }
             Profiles => {
-                self.profile_settings(ui, logos, demo, account_count, card);
+                self.profile_settings(ui, logos, demo, card);
             }
         }
         if old != self.preferences() {

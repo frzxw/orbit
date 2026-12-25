@@ -142,9 +142,8 @@ impl Island {
         }
         let now = Instant::now();
         let epoch_now = Utc::now().timestamp();
-        let due_for = |(p, name): (&poll::Poll, &String)| {
-            p.due(now, epoch_now, interval, name.starts_with("Claude "))
-        };
+        let due_for =
+            |(p, name): (&poll::Poll, &String)| p.due(now, epoch_now, interval, poll::slow(name));
         let slots = self.polls.iter().zip(&self.names);
         if !slots.clone().any(due_for) {
             return false;
@@ -390,7 +389,8 @@ impl Island {
             let previous = std::mem::replace(&mut self.names, providers::names(false));
             self.detail = None;
             self.widget_page = 0;
-            if self.names.len() < previous.len() && i < previous.len() {
+            let removed = self.names.len() < previous.len() && i < previous.len();
+            if removed {
                 self.manager.removed(i, self.demo);
                 self.live.remove(i);
                 self.polls.remove(i);
@@ -402,10 +402,11 @@ impl Island {
             self.polls.resize(n, Default::default());
             self.rows.resize(n, Err("Loading…"));
             self.plans.resize(n, None);
-            if reading.is_ok() && i < n {
+            if !removed && i < n {
                 self.last = Instant::now();
+                self.polls[i] = Default::default();
                 self.polls[i].finish(self.last, None);
-                self.live[i] = true;
+                self.live[i] = reading.is_ok();
                 self.rows[i] = reading;
                 self.plans[i] = plan;
             }

@@ -104,7 +104,7 @@ impl Picker {
                 add(&s.currency);
             }
             Field::Email => {
-                for (_, email) in names.iter().filter_map(|n| n.split_once(' ')) {
+                for (_, email) in names.iter().filter_map(|n| n.rsplit_once(' ')) {
                     add(email)
                 }
             }

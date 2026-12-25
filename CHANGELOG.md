@@ -2,10 +2,23 @@
 
 ## [1.0.0](https://github.com/frzxw/orbit/releases/tag/v1.0.0)
 
+**Before you update.** Sign-in now belongs to each provider's own CLI. Orbit no longer runs its own Claude browser sign-in and no longer refreshes or rewrites anyone's tokens. Accounts linked through that flow need one re-link.
+
+**Unofficial quota sources.** Several readings use endpoints that providers do not document for third parties, and Anthropic's terms restrict third-party use of Claude.ai sessions. A provider may change them without notice or restrict an account. Link only accounts you accept that risk for.
+
+### One linking flow for ten providers
+- Add account now goes choose provider, choose method, sign in, review identity and quota, then save. Nothing is stored before the review.
+- Live quota for Codex, Claude, Antigravity, Grok Build (Cursor or xAI account), GitHub Copilot, OpenCode Go, OpenRouter, Z.ai, Kimi Code and ElevenLabs. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS.
+- Codex, Claude, Antigravity and xAI accounts can each hold several logins in separate homes.
+- Re-linking with a different identity asks whether to replace the account or add it. The same email in another workspace can be linked separately.
+- An account file that cannot be read is never overwritten, and each save keeps a `.bak` copy.
+- Missing or unlimited quota shows as "No quota reported", never as 0%.
+- The provider filter is now a pop-up menu that lists every choice, instead of a button that cycled through them.
+- Verified against real accounts on Linux: Claude, Antigravity, Cursor, xAI CLI and GitHub Copilot. API-key providers and the Windows-only paths are tested against response fixtures.
+
 ### Realtime Quota & Zero-WSL Architecture
 - Replaced remote SSH/WSL/Python/Bash polling with native local telemetry: Claude Code `statusLine` push hook (`orbit-cli hook claude`), Codex session JSONL byte-offset tailing, and generic live quota reporting (`orbit-cli report PROVIDER USED_PCT [RESET_EPOCH]`) for any AI CLI.
 - Added boundary-aware reconciliation: zero HTTP polling while local telemetry is active, with a single targeted refresh 15 seconds after a known reset boundary so idle users still receive immediate replenishment updates and notifications.
-- Added automatic Claude OAuth token refresh (`refresh_token` rotation written back atomically) to eliminate 8-hour re-login prompts.
 - Removed automatic WSL2 fallback and external process spawning for minimal steady-state RAM.
 
 ### Token-Maximizer Pacing & Natural Sorting

@@ -250,7 +250,7 @@ impl Island {
         let name = if self.manager.preferences().private_widget {
             private = format!(
                 "{} {} {}",
-                self.names[i].split_whitespace().next().unwrap_or_default(),
+                crate::catalog::provider_of(&self.names[i]),
                 crate::ui::locale::tr("Account"),
                 i + 1
             );

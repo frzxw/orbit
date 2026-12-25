@@ -25,15 +25,23 @@ const GOOGLE: &[&str] = &[
     "Gemini Enterprise",
     "Pay as you go",
 ];
-pub const MONITORED: &[&str] = &["Codex", "Claude", "Antigravity"];
-/// Providers with billing presets but no direct quota connection.
-pub const BILLING: &[&str] = &[
+pub const MONITORED: &[&str] = &[
+    "Codex",
+    "Claude",
+    "Antigravity",
     "Grok Build",
     "GitHub Copilot",
+    "OpenCode",
+    "OpenRouter",
+    "Z.ai",
+    "Kimi",
+    "ElevenLabs",
+];
+/// Providers with billing presets but no direct quota connection.
+pub const BILLING: &[&str] = &[
     "Gemini",
     "ChatGPT",
     "Kiro",
-    "OpenCode",
     "Perplexity",
     "Mistral Vibe",
     "v0",
@@ -48,7 +56,6 @@ pub const MORE_BILLING: &[&str] = &[
     "Runway",
     "Adobe Firefly",
     "Midjourney",
-    "ElevenLabs",
     "Suno",
     "Lovable",
     "Replit",
@@ -59,11 +66,8 @@ pub const MORE_BILLING: &[&str] = &[
     "Augment Code",
     "Ollama",
     "Hugging Face",
-    "Kimi",
     "MiniMax",
-    "Z.ai",
     "Poe",
-    "OpenRouter",
     "Amp",
     "Kilo Code",
     "Qwen Code",
@@ -249,6 +253,20 @@ pub const CATALOG: &[(&str, &[&str])] = &[
     ("Nous Portal", &["Custom"]),
     ("Canva", &["Free", "Pro", "Business", "Enterprise"]),
 ];
+/// Provider part of an account label "Provider identity"; the identity has no spaces.
+#[allow(dead_code)]
+pub fn provider_of(name: &str) -> &str {
+    MONITORED
+        .iter()
+        .find(|p| {
+            name.strip_prefix(**p)
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+        .copied()
+        .or_else(|| name.split_once(' ').map(|(provider, _)| provider))
+        .unwrap_or(name)
+}
+
 pub fn canonical(provider: &str) -> &str {
     let p = provider.trim();
     if p.eq_ignore_ascii_case("Notion AI") {
@@ -401,18 +419,25 @@ pub fn usd(provider: &str, plan: &str, annual: bool) -> Option<u64> {
 mod tests {
     use super::*;
     #[test]
+    fn provider_of_never_includes_the_identity() {
+        assert_eq!(provider_of("Claude a@b.c Work"), "Claude");
+        assert_eq!(provider_of("Grok Build a@b.c"), "Grok Build");
+        assert_eq!(provider_of("Codex a@b.c"), "Codex");
+    }
+
+    #[test]
     fn curated_catalog() {
         let mut seen = std::collections::HashSet::new();
         assert_eq!(usd("Suno", "Platinum", true), Some(120000));
         assert_eq!(usd("Suno", "Pro", false), Some(1000));
-        assert!(BILLING.contains(&"Grok Build"));
+        assert!(MONITORED.contains(&"Grok Build"));
         assert_eq!(canonical(" cursor "), "Grok Build");
         assert_eq!(canonical("Grok"), "Grok Build");
         assert_eq!(usd("Grok Build", "Premium", false), Some(3000));
         assert_eq!(usd("Grok Build", "Premium", true), Some(30000));
         assert_eq!(usd("Cursor", "Pro", false), Some(2000));
         assert_eq!(usd("Cursor", "Ultra", true), None);
-        assert_eq!(MONITORED.len() + BILLING.len(), 12);
+        assert_eq!(MONITORED.len() + BILLING.len(), 16);
         assert!(BILLING.contains(&"Kiro"));
         assert!(BILLING.contains(&"Mistral Vibe"));
         assert!(BILLING.contains(&"v0"));

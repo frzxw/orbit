@@ -3,6 +3,15 @@
 //! known reset timestamp passes so idle users still get instant replenishment.
 use std::time::{Duration, Instant};
 
+const SLOW_SECS: u64 = 300;
+
+/// Claude rate limits quota checks; the others can start a CLI that takes 100 MB or more.
+pub(super) fn slow(name: &str) -> bool {
+    ["Claude ", "Antigravity ", "Grok Build ", "GitHub Copilot "]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct Poll {
     pub checked: Option<Instant>,
@@ -23,7 +32,7 @@ impl Poll {
     pub fn track_reset(&mut self, limits: crate::data::Limits) {
         self.next_reset = limits.iter().flatten().filter_map(|l| l.reset).min();
     }
-    pub fn due(&self, now: Instant, epoch_now: i64, interval: u64, claude: bool) -> bool {
+    pub fn due(&self, now: Instant, epoch_now: i64, interval: u64, slow: bool) -> bool {
         if self.throttled {
             return self.checked.is_none_or(|last| {
                 now.saturating_duration_since(last) >= Duration::from_secs(self.delay)
@@ -42,8 +51,8 @@ impl Poll {
         {
             return false;
         }
-        let wait = if claude {
-            1200
+        let wait = if slow {
+            interval.max(SLOW_SECS)
         } else if self.expired {
             30
         } else {
@@ -117,7 +126,7 @@ mod tests {
         assert!(!second.due(after(29), 0, 300, false));
         assert!(second.due(after(30), 0, 300, false));
         assert!(!second.due(after(30), 0, 30, true));
-        assert!(second.due(after(1200), 0, 30, true));
+        assert!(second.due(after(300), 0, 30, true));
         assert!(!first.due(after(3599), 0, 30, false));
         assert!(first.due(after(3600), 0, 30, false));
     }

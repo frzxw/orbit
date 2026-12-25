@@ -1,19 +1,51 @@
-//! Multi-account browser OAuth sign-in (auto-redirect + copy link + manual code),
-//! local session import, invalid-account relinking, and Claude live hook setup.
+//! One linking flow for every provider: choose provider, choose method, sign in,
+//! review the identity, then save. Nothing is stored before the review.
 use super::*;
-use crate::{data::Reading, oauth, providers};
+use crate::{data::Reading, link, oauth, providers};
+use link::{Kind, METHODS, Method};
+use serde_json::{Value, json};
 use std::sync::mpsc;
 
-#[derive(Clone, Copy)]
-enum Action {
-    BrowserLogin,
-    Inspect,
-    Link,
-    Unlink,
+/// What this device offers for one method.
+struct Offer {
+    method: &'static Method,
+    installed: bool,
+    signed_in: Option<String>,
 }
-enum Completed {
-    Review(String, Option<String>),
-    Saved(providers::Update),
+
+/// A login directory made by this attempt. Dropping it removes it, wherever the review ends up.
+struct Staged(Option<std::path::PathBuf>);
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+struct Review {
+    record: Value,
+    reading: Reading,
+    plan: Option<String>,
+    staged: Staged,
+}
+
+enum Done {
+    Offers(Vec<Offer>),
+    Reviewed(Box<Review>),
+}
+
+#[derive(Default)]
+enum Step {
+    #[default]
+    List,
+    Provider,
+    Method(&'static str),
+    Key(&'static Method),
+    Waiting(&'static str),
+    Review(Box<Review>),
+    Detail(usize),
 }
 
 #[derive(Default)]
@@ -22,27 +54,128 @@ pub struct Connections {
     pub passive: bool,
     pub more_tools: bool,
     pub add_subscription: bool,
-    selected: Option<usize>,
-    adding: bool,
-    provider: String,
-    folder: String,
-    review: Option<(String, Option<String>)>,
+    step: Step,
+    /// Slot being re-linked, `None` when adding.
+    relink: Option<usize>,
+    offers: Vec<Offer>,
+    email: String,
+    key: String,
     confirm: bool,
     note: Option<(&'static str, bool)>,
     flow: Option<oauth::Flow>,
-    job: Option<mpsc::Receiver<Result<Completed, &'static str>>>,
+    code: String,
+    job: Option<mpsc::Receiver<Result<Done, &'static str>>>,
+    saved: Option<providers::Update>,
     results: Vec<Reading>,
     live: Vec<bool>,
     refreshing: bool,
     scroll: usize,
 }
 
+fn open_link(url: &str) -> bool {
+    #[cfg(windows)]
+    {
+        super::profile_settings::setup_guide(url)
+    }
+    #[cfg(not(windows))]
+    {
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(opener).arg(url).spawn().is_ok()
+    }
+}
+
+/// Look for installed CLIs and existing sessions. `network` also asks GitHub.
+fn offers(provider: Option<&str>) -> Vec<Offer> {
+    METHODS
+        .iter()
+        .filter(|m| provider.is_none_or(|p| m.provider == p))
+        .map(|method| {
+            let installed =
+                method.kind == Kind::Key || crate::executable::executable(method.bin).is_some();
+            let ask = method.id != "copilot" || (installed && provider.is_some());
+            let signed_in = (method.kind == Kind::Cli && ask)
+                .then(|| link::identity(method, "default").ok().map(|i| i.email))
+                .flatten();
+            Offer {
+                method,
+                installed,
+                signed_in,
+            }
+        })
+        .collect()
+}
+
+/// Build the record for a verified identity and take a first reading.
+fn review(method: &'static Method, home: &str, staged: Staged) -> Result<Done, &'static str> {
+    let identity = link::identity(method, home)?;
+    let mut record = json!({
+        "provider": method.provider,
+        "via": method.id,
+        "email": identity.email,
+        "home": home,
+    });
+    if let Some(account) = identity.account {
+        record["account"] = json!(account);
+    }
+    Ok(reviewed(record, identity.plan, staged))
+}
+
+fn reviewed(record: Value, plan: Option<String>, staged: Staged) -> Done {
+    let (_, reading, reported) = providers::probe(0, &record);
+    Done::Reviewed(Box::new(Review {
+        record,
+        reading,
+        plan: reported.or(plan),
+        staged,
+    }))
+}
+
+fn sign_in(method: &'static Method, worker: oauth::Worker) -> Result<Done, &'static str> {
+    let id = if method.isolated {
+        format!("acct-{}", chrono::Utc::now().timestamp_micros())
+    } else {
+        "default".into()
+    };
+    let staged = Staged(if method.isolated {
+        crate::profiles::folder(method.id, &id)?
+    } else {
+        None
+    });
+    let result = crate::profiles::command(method.id, &id, true).and_then(|mut cmd| {
+        cmd.args(method.login);
+        worker.run_cli(cmd, method.provider)
+    });
+    result?;
+    review(method, &id, staged)
+}
+
+fn quota_text(reading: &Reading) -> String {
+    match reading {
+        Ok(limits) => limits
+            .iter()
+            .flatten()
+            .map(|l| match l.minutes {
+                Some(m) if m < 1_440 => format!("{}h {}% left", m / 60, l.left),
+                Some(m) if m < 43_200 => format!("Week {}% left", l.left),
+                _ => format!("Month {}% left", l.left),
+            })
+            .collect::<Vec<_>>()
+            .join(" · "),
+        Err(e) => (*e).into(),
+    }
+}
+
 impl Connections {
     pub fn busy(&self) -> bool {
         self.job.is_some()
     }
+    #[cfg(windows)]
     pub fn has_form(&self) -> bool {
-        self.selected.is_some() || self.adding || self.flow.is_some()
+        !matches!(self.step, Step::List)
     }
     #[cfg(windows)]
     pub fn editing(&self) -> bool {
@@ -67,50 +200,84 @@ impl Connections {
                 }
             }
         }
-        let rx = self.job.as_ref()?;
-        let result = match rx.try_recv() {
-            Ok(v) => v,
-            Err(mpsc::TryRecvError::Empty) => return None,
-            Err(_) => {
-                self.job = None;
-                self.flow = None;
-                return None;
-            }
-        };
-        self.job = None;
-        self.flow = None;
-        match result {
-            Ok(Completed::Review(email, workspace)) => {
-                self.review = Some((email, workspace));
-                self.note = None;
-                None
-            }
-            Ok(Completed::Saved(update)) => {
-                self.selected = None;
-                self.adding = false;
-                self.review = None;
-                self.confirm = false;
-                self.note = Some(("Account linked.", false));
-                Some(update)
-            }
-            Err(err) => {
-                self.note = Some((err, true));
-                None
+        if let Some(result) = self.job.as_ref().map(mpsc::Receiver::try_recv) {
+            match result {
+                Ok(done) => {
+                    self.job = None;
+                    self.flow = None;
+                    match done {
+                        Ok(Done::Offers(offers)) => self.offers = offers,
+                        Ok(Done::Reviewed(review)) => self.step = Step::Review(review),
+                        Err(e) => {
+                            self.note = Some((e, true));
+                            if matches!(self.step, Step::Waiting(_)) {
+                                self.step = Step::Provider;
+                                self.load(None);
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(_) => {
+                    self.job = None;
+                    self.flow = None;
+                }
             }
         }
+        self.saved.take()
     }
-    pub(super) fn connect(&mut self, provider: &str, slot: usize, demo: bool) {
-        self.active = true;
-        self.adding = false;
-        self.selected = Some(slot);
-        self.provider = provider.into();
-        self.folder.clear();
-        self.review = None;
-        self.confirm = false;
+
+    fn spawn(&mut self, work: impl FnOnce() -> Result<Done, &'static str> + Send + 'static) {
+        let (tx, rx) = mpsc::channel();
+        self.job = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+        });
+    }
+
+    fn load(&mut self, provider: Option<&'static str>) {
+        self.offers.clear();
+        self.spawn(move || Ok(Done::Offers(offers(provider))));
+    }
+
+    fn choose_provider(&mut self, demo: bool) {
+        if demo || self.passive {
+            self.note = Some(("Open Orbit in normal mode to manage connections.", true));
+            return;
+        }
+        if let Err(e) = crate::accounts::load() {
+            self.note = Some((e, true));
+            return;
+        }
         self.note = None;
-        self.start(slot, Action::BrowserLogin, provider, demo);
+        self.step = Step::Provider;
+        self.load(None);
     }
-    pub(super) fn install_claude_hook(&mut self) {
+
+    fn choose_method(&mut self, provider: &'static str) {
+        self.note = None;
+        self.step = Step::Method(provider);
+        self.load(Some(provider));
+    }
+
+    fn leave(&mut self) {
+        if let Some(flow) = self.flow.take() {
+            let _ = flow.requests.send(oauth::Request::Cancel);
+        }
+        self.job = None;
+        self.step = Step::List;
+        self.relink = None;
+        self.confirm = false;
+        self.email.clear();
+        self.key.clear();
+        self.code.clear();
+    }
+
+    pub(super) fn install_claude_hook(&mut self, demo: bool) {
+        if demo || self.passive {
+            self.note = Some(("Open Orbit in normal mode to manage connections.", true));
+            return;
+        }
         let home = std::env::var_os("USERPROFILE")
             .or_else(|| std::env::var_os("HOME"))
             .map(std::path::PathBuf::from);
@@ -136,91 +303,70 @@ impl Connections {
             None => ("Home directory unavailable.", true),
         });
     }
-    fn start(&mut self, slot: usize, action: Action, name: &str, demo: bool) {
-        if demo || self.passive {
-            self.note = Some(("Open Orbit in normal mode to manage connections.", true));
-            return;
-        }
-        if self.refreshing || self.busy() {
-            self.note = Some(("Wait for the quota check to finish and try again.", true));
-            return;
-        }
-        self.note = None;
-        let folder = self.folder.trim().to_owned();
-        let reviewed = self.review.clone();
-        let provider = name
-            .split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_string();
-        let (tx, rx) = mpsc::channel();
-        self.job = Some(rx);
 
-        if matches!(action, Action::BrowserLogin) {
-            let (flow, worker) = oauth::channel();
-            self.flow = Some(flow);
-            std::thread::spawn(move || {
-                let res = browser_login(slot, &provider, worker).map(Completed::Saved);
-                let _ = tx.send(res);
-            });
-            return;
-        }
-
-        std::thread::spawn(move || {
-            let res = match action {
-                Action::Inspect => crate::accounts::session(&provider, &folder).and_then(|p| {
-                    let email = p["email"]
-                        .as_str()
-                        .filter(|v| v.contains('@') && !v.contains(char::is_whitespace))
-                        .ok_or("No email found. Sign in first.")?;
-                    Ok(Completed::Review(
-                        email.into(),
-                        p["account"].as_str().map(str::to_owned),
-                    ))
-                }),
-                Action::Link | Action::Unlink => crate::accounts::change(
-                    slot,
-                    &provider,
-                    &folder,
-                    matches!(action, Action::Unlink),
-                    reviewed,
-                )
-                .map(Completed::Saved),
-                Action::BrowserLogin => unreachable!(),
-            };
-            let _ = tx.send(res);
-        });
+    /// Entry point used by Settings and the welcome screen.
+    pub(super) fn add(&mut self, demo: bool) {
+        self.active = true;
+        self.leave();
+        self.choose_provider(demo);
     }
 
     pub(super) fn show(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
+        match self.step {
+            Step::List => self.show_list(ui, names, logos, demo),
+            Step::Provider => self.show_providers(ui, logos),
+            Step::Method(provider) => self.show_methods(ui, provider, names.len(), logos),
+            Step::Key(method) => self.show_key(ui, method, logos),
+            Step::Waiting(provider) => self.show_waiting(ui, provider, logos),
+            Step::Review(_) => self.show_review(ui, names, logos),
+            Step::Detail(slot) => self.show_detail(ui, slot, names, logos, demo),
+        }
+    }
+
+    fn heading(&self, ui: &Ui, logos: &Logos, mark: &str, title: &str, subtitle: &str) {
+        let p = ui.painter();
+        let x = if mark.is_empty() {
+            148.
+        } else {
+            logos.paint(p, mark, pos2(166., 118.), 30.);
+            196.
+        };
+        text(p, x, 118., title, 26., WHITE);
+        fit(p, 148., 158., 688., subtitle, 14., GRAY);
+    }
+
+    fn footer(&mut self, ui: &mut Ui, title: &str) -> bool {
+        if let Some((msg, err)) = self.note {
+            fit(
+                ui.painter(),
+                148.,
+                568.,
+                688.,
+                msg,
+                13.,
+                if err { RED } else { MINT },
+            );
+        }
+        button(ui, area(148., 599., 140., 44.), title, FIELD, WHITE)
+            || ui.input(|i| i.key_pressed(Key::Escape))
+    }
+
+    fn show_list(&mut self, ui: &mut Ui, names: &[String], logos: &Logos, demo: bool) {
         let p = ui.painter().clone();
-        if self.flow.is_some() {
-            self.show_browser_flow(ui, logos);
-            return;
-        }
-        if self.adding {
-            self.show_add(ui, names.len(), logos, demo);
-            return;
-        }
-        if let Some(slot) = self.selected {
-            self.show_detail(ui, slot, names.get(slot).map(String::as_str), logos, demo);
-            return;
-        }
         text(&p, 48., 118., "Accounts", 28., WHITE);
         text(
             &p,
             48.,
             152.,
-            "Multi-account browser sign-in, local sessions, and realtime CLI hooks.",
+            "Sign-in stays with each provider's own CLI. Orbit reads quota only.",
             14.,
             GRAY,
         );
         if button(ui, area(574., 98., 162., 44.), "Install hook", FIELD, MINT) {
-            self.install_claude_hook();
+            self.install_claude_hook(demo);
         }
         if button(ui, area(750., 98., 186., 44.), "Add account", MINT, BG) {
-            self.adding = true;
-            self.note = None;
+            self.add(demo);
         }
         let g = Grid::new(ui.ctx().content_rect().size(), 56.);
         let first = pager(ui, &mut self.scroll, names.len(), g);
@@ -229,7 +375,7 @@ impl Connections {
                 &p,
                 48.,
                 240.,
-                "No accounts linked yet. Choose Add account to sign in or import a session.",
+                "No accounts linked yet. Choose Add account to start.",
                 15.,
                 GRAY,
             );
@@ -246,27 +392,23 @@ impl Connections {
             let resp = ui
                 .interact(r, Id::new(("acct-row", idx)), Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
-            if resp.hovered() {
+            if resp.hovered() || resp.has_focus() {
                 p.rect_filled(r, 14, Color32::from_rgb(36, 40, 46));
             }
             if resp.clicked() {
-                let provider = name.split_whitespace().next().unwrap_or("Claude");
-                self.selected = Some(idx);
-                self.provider = provider.into();
-                self.folder.clear();
-                self.review = None;
-                self.confirm = false;
                 self.note = None;
+                self.confirm = false;
+                self.step = Step::Detail(idx);
             }
             logos.paint(&p, name, pos2(72., y), 24.);
-            fit(&p, 98., y, 420., name, 14., WHITE);
+            fit(&p, 98., y, 440., name, 14., WHITE);
             let status = match self.results.get(idx) {
                 Some(Ok(_)) if self.live.get(idx).copied().unwrap_or(false) => ("Live", MINT),
                 Some(Ok(_)) => ("Cached", PERIWINKLE),
                 Some(Err(e)) => (*e, GOLD),
                 None => ("Pending", GRAY),
             };
-            text(&p, 560., y, status.0, 13., status.1);
+            fit(&p, 560., y, 320., status.0, 13., status.1);
             text(&p, 912., y, "›", 18., GRAY);
         }
         if cfg!(windows) && button(ui, area(48., 620., 180., 42.), "More tools", FIELD, WHITE) {
@@ -282,128 +424,395 @@ impl Connections {
             self.add_subscription = true;
         }
         if let Some((msg, err)) = self.note {
-            fit(&p, 456., 641., 480., msg, 13., if err { RED } else { MINT });
+            fit(&p, 456., 641., 290., msg, 13., if err { RED } else { MINT });
         }
     }
 
-    fn show_browser_flow(&mut self, ui: &mut Ui, logos: &Logos) {
-        let p = ui.painter().clone();
-        let provider = self.provider.clone();
-        logos.paint(&p, &provider, pos2(166., 118.), 30.);
-        text(&p, 196., 118., format!("Sign in to {provider}"), 26., WHITE);
-        text(
-            &p,
-            148.,
-            162.,
-            "Approve in your browser for automatic redirect, or copy the link / paste the code below.",
-            14.,
-            GRAY,
+    fn show_providers(&mut self, ui: &mut Ui, logos: &Logos) {
+        self.heading(
+            ui,
+            logos,
+            "",
+            "Choose a provider",
+            "Providers with live quota. Use Add subscription to track any other bill.",
         );
-        let mut cancel = false;
+        if self.offers.is_empty() {
+            text(ui.painter(), 148., 220., "Checking this device…", 15., MINT);
+        }
+        let mut providers: Vec<(&'static str, u8)> = Vec::new();
+        for offer in &self.offers {
+            let rank = if offer.signed_in.is_some() {
+                0
+            } else if offer.method.kind == Kind::Cli && offer.installed {
+                1
+            } else if offer.method.kind == Kind::Key {
+                2
+            } else {
+                3
+            };
+            match providers.iter_mut().find(|p| p.0 == offer.method.provider) {
+                Some(found) => found.1 = found.1.min(rank),
+                None => providers.push((offer.method.provider, rank)),
+            }
+        }
+        providers.sort_by_key(|p| p.1);
+        let mut picked = None;
+        for (i, (provider, rank)) in providers.iter().enumerate() {
+            let r = area(
+                148. + (i % 2) as f32 * 350.,
+                188. + (i / 2) as f32 * 72.,
+                338.,
+                60.,
+            );
+            let resp = ui
+                .interact(r, Id::new(("provider", *provider)), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            let p = ui.painter();
+            p.rect_filled(
+                r,
+                16,
+                if resp.hovered() || resp.has_focus() {
+                    FIELD
+                } else {
+                    SURFACE
+                },
+            );
+            logos.paint(p, provider, pos2(r.left() + 30., r.center().y), 26.);
+            text(p, r.left() + 56., r.center().y - 10., *provider, 15., WHITE);
+            let (status, color) = [
+                ("Signed in on this device", MINT),
+                ("CLI found", PERIWINKLE),
+                ("API key", GRAY),
+                ("CLI not installed", GOLD),
+            ][usize::from(*rank)];
+            text(p, r.left() + 56., r.center().y + 11., status, 12., color);
+            if resp.clicked() {
+                picked = Some(*provider);
+            }
+        }
+        if let Some(provider) = picked {
+            self.choose_method(provider);
+        }
+        if self.footer(ui, "Cancel") {
+            self.leave();
+        }
+    }
+
+    fn show_methods(&mut self, ui: &mut Ui, provider: &'static str, next: usize, logos: &Logos) {
+        self.heading(
+            ui,
+            logos,
+            provider,
+            provider,
+            "Choose how to connect this account.",
+        );
+        if self.offers.is_empty() {
+            text(ui.painter(), 148., 220., "Checking this device…", 15., MINT);
+        }
+        enum Pick {
+            Use(&'static Method),
+            Login(&'static Method),
+            Key(&'static Method),
+            Guide(&'static str),
+            Rescan,
+        }
+        let mut pick = None;
+        let mut y = 204.;
+        for offer in &self.offers {
+            let m = offer.method;
+            let p = ui.painter();
+            p.rect_filled(area(148., y - 14., 688., 108.), 16, SURFACE);
+            text(p, 170., y + 8., m.label, 16., WHITE);
+            let state = match (&offer.signed_in, offer.installed, m.kind) {
+                (Some(email), ..) => format!("Signed in as {email}"),
+                (None, _, Kind::Key) => "The key is stored encrypted on this device.".into(),
+                (None, true, _) => "CLI installed, not signed in here.".into(),
+                (None, false, _) => format!("Install {} first.", m.bin),
+            };
+            fit(p, 170., y + 32., 640., &state, 13., GRAY);
+            let by = y + 46.;
+            if m.kind == Kind::Key {
+                if button(ui, area(170., by, 190., 44.), "Enter API key", MINT, BG) {
+                    pick = Some(Pick::Key(m));
+                }
+            } else if !offer.installed {
+                if button(ui, area(170., by, 190., 44.), "Install guide", MINT, BG) {
+                    pick = Some(Pick::Guide(m.guide));
+                }
+                if button(ui, area(372., by, 140., 44.), "Check again", FIELD, WHITE) {
+                    pick = Some(Pick::Rescan);
+                }
+            } else {
+                let mut x = 170.;
+                if offer.signed_in.is_some() {
+                    if button(ui, area(x, by, 190., 44.), "Use this session", MINT, BG) {
+                        pick = Some(Pick::Use(m));
+                    }
+                    x += 202.;
+                }
+                {
+                    // Without isolation this replaces the CLI's only session, so it says so.
+                    let title = match (&offer.signed_in, m.isolated) {
+                        (Some(_), true) => "Sign in another",
+                        (Some(_), false) => "Replace CLI sign-in",
+                        (None, _) => "Sign in",
+                    };
+                    let primary = offer.signed_in.is_none();
+                    if button(
+                        ui,
+                        area(x, by, 190., 44.),
+                        title,
+                        if primary { MINT } else { FIELD },
+                        if primary { BG } else { WHITE },
+                    ) {
+                        pick = Some(Pick::Login(m));
+                    }
+                }
+            }
+            y += 122.;
+        }
+        let slot = self.relink.unwrap_or(next);
+        debug_assert!(slot <= next);
+        match pick {
+            Some(Pick::Use(m)) => {
+                self.note = None;
+                self.step = Step::Waiting(provider);
+                self.spawn(move || review(m, "default", Staged(None)));
+            }
+            Some(Pick::Login(m)) => {
+                self.note = None;
+                self.step = Step::Waiting(provider);
+                let (flow, worker) = oauth::channel();
+                self.flow = Some(flow);
+                self.spawn(move || sign_in(m, worker));
+            }
+            Some(Pick::Key(m)) => {
+                self.note = None;
+                self.step = Step::Key(m);
+            }
+            Some(Pick::Guide(url)) if !open_link(url) => {
+                self.note = Some(("Could not open the setup guide.", true));
+            }
+            Some(Pick::Guide(_)) => {}
+            Some(Pick::Rescan) => self.load(Some(provider)),
+            None => {}
+        }
+        if self.footer(ui, "Back") && matches!(self.step, Step::Method(_)) {
+            self.step = Step::Provider;
+            self.load(None);
+        }
+    }
+
+    fn show_key(&mut self, ui: &mut Ui, m: &'static Method, logos: &Logos) {
+        self.heading(ui, logos, m.provider, m.provider, m.label);
+        field(
+            ui,
+            148.,
+            210.,
+            688.,
+            "Account email",
+            &mut self.email,
+            "Used to tell accounts apart",
+        );
+        field(
+            ui,
+            148.,
+            296.,
+            688.,
+            "API key",
+            &mut self.key,
+            "Paste the key",
+        );
+        if button(ui, area(148., 390., 190., 44.), "Check key", MINT, BG) {
+            let email = self.email.trim().to_owned();
+            let key = self.key.trim().to_owned();
+            if !email.contains('@') || email.contains(char::is_whitespace) || key.is_empty() {
+                self.note = Some(("Enter an account email and a key.", true));
+            } else {
+                self.note = None;
+                self.step = Step::Waiting(m.provider);
+                self.spawn(move || {
+                    let record =
+                        json!({"provider": m.provider, "via": m.id, "email": email, "key": key});
+                    Ok(reviewed(record, None, Staged(None)))
+                });
+            }
+        }
+        if button(ui, area(350., 390., 190., 44.), "Get a key", FIELD, WHITE) && !open_link(m.guide)
+        {
+            self.note = Some(("Could not open the setup guide.", true));
+        }
+        if self.footer(ui, "Back") && matches!(self.step, Step::Key(_)) {
+            self.key.clear();
+            self.choose_method(m.provider);
+        }
+    }
+
+    fn show_waiting(&mut self, ui: &mut Ui, provider: &'static str, logos: &Logos) {
+        let subtitle = if self.flow.is_some() {
+            "Approve the request in your browser."
+        } else {
+            "Checking the account…"
+        };
+        self.heading(ui, logos, provider, provider, subtitle);
         if let Some(flow) = &mut self.flow {
             if let Some(link) = flow.link.clone() {
-                p.rect_filled(area(148., 206., 688., 46.), 12, SURFACE);
-                fit(&p, 164., 229., 656., &link, 12., PERIWINKLE);
-                if button(ui, area(148., 268., 170., 44.), "Open browser", MINT, BG) {
-                    let _ = oauth::open_browser(&provider, &link);
+                let p = ui.painter();
+                p.rect_filled(area(148., 196., 688., 46.), 12, SURFACE);
+                fit(p, 164., 219., 656., &link, 12., PERIWINKLE);
+                if button(ui, area(148., 256., 170., 44.), "Open browser", MINT, BG) {
+                    let _ = oauth::open_browser(provider, &link);
                 }
-                if button(ui, area(332., 268., 156., 44.), "Copy link", FIELD, WHITE) {
+                if button(ui, area(332., 256., 156., 44.), "Copy link", FIELD, WHITE) {
                     ui.ctx().copy_text(link);
                     self.note = Some(("Sign-in link copied to clipboard.", false));
                 }
-            } else {
-                text(&p, 148., 224., "Preparing browser sign-in link…", 15., MINT);
             }
             if let Some(device) = &flow.device {
-                text(&p, 148., 334., "One-time device code", 13., GRAY);
-                text(&p, 148., 360., device, 22., MINT);
+                let p = ui.painter();
+                text(p, 148., 330., "One-time code", 13., GRAY);
+                text(p, 148., 356., device, 22., MINT);
             }
             field(
                 ui,
                 148.,
                 398.,
                 512.,
-                "Authorization code or callback URL (if redirect did not return)",
-                &mut flow.code,
-                "Paste code or http://localhost:... callback",
+                "Code from the browser, if asked",
+                &mut self.code,
+                "Paste code",
             );
             if button(ui, area(674., 413., 162., 44.), "Submit code", FIELD, MINT)
-                && !flow.code.trim().is_empty()
+                && !self.code.trim().is_empty()
             {
                 let _ = flow
                     .requests
-                    .send(oauth::Request::Code(flow.code.trim().to_string()));
-                flow.code.clear();
-            }
-            if button(
-                ui,
-                area(148., 599., 160., 42.),
-                "Cancel sign-in",
-                FIELD,
-                RED,
-            ) || ui.input(|i| i.key_pressed(Key::Escape))
-            {
-                let _ = flow.requests.send(oauth::Request::Cancel);
-                cancel = true;
+                    .send(oauth::Request::Code(self.code.trim().to_string()));
+                self.code.clear();
             }
         }
-        if cancel {
-            self.flow = None;
-            self.job = None;
-            self.note = Some(("Sign-in cancelled.", true));
-        }
-        if let Some((msg, err)) = self.note {
-            fit(&p, 148., 554., 688., msg, 13., if err { RED } else { MINT });
+        if self.footer(ui, "Cancel") {
+            self.leave();
         }
     }
 
-    fn show_add(&mut self, ui: &mut Ui, next_slot: usize, logos: &Logos, demo: bool) {
-        let p = ui.painter().clone();
-        text(&p, 148., 118., "Add account", 28., WHITE);
-        text(
-            &p,
-            148.,
-            154.,
-            "Sign in via browser for multi-account support, or import an existing local session.",
-            14.,
-            GRAY,
-        );
-        for (i, provider) in crate::catalog::MONITORED.iter().enumerate() {
-            let y = 224. + i as f32 * 84.;
-            let r = area(148., y - 30., 688., 64.);
-            p.rect_filled(r, 16, SURFACE);
-            logos.paint(&p, provider, pos2(180., y + 2.), 26.);
-            text(&p, 214., y + 2., *provider, 16., WHITE);
-            if button(
-                ui,
-                area(480., y - 20., 168., 44.),
-                "Browser sign-in",
-                MINT,
-                BG,
-            ) {
-                self.connect(provider, next_slot, demo);
-            }
-            if button(
-                ui,
-                area(660., y - 20., 160., 44.),
-                "Local session",
-                FIELD,
-                WHITE,
-            ) {
-                self.adding = false;
-                self.selected = Some(next_slot);
-                self.provider = (*provider).into();
-                self.folder.clear();
-                self.review = None;
-                self.confirm = false;
-                self.start(next_slot, Action::Inspect, provider, demo);
-            }
-        }
-        if button(ui, area(148., 599., 120., 42.), "Back", FIELD, WHITE)
-            || ui.input(|i| i.key_pressed(Key::Escape))
+    fn show_review(&mut self, ui: &mut Ui, names: &[String], logos: &Logos) {
+        let Step::Review(review) = &self.step else {
+            return;
+        };
+        let record = review.record.clone();
+        let provider = record["provider"].as_str().unwrap_or_default().to_string();
+        let email = record["email"].as_str().unwrap_or_default().to_string();
+        let account = record["account"].as_str().map(str::to_owned);
+        let plan = review.plan.clone();
+        let quota = quota_text(&review.reading);
+        let rejected = matches!(review.reading, Err("Sign in required" | "Account changed"));
+        self.heading(ui, logos, &provider, "Check the account", &provider);
+        let p = ui.painter();
+        p.rect_filled(area(148., 190., 688., 196.), 16, SURFACE);
+        for (i, (label, value)) in [
+            ("Account", Some(email.clone())),
+            ("Workspace", account),
+            ("Plan", plan),
+            ("Quota", Some(quota)),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            self.adding = false;
-            self.note = None;
+            let y = 222. + i as f32 * 44.;
+            text(p, 172., y, label, 13., GRAY);
+            fit(
+                p,
+                300.,
+                y,
+                512.,
+                value.as_deref().unwrap_or("Not reported"),
+                15.,
+                WHITE,
+            );
+        }
+        let profiles = crate::accounts::load().unwrap_or_default();
+        let duplicate = profiles.iter().enumerate().position(|(i, p)| {
+            Some(i) != self.relink
+                && p["provider"] == record["provider"]
+                && p["account"] == record["account"]
+                && p["email"]
+                    .as_str()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(&email))
+        });
+        // Re-linking with a different identity must be an explicit choice.
+        let other = self.relink.and_then(|slot| {
+            let old = profiles.get(slot)?;
+            let same = old["provider"] == record["provider"]
+                && old["account"] == record["account"]
+                && old["email"]
+                    .as_str()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(&email));
+            let label = names.get(slot).cloned().unwrap_or_default();
+            (!same).then(|| match old["account"].as_str() {
+                Some(workspace) => format!("{label} (workspace {workspace})"),
+                None => label,
+            })
+        });
+        let mut save_at = None;
+        if let Some(slot) = duplicate {
+            text(p, 148., 414., "This account is already linked.", 14., GOLD);
+            if button(ui, area(148., 440., 190., 44.), "Open it", MINT, BG) {
+                self.leave();
+                self.step = Step::Detail(slot);
+                return;
+            }
+        } else if rejected {
+            text(
+                p,
+                148.,
+                414.,
+                "The provider rejected this session. Sign in again.",
+                14.,
+                GOLD,
+            );
+            if button(ui, area(148., 440., 190., 44.), "Sign-in options", MINT, BG)
+                && let Some(method) = link::method_of(&record)
+            {
+                let relink = self.relink;
+                self.leave();
+                self.relink = relink;
+                self.choose_method(method.provider);
+                return;
+            }
+        } else if let (Some(old), Some(slot)) = (other, self.relink) {
+            fit(p, 148., 414., 688., &format!("Replaces {old}"), 14., GOLD);
+            if button(ui, area(148., 440., 190., 44.), "Replace", MINT, BG) {
+                save_at = Some(slot);
+            }
+            if button(ui, area(350., 440., 190., 44.), "Add as new", FIELD, WHITE) {
+                save_at = Some(names.len());
+            }
+        } else if button(ui, area(148., 440., 190., 44.), "Save", MINT, BG) {
+            save_at = Some(self.relink.unwrap_or(names.len()));
+        }
+        if let Some(slot) = save_at {
+            let Step::Review(mut review) = std::mem::take(&mut self.step) else {
+                return;
+            };
+            match crate::accounts::save(slot, review.record.clone()) {
+                Ok(()) => {
+                    // The saved account now owns the login directory.
+                    review.staged.0 = None;
+                    self.saved = Some((slot, review.reading, review.plan));
+                    self.leave();
+                    self.note = Some(("Account linked.", false));
+                }
+                Err(e) => {
+                    self.note = Some((e, true));
+                    self.step = Step::Review(review);
+                }
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
+        if self.footer(ui, "Cancel") {
+            self.leave();
         }
     }
 
@@ -411,124 +820,96 @@ impl Connections {
         &mut self,
         ui: &mut Ui,
         slot: usize,
-        existing: Option<&str>,
+        names: &[String],
         logos: &Logos,
         demo: bool,
     ) {
-        let p = ui.painter().clone();
-        let provider = self.provider.clone();
-        let name = existing.unwrap_or(&provider);
-        logos.paint(&p, &provider, pos2(166., 118.), 30.);
-        text(
-            &p,
-            196.,
-            118.,
-            if existing.is_some() {
-                "Manage or re-link account"
-            } else {
-                "Verify local session"
-            },
-            26.,
-            WHITE,
-        );
-        fit(&p, 148., 162., 688., name, 15., GRAY);
-        if button(
-            ui,
-            area(148., 202., 224., 44.),
-            if existing.is_some() {
-                "Browser sign-in (re-link)"
-            } else {
-                "Browser sign-in"
-            },
-            MINT,
-            BG,
-        ) {
-            self.start(slot, Action::BrowserLogin, name, demo);
+        let Some(name) = names.get(slot) else {
+            self.step = Step::List;
+            return;
+        };
+        let provider = name.rsplit_once(' ').map_or(name.as_str(), |p| p.0);
+        self.heading(ui, logos, provider, provider, name);
+        let record = crate::accounts::load()
+            .ok()
+            .and_then(|all| all.into_iter().nth(slot))
+            .unwrap_or_default();
+        let method = link::method_of(&record);
+        let reading = self.results.get(slot).copied();
+        let p = ui.painter();
+        p.rect_filled(area(148., 190., 688., 152.), 16, SURFACE);
+        let status = reading
+            .as_ref()
+            .map_or_else(|| "Pending".into(), quota_text);
+        for (i, (label, value)) in [
+            (
+                "Connected through",
+                method.map_or("Unsupported provider", |m| m.label),
+            ),
+            (
+                "Workspace",
+                record["account"].as_str().unwrap_or("Not reported"),
+            ),
+            ("Status", status.as_str()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 222. + i as f32 * 44.;
+            text(p, 172., y, label, 13., GRAY);
+            fit(p, 320., y, 492., value, 15., WHITE);
         }
-        field(
-            ui,
-            148.,
-            268.,
-            688.,
-            "Local profile folder (optional)",
-            &mut self.folder,
-            "Leave blank for default session",
+        let broken = matches!(
+            reading,
+            Some(Err("Sign in required"
+                | "Account changed"
+                | "Re-link account"))
         );
-        if button(
-            ui,
-            area(148., 352., 190., 44.),
-            "Check local session",
-            FIELD,
-            MINT,
-        ) {
-            self.start(slot, Action::Inspect, name, demo);
-        }
-        if let Some((email, ws)) = &self.review {
-            text(&p, 148., 424., "Detected account", 13., GRAY);
-            let label = match ws {
-                Some(w) => format!("{email} ({w})"),
-                None => email.clone(),
-            };
-            fit(&p, 148., 452., 688., &label, 16., MINT);
-            if button(ui, area(148., 484., 190., 44.), "Verify and link", MINT, BG) {
-                self.start(slot, Action::Link, name, demo);
+        if let Some(m) = method {
+            let title = if broken { "Sign in again" } else { "Re-link" };
+            if button(
+                ui,
+                area(148., 366., 190., 44.),
+                title,
+                if broken { MINT } else { FIELD },
+                if broken { BG } else { WHITE },
+            ) {
+                if demo || self.passive {
+                    self.note = Some(("Open Orbit in normal mode to manage connections.", true));
+                } else if !self.refreshing {
+                    self.relink = Some(slot);
+                    self.choose_method(m.provider);
+                    return;
+                } else {
+                    self.note = Some(("Wait for the quota check to finish and try again.", true));
+                }
             }
         }
-        if existing.is_some()
-            && button(
-                ui,
-                area(148., 542., 160., 42.),
-                if self.confirm {
-                    "Confirm unlink"
-                } else {
-                    "Unlink account"
-                },
-                FIELD,
-                RED,
-            )
-        {
-            if self.confirm {
-                self.start(slot, Action::Unlink, name, demo);
+        let title = if self.confirm {
+            "Confirm unlink"
+        } else {
+            "Unlink account"
+        };
+        if button(ui, area(350., 366., 190., 44.), title, FIELD, RED) {
+            if demo || self.passive || self.refreshing {
+                self.note = Some(("Wait for the quota check to finish and try again.", true));
+            } else if self.confirm {
+                match crate::accounts::unlink(slot) {
+                    Ok(()) => {
+                        self.saved = Some((slot, Err("Not linked"), None));
+                        self.leave();
+                        self.note = Some(("Account unlinked. The CLI stays signed in.", false));
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    Err(e) => self.note = Some((e, true)),
+                }
             } else {
                 self.confirm = true;
             }
         }
-        if let Some((msg, err)) = self.note {
-            fit(&p, 148., 596., 540., msg, 13., if err { RED } else { MINT });
-        }
-        if button(ui, area(716., 599., 120., 42.), "Back", FIELD, WHITE)
-            || ui.input(|i| i.key_pressed(Key::Escape))
-        {
-            self.selected = None;
-            self.review = None;
-            self.confirm = false;
-            self.note = None;
+        if self.footer(ui, "Back") {
+            self.leave();
         }
     }
-}
-
-fn browser_login(
-    slot: usize,
-    provider: &str,
-    worker: oauth::Worker,
-) -> Result<providers::Update, &'static str> {
-    if provider == "Claude" {
-        let record = worker.claude_pkce()?;
-        return crate::accounts::save_direct(slot, record);
-    }
-    let kind = match provider {
-        "Codex" => "codex",
-        "Antigravity" => "agy",
-        _ => return Err("Unsupported provider."),
-    };
-    let id = format!("acct-{}", chrono::Utc::now().timestamp_micros());
-    let mut cmd = crate::profiles::command(kind, &id, true)?;
-    cmd.arg("login");
-    worker.run_cli(cmd, provider)?;
-    let mut candidate = crate::accounts::session(provider, &id)?;
-    candidate["provider"] = serde_json::json!(provider);
-    if provider != "Codex" {
-        candidate["home"] = serde_json::json!(id);
-    }
-    crate::accounts::save_direct(slot, candidate)
 }
