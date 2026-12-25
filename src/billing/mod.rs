@@ -27,6 +27,8 @@ pub struct Subscription {
     pub plan: String,
     pub started: Option<NaiveDate>,
     pub anchor: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<NaiveDate>,
     pub cycle: Cycle,
     pub currency: String,
     pub cents: Option<u64>,
@@ -44,6 +46,7 @@ impl Default for Subscription {
             plan: String::new(),
             started: None,
             anchor: None,
+            ends: None,
             cycle: Cycle::Monthly,
             currency: "USD".into(),
             cents: None,
@@ -82,12 +85,20 @@ impl Subscription {
         {
             return Err("First renewal must be on or after the start date.");
         }
+        if let (Some(s), Some(e)) = (self.started, self.ends)
+            && e < s
+        {
+            return Err("End date must be on or after the start date.");
+        }
         Ok(())
     }
     // Compute from the original anniversary to avoid drifting from Jan 31 to Mar 28.
     pub fn renewal(&self, today: NaiveDate) -> Option<NaiveDate> {
         if self.status != Status::Active {
             return None;
+        }
+        if let Some(end) = self.ends {
+            return (end >= today).then_some(end);
         }
         let today = today.max(self.paid_until.unwrap_or(today));
         let origin = self.anchor.or(self.started)?;
@@ -106,7 +117,10 @@ impl Subscription {
         }
     }
     pub fn yearly(&self, today: NaiveDate) -> Option<u64> {
-        if self.status != Status::Active || self.started.is_some_and(|s| s > today) {
+        if self.status != Status::Active
+            || self.started.is_some_and(|s| s > today)
+            || self.ends.is_some_and(|e| e < today)
+        {
             return None;
         }
         self.cents?
@@ -186,6 +200,18 @@ mod tests {
         assert_eq!(s.renewal(day("2024-03-01")), s.anchor);
         s.status = Status::Cancelled;
         assert!(s.renewal(day("2025-01-01")).is_none());
+    }
+    #[test]
+    fn manual_trial_end_date() {
+        let mut s = item();
+        s.started = Some(day("2026-12-20"));
+        s.ends = Some(day("2026-12-19"));
+        assert!(s.validate().is_err());
+        s.ends = Some(day("2026-12-27"));
+        assert!(s.validate().is_ok());
+        assert_eq!(s.renewal(day("2026-12-25")), Some(day("2026-12-27")));
+        assert_eq!(s.renewal(day("2026-12-27")), Some(day("2026-12-27")));
+        assert_eq!(s.renewal(day("2026-12-28")), None);
     }
     #[test]
     fn prices() {

@@ -38,6 +38,7 @@ impl Transition {
         layout: Vec2,
         widget: Vec2,
         gap: f32,
+        left: bool,
     ) -> Frame {
         let progress =
             (self.start.elapsed().as_secs_f32() / if manager { 0.29 } else { 0.255 }).min(1.);
@@ -74,11 +75,20 @@ impl Transition {
         let edge = edge.max((radius as f32 * detached).round() as u8);
         let inset = 19. * unit * t;
         let body = rect.shrink2(vec2(0., inset));
-        let corners = CornerRadius {
-            nw: radius,
-            sw: radius,
-            ne: edge,
-            se: edge,
+        let corners = if left {
+            CornerRadius {
+                nw: edge,
+                sw: edge,
+                ne: radius,
+                se: radius,
+            }
+        } else {
+            CornerRadius {
+                nw: radius,
+                sw: radius,
+                ne: edge,
+                se: edge,
+            }
         };
         target.push(ClippedShape {
             clip_rect: rect,
@@ -87,7 +97,7 @@ impl Transition {
         let shoulders = ease((phase - 0.82) / 0.18) * (1. - detached);
         if shoulders > 0. {
             for bottom in [false, true] {
-                let mesh = ui::shoulder(rect, inset, scale, bottom);
+                let mesh = ui::shoulder(rect, inset, scale, bottom, left);
                 let mut shape = Shape::mesh(mesh);
                 fade(&mut shape, shoulders);
                 target.push(ClippedShape {

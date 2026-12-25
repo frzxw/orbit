@@ -21,7 +21,21 @@ impl Island {
             self.detail = None;
         }
         let stretch = self.motion.stretch(ui.ctx(), self.rail_position.y);
-        let rect = notch::paint(&p, t, count.max(1), self.rail_position.x, stretch);
+        let grab = if ui.style().animation_time == 0. {
+            f32::from(self.rail_grab)
+        } else {
+            ui.ctx()
+                .animate_bool_with_time(Id::new("rail-grab"), self.rail_grab, 0.14)
+        };
+        let rect = notch::paint(
+            &p,
+            t,
+            count.max(1),
+            self.rail_position.x,
+            stretch,
+            self.rail_left,
+            grab,
+        );
         let mut text = p.with_clip_rect(rect.shrink(1.));
         let reveal = smoothstep(0.81, 1., t);
         text.set_opacity(reveal);
@@ -94,7 +108,12 @@ impl Island {
                 values.set_opacity(smoothstep(0.28, 0.56, t));
                 let spread = smoothstep(0.28, 0.75, t);
                 for (k, quota) in pair.iter().enumerate() {
-                    let x = lerp([445., 492.][k]..=COLUMNS[k], spread);
+                    let start = if self.rail_left {
+                        [rect.right() - 75., rect.right() - 28.][k]
+                    } else {
+                        [445., 492.][k]
+                    };
+                    let x = lerp(start..=COLUMNS[k], spread);
                     let txt = quota.map_or("—".into(), |limit| {
                         format!("{}%", self.quota.mode.percent(limit.left))
                     });
@@ -277,6 +296,19 @@ impl Island {
             p.clip_rect()
                 .intersect(Rect::from_min_max(pos2(64. + dx, y), pos2(337., y + 26.))),
         );
+        let effective = crate::telemetry::effective_left(pair).unwrap_or(0);
+        let weekly_blocked = pair[1].is_some_and(|w| w.left == 0);
+        let eta = (effective > 0)
+            .then(|| self.telemetry.eta_minutes(i, effective))
+            .flatten()
+            .map(|mins| {
+                if crate::ui::locale::id() {
+                    format!("~{mins} mnt lagi")
+                } else {
+                    format!("~{mins}m left")
+                }
+            });
+        let best = crate::telemetry::best_account(&self.rows) == Some(i) && self.rows.len() > 1;
         label(
             &detail_painter,
             64. + dx,
@@ -289,13 +321,39 @@ impl Island {
                     .unwrap_or("Plan unavailable")
             } else if let Some(message) = retry.as_deref() {
                 message
+            } else if weekly_blocked {
+                if crate::ui::locale::id() {
+                    "Batas mingguan habis"
+                } else {
+                    "Weekly limit reached"
+                }
+            } else if effective == 0 {
+                if crate::ui::locale::id() {
+                    "Batas sesi habis"
+                } else {
+                    "Session limit reached"
+                }
+            } else if let Some(pace) = eta.as_deref() {
+                pace
+            } else if best {
+                if crate::ui::locale::id() {
+                    "Paling longgar · Reset"
+                } else {
+                    "Best headroom · Resets in"
+                }
             } else if !self.demo && !self.live[i] {
                 if self.passive { "Cached" } else { "Last known" }
             } else {
                 "Resets in"
             },
             12.,
-            GRAY,
+            if weekly_blocked || effective == 0 {
+                GOLD
+            } else if best && !detail && retry.is_none() {
+                MINT
+            } else {
+                GRAY
+            },
         );
         for (k, v) in pair.iter().enumerate() {
             let x = COLUMNS[k];

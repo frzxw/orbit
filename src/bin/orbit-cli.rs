@@ -1,146 +1,304 @@
-//! JSON interface for local tools. Commands never accept shell fragments.
+//! Local JSON CLI for Orbit: realtime hooks, multi-CLI quota reporting, catalog, and billing.
 #[path = "../catalog.rs"]
 mod catalog;
+#[allow(dead_code)]
+#[path = "../data.rs"]
+mod data;
 #[path = "orbit-cli/estimate.rs"]
 mod estimate;
 #[path = "../executable.rs"]
 mod executable;
-#[path = "../inventory.rs"]
-mod inventory;
 #[path = "../local.rs"]
 mod local;
+#[allow(dead_code)]
 #[path = "../profiles.rs"]
 mod profiles;
-#[path = "../remote.rs"]
-mod remote;
-#[path = "../terminal.rs"]
-mod terminal;
+#[allow(dead_code)]
+#[path = "../telemetry.rs"]
+mod telemetry;
 #[path = "../tools.rs"]
 mod tools;
-use inventory::models;
 use serde_json::{Value, json};
-use std::{collections::HashSet, env, fs, io::Read};
+use std::{
+    env, fs,
+    io::{Read, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+};
 type Result<T> = std::result::Result<T, &'static str>;
 
-fn plan(model: &str, n: usize) -> Result<Value> {
-    if !(1..=100).contains(&n) {
-        return Err("Choose between 1 and 100 profiles.");
-    }
-    let ids = profiles::list("agy")?;
-    let mut seen = HashSet::new();
-    let mut chosen = Vec::new();
-    let mut unknown = Vec::new();
-    for chunk in ids.chunks(4) {
-        std::thread::scope(|scope| {
-            let tasks: Vec<_> = chunk
-                .iter()
-                .map(|id| (id, scope.spawn(move || models(id))))
-                .collect();
-            for (id, task) in tasks {
-                match task.join() {
-                    Ok(Ok((email, models))) => {
-                        if chosen.len() < n
-                            && models.iter().any(|v| v == model)
-                            && seen.insert(email)
-                        {
-                            chosen.push(id)
-                        }
-                    }
-                    _ => unknown.push(id),
-                }
-            }
-        });
-        if chosen.len() == n {
-            break;
-        }
-    }
-    Ok(
-        json!({"model":model,"requested":n,"shortfall":n-chosen.len(),"profiles":chosen,"unverified":unknown,"executed":false}),
-    )
+fn write_live(file: &str, payload: &Value) -> Result<PathBuf> {
+    let dir = telemetry::Telemetry::live_dir().ok_or("No local data directory.")?;
+    fs::create_dir_all(&dir).map_err(|_| "Cannot create live telemetry directory.")?;
+    let path = dir.join(format!("{file}.json"));
+    let tmp = dir.join(format!("{file}.json.tmp"));
+    let bytes = serde_json::to_vec(payload).map_err(|_| "Cannot encode telemetry snapshot.")?;
+    fs::write(&tmp, bytes).map_err(|_| "Cannot write telemetry snapshot.")?;
+    fs::rename(&tmp, &path).map_err(|_| "Cannot finalize telemetry snapshot.")?;
+    Ok(path)
 }
+
+fn hook_claude(wrap: Option<&str>) -> Result<Value> {
+    let mut raw = Vec::new();
+    std::io::stdin()
+        .take(256 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|_| "Cannot read statusLine stdin.")?;
+    if let Ok(mut val) = serde_json::from_slice::<Value>(&raw) {
+        if let Some(obj) = val.as_object_mut() {
+            obj.entry("provider").or_insert_with(|| json!("Claude"));
+            obj.insert("updated_at".into(), json!(chrono::Utc::now().timestamp()));
+        }
+        let _ = write_live("claude", &val);
+    }
+    if let Some(cmd) = wrap.filter(|s| !s.trim().is_empty()) {
+        let mut child = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", cmd]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", cmd]);
+            c
+        };
+        if let Ok(mut proc) = child
+            .stdin(Stdio::piped())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .spawn()
+        {
+            if let Some(mut stdin) = proc.stdin.take() {
+                let _ = stdin.write_all(&raw);
+            }
+            let _ = proc.wait();
+        }
+        return Ok(Value::Null);
+    }
+    Ok(Value::Null)
+}
+
+fn report_quota(provider: &str, used_pct: f64, reset: Option<i64>) -> Result<Value> {
+    if !(0.0..=100.0).contains(&used_pct) {
+        return Err("used_percent must be between 0 and 100.");
+    }
+    let canonical = catalog::canonical(provider);
+    let slug: String = canonical
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let payload = json!({
+        "provider": canonical,
+        "updated_at": chrono::Utc::now().timestamp(),
+        "five_hour": {
+            "used_percentage": used_pct,
+            "resets_at": reset,
+        }
+    });
+    let path = write_live(&slug, &payload)?;
+    Ok(json!({"saved": true, "provider": canonical, "path": path}))
+}
+
 fn run(args: &[&str]) -> Result<Value> {
-    match args{
-        []|["--help"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION"),"providers":profiles::TYPES,"commands":["connections","tools","signin BIN","profiles KIND","login KIND ID","open KIND ID","remote list","remote check|setup|login|pair|open|models|forget ssh|wsl HOST codex|claude|agy PROFILE","terminal wsl DISTRO","terminal ssh HOST","models agy ID","models codex ID","models claude ID","open agy ID MODEL","plan MODEL COUNT","catalog","catalog coding","catalog featured","catalog live","subscriptions","estimate"]})),
-        ["remote","list"]=>Ok(json!(remote::saved()?)),
-        ["remote",action,target,host,provider,id]=>{
-            let profile=remote::Profile::new(target,host,provider,id)?;
-            if *action=="models"{
-                return Ok(json!({"profile":profile,"models":profile.models()?,"verified":false,"source":match *provider{"codex"=>"Codex cache","claude"=>"Claude settings",_=>"agy models"}}));
-            }
-            profile.apply(action)?;
-            Ok(json!({"profile":profile,"action":action,"verified":matches!(*action,"check"|"setup"|"login"|"pair"),"live_quota":false}))
+    match args {
+        [] | ["--help"] => Ok(json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "providers": catalog::MONITORED,
+            "commands": [
+                "hook claude [--wrap CMD]",
+                "install-hook",
+                "report PROVIDER USED_PCT [RESET_EPOCH]",
+                "live",
+                "connections",
+                "tools",
+                "signin BIN",
+                "catalog [coding|featured|live]",
+                "subscriptions",
+                "estimate"
+            ]
+        })),
+        ["--version"] => Ok(json!({"version": env!("CARGO_PKG_VERSION")})),
+        ["hook", "claude"] => hook_claude(None),
+        ["hook", "claude", "--wrap", cmd] => hook_claude(Some(cmd)),
+        ["install-hook"] => {
+            let home = env::var_os("USERPROFILE")
+                .or_else(|| env::var_os("HOME"))
+                .map(PathBuf::from)
+                .ok_or("No home directory.")?;
+            let exe = env::current_exe()
+                .ok()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "orbit-cli".into());
+            let settings = home.join(".claude/settings.json");
+            telemetry::install_claude_hook(&settings, &exe)?;
+            Ok(json!({"installed": true, "settings": settings}))
         }
-        ["terminal",target,name]=>{terminal::launch(target,name)?;Ok(json!({"started":true,"target":target}))},
-        ["connections"]=>Ok(Value::Array(catalog::MONITORED.iter().zip(profiles::TYPES).map(|(provider,kind)| {
-            let installed=executable::executable(kind).is_some();
-            json!({"provider":provider,"kind":kind,"installed":installed,"profiles":profiles::list(kind).ok().map(|profiles|profiles.len()),"verified":false})
-        }).collect())),
-        ["tools"]=>Ok(Value::Array(tools::TOOLS.iter().map(|t|json!({"provider":t.name,"bin":t.bin,"installed":tools::executable(t.bin).is_some(),"guide":t.guide,"login_args":t.args,"steps":t.steps,"check":t.check,"live_quota":false})).collect())),
-        ["signin",bin]=>{
-            let tool=tools::TOOLS.iter().find(|t|t.bin==*bin).ok_or("Unknown tool. See orbit-cli tools.")?;
+        ["report", provider, pct] => {
+            let used: f64 = pct.parse().map_err(|_| "Invalid percentage.")?;
+            report_quota(provider, used, None)
+        }
+        ["report", provider, pct, reset] => {
+            let used: f64 = pct.parse().map_err(|_| "Invalid percentage.")?;
+            let ts: i64 = reset.parse().map_err(|_| "Invalid reset timestamp.")?;
+            report_quota(provider, used, Some(ts))
+        }
+        ["live"] => {
+            let now = chrono::Utc::now().timestamp();
+            let mut tel = telemetry::Telemetry::default();
+            let mut items = tel.poll_live(now);
+            if let Some(codex) = tel.poll_codex(now) {
+                items.push(codex);
+            }
+            Ok(Value::Array(
+                items
+                    .into_iter()
+                    .map(|s| {
+                        let windows = s.reading.unwrap_or_default();
+                        json!({
+                            "provider": s.provider,
+                            "source": s.source,
+                            "updated_at": s.updated_at,
+                            "primary_left": windows[0].map(|l| l.left),
+                            "primary_reset": windows[0].and_then(|l| l.reset),
+                            "weekly_left": windows[1].map(|l| l.left),
+                            "weekly_reset": windows[1].and_then(|l| l.reset),
+                        })
+                    })
+                    .collect(),
+            ))
+        }
+        ["connections"] => Ok(Value::Array(
+            catalog::MONITORED
+                .iter()
+                .zip(profiles::TYPES)
+                .map(|(provider, kind)| {
+                    json!({
+                        "provider": provider,
+                        "kind": kind,
+                        "installed": executable::executable(kind).is_some(),
+                    })
+                })
+                .collect(),
+        )),
+        ["tools"] => Ok(Value::Array(
+            tools::TOOLS
+                .iter()
+                .map(|t| {
+                    json!({
+                        "provider": t.name,
+                        "bin": t.bin,
+                        "installed": tools::executable(t.bin).is_some(),
+                        "guide": t.guide,
+                        "login_args": t.args,
+                        "steps": t.steps,
+                        "check": t.check
+                    })
+                })
+                .collect(),
+        )),
+        ["signin", bin] => {
+            let tool = tools::TOOLS
+                .iter()
+                .find(|t| t.bin == *bin)
+                .ok_or("Unknown tool. See orbit-cli tools.")?;
             tool.launch()?;
-            Ok(json!({"started":true,"verified":false,"provider":tool.name,"check":tool.check}))
+            Ok(json!({"started": true, "provider": tool.name, "check": tool.check}))
         }
-        ["estimate"]=>{let mut data=Vec::new();std::io::stdin().take(8193).read_to_end(&mut data).map_err(|_|"Cannot read stdin.")?;if data.len()>8192{return Err("Input exceeds 8 KiB.")}estimate::estimate(&data)},
-        ["--version"]=>Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
-        ["profiles",kind]=>Ok(json!({"provider":kind,"profiles":profiles::list(kind)?})),
-        [action @ ("login"|"open"),kind,id]=>{profiles::launch(kind,id,*action=="login")?;Ok(json!({"started":true,"profile":id,"provider":kind}))},
-        ["models",kind@("codex"|"claude"),id]=>{
-            let (models,date)=inventory::local_list(kind,id)?;
-            Ok(json!({"source":if *kind=="codex"{"Codex cache"}else{"Claude settings"},"profile":id,"models":models,"as_of":date,"verified":false}))
-        },
-        ["open","agy",id,model]=>{
-            if !models(id)?.1.iter().any(|v|v==model){return Err("Model not listed for this profile.")}
-            let mut cmd=profiles::command("agy",id,false)?;
-            cmd.args(["--no-server","--model",model]);
-            #[cfg(windows)]{
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x10);
+        ["estimate"] => {
+            let mut data = Vec::new();
+            std::io::stdin()
+                .take(8193)
+                .read_to_end(&mut data)
+                .map_err(|_| "Cannot read stdin.")?;
+            if data.len() > 8192 {
+                return Err("Input exceeds 8 KiB.");
             }
-            cmd.spawn().map_err(|_|"Could not open the profile.")?;
-            Ok(json!({"started":true,"profile":id,"model":model}))
+            estimate::estimate(&data)
         }
-        ["models","agy",id]=>Ok(json!({"source":"agy models","profile":id,"models":models(id)?.1})),
-        ["plan",model,count]=>plan(model,count.parse().map_err(|_|"Expected a profile count.")?),
-        ["catalog","coding"]=>Ok(json!(catalog::MONITORED.iter().chain(catalog::BILLING).collect::<Vec<_>>())),
-        ["catalog","featured"]=>Ok(json!(catalog::MONITORED.iter().chain(catalog::BILLING).chain(catalog::MORE_BILLING).collect::<Vec<_>>())),
-        ["catalog","live"]=>Ok(json!(catalog::MONITORED)),
-        ["catalog"]=>Ok(Value::Array(catalog::CATALOG.iter().flat_map(|(name,tiers)|tiers.iter().map(move|tier|json!({"provider":name,"plan":tier,"monthly_usd_cents":catalog::usd(name,tier,false),"annual_usd_cents":catalog::usd(name,tier,true)}))).collect())),
-        ["subscriptions"]=>{
-            let path=local::data().ok_or("No data directory.")?.join("Orbit/subscriptions.json");
-            let value:Value=match fs::read(path){
-                Ok(data)=>serde_json::from_slice(&data).map_err(|_|"Invalid billing file.")?,
-                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(json!([])),
-                _=>return Err("Could not read billing file.")
+        ["catalog", "coding"] => Ok(json!(
+            catalog::MONITORED
+                .iter()
+                .chain(catalog::BILLING)
+                .collect::<Vec<_>>()
+        )),
+        ["catalog", "featured"] => Ok(json!(
+            catalog::MONITORED
+                .iter()
+                .chain(catalog::BILLING)
+                .chain(catalog::MORE_BILLING)
+                .collect::<Vec<_>>()
+        )),
+        ["catalog", "live"] => Ok(json!(catalog::MONITORED)),
+        ["catalog"] => Ok(Value::Array(
+            catalog::CATALOG
+                .iter()
+                .flat_map(|(name, tiers)| {
+                    tiers.iter().map(move |tier| {
+                        json!({
+                            "provider": name,
+                            "plan": tier,
+                            "monthly_usd_cents": catalog::usd(name, tier, false),
+                            "annual_usd_cents": catalog::usd(name, tier, true)
+                        })
+                    })
+                })
+                .collect(),
+        )),
+        ["subscriptions"] => {
+            let path = local::data()
+                .ok_or("No data directory.")?
+                .join("Orbit/subscriptions.json");
+            let value: Value = match fs::read(path) {
+                Ok(data) => serde_json::from_slice(&data).map_err(|_| "Invalid billing file.")?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!([])),
+                _ => return Err("Could not read billing file."),
             };
-            let rows=value["subscriptions"].as_array().ok_or("Unknown billing format.")?;
-            Ok(Value::Array(rows.iter().map(|r|json!({"provider":r["provider"],"plan":r["plan"],"cycle":r["cycle"],"status":r["status"],"currency":r["currency"],"cents":r["cents"],"models":r["models"].as_array().cloned().unwrap_or_default()})).collect()))
+            let rows = value["subscriptions"]
+                .as_array()
+                .ok_or("Unknown billing format.")?;
+            Ok(Value::Array(
+                rows.iter()
+                    .map(|r| {
+                        json!({
+                            "provider": r["provider"],
+                            "plan": r["plan"],
+                            "cycle": r["cycle"],
+                            "status": r["status"],
+                            "ends": r["ends"],
+                            "currency": r["currency"],
+                            "cents": r["cents"],
+                        })
+                    })
+                    .collect(),
+            ))
         }
-        _=>Err("Unknown command. Run orbit-cli --help.")
+        _ => Err("Unknown command. Run orbit-cli --help."),
     }
 }
+
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     match run(&args.iter().map(String::as_str).collect::<Vec<_>>()) {
+        Ok(Value::Null) => {}
         Ok(value) => println!("{value}"),
         Err(e) => {
-            eprintln!("{}", json!({"error":e}));
+            eprintln!("{}", json!({"error": e}));
             std::process::exit(1)
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn model_lines() {
-        assert_eq!(
-            inventory::parse_models("Banner\nabc\tName\r\nabc\tName\nx y\tbad"),
-            ["abc"]
-        );
-    }
-    #[test]
-    fn invalid_count() {
-        assert!(run(&["plan", "m", "0"]).is_err());
+    fn report_rejects_out_of_range_percentages() {
+        assert!(run(&["report", "Claude", "105"]).is_err());
+        assert!(run(&["report", "Claude", "-1"]).is_err());
     }
 }

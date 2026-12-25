@@ -3,7 +3,7 @@ use chrono::DateTime;
 use chrono::Utc;
 #[cfg(any(windows, test))]
 use serde_json::Value;
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     pub left: u8,
     pub reset: Option<i64>,

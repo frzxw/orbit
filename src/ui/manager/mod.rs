@@ -1,18 +1,13 @@
-#[cfg(windows)]
-mod browser_login;
 mod calendar;
 mod capacity;
 mod connections;
 mod controls;
 mod editor;
 pub(crate) mod grid;
-mod models;
 mod picker;
 use grid::Grid;
 mod preferences;
 mod profile_settings;
-#[cfg(windows)]
-mod remote_profiles;
 mod rows;
 mod summary;
 #[cfg(windows)]
@@ -50,6 +45,15 @@ impl Entry {
         }
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum SubFilter {
+    #[default]
+    All,
+    Active,
+    Trial,
+    Paused,
+    Cancelled,
+}
 #[derive(Default)]
 pub struct Manager {
     pub connections: connections::Connections,
@@ -74,7 +78,8 @@ pub struct Manager {
     search: String,
     anchor: usize,
     renewals: bool,
-    filter: Option<Status>,
+    filter: SubFilter,
+    provider_filter: Option<String>,
     currency: String,
     currency_picker: Option<picker::Picker>,
 }
@@ -111,21 +116,30 @@ impl Manager {
             ..Default::default()
         }
     }
-    pub(super) fn payment_status(&mut self, today: NaiveDate) -> Option<usize> {
+    pub(super) fn payment_status(
+        &mut self,
+        today: NaiveDate,
+    ) -> Option<Vec<super::alerts::Reminder>> {
         if !self.receipts.refresh() {
             return None;
         }
         let days = self.preferences().renewal_days();
-        let mut due = 0;
+        let mut due = Vec::new();
         for s in &mut self.store.items {
             s.paid_until = None;
             s.paid_until = self.receipts.paid_until(s, today);
             if s.status == Status::Active
-                && s.cents.is_some_and(|c| c > 0)
-                && s.renewal(today)
-                    .is_some_and(|date| (0..=days).contains(&(date - today).num_days()))
+                && (s.ends.is_some() || s.cents.is_some_and(|c| c > 0))
+                && let Some(date) = s.renewal(today)
             {
-                due += 1;
+                let days_left = (date - today).num_days();
+                if (0..=days).contains(&days_left) {
+                    due.push(super::alerts::Reminder {
+                        provider: s.provider.clone(),
+                        days_left,
+                        trial: s.ends.is_some(),
+                    });
+                }
             }
         }
         Some(due)
@@ -344,7 +358,8 @@ impl Manager {
                 self.directory = None;
             }
             self.renewals = index == 1;
-            self.filter = None;
+            self.filter = SubFilter::All;
+            self.provider_filter = None;
             self.anchor = 0;
         }
         if (cfg!(windows) || demo)
@@ -412,30 +427,69 @@ impl Manager {
                 RED,
             );
         }
+        let mut providers: Vec<String> = entries
+            .iter()
+            .map(|e| crate::catalog::canonical(&e.record.provider).to_string())
+            .collect();
+        providers.sort_unstable();
+        providers.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        if self
+            .provider_filter
+            .as_ref()
+            .is_some_and(|p| !providers.iter().any(|x| x.eq_ignore_ascii_case(p)))
+        {
+            self.provider_filter = None;
+        }
         if input(
             ui,
-            area(26. - g.x, 237. + g.top, 319. + g.x, 44.),
+            area(26. - g.x, 237. + g.top, 200. + g.x * 0.5, 44.),
             "Search",
             &mut self.search,
-            "Search provider, email or plan",
+            "Provider, email, plan…",
         ) {
             self.anchor = 0;
         }
+        let provider_label = match &self.provider_filter {
+            Some(name) => name.clone(),
+            None => "All providers".into(),
+        };
+        if button(
+            ui,
+            area(234. - g.x * 0.5, 237. + g.top, 118. + g.x * 0.5, 44.),
+            &provider_label,
+            FIELD,
+            if self.provider_filter.is_some() {
+                MINT
+            } else {
+                WHITE
+            },
+        ) {
+            self.provider_filter = match &self.provider_filter {
+                None => providers.first().cloned(),
+                Some(current) => providers
+                    .iter()
+                    .position(|x| x.eq_ignore_ascii_case(current))
+                    .and_then(|idx| providers.get(idx + 1))
+                    .cloned(),
+            };
+            self.anchor = 0;
+        }
         if !self.renewals {
-            let statuses = [
-                None,
-                Some(Status::Active),
-                Some(Status::Paused),
-                Some(Status::Cancelled),
+            let filters = [
+                SubFilter::All,
+                SubFilter::Active,
+                SubFilter::Trial,
+                SubFilter::Paused,
+                SubFilter::Cancelled,
             ];
-            let picked = statuses.iter().position(|v| *v == self.filter).unwrap_or(0);
+            let picked = filters.iter().position(|v| *v == self.filter).unwrap_or(0);
             if let Some(i) = segments(
                 ui,
                 area(360., 237. + g.top, 390. + g.x, 44.),
-                &["All", "Active", "Paused", "Cancelled"],
+                &["All", "Active", "Trial", "Paused", "Cancelled"],
                 picked,
             ) {
-                self.filter = statuses[i];
+                self.filter = filters[i];
                 self.anchor = 0;
             }
         } else {
@@ -459,11 +513,28 @@ impl Manager {
         }
         let query = self.search.trim().to_lowercase();
         entries.retain(|e| {
-            self.filter.is_none_or(|s| e.record.status == s)
-                && (query.is_empty()
-                    || format!("{} {}", e.record.name(), e.plan())
-                        .to_lowercase()
-                        .contains(&query))
+            let status_ok = match self.filter {
+                SubFilter::All => true,
+                SubFilter::Active => e.record.status == Status::Active,
+                SubFilter::Trial => e.record.ends.is_some(),
+                SubFilter::Paused => e.record.status == Status::Paused,
+                SubFilter::Cancelled => e.record.status == Status::Cancelled,
+            };
+            let provider_ok = self.provider_filter.as_deref().is_none_or(|p| {
+                crate::catalog::canonical(&e.record.provider).eq_ignore_ascii_case(p)
+            });
+            let query_ok = query.is_empty()
+                || format!(
+                    "{} {} {} {} {}",
+                    e.record.name(),
+                    e.plan(),
+                    e.record.notes,
+                    e.record.currency,
+                    if e.record.ends.is_some() { "trial" } else { "" }
+                )
+                .to_lowercase()
+                .contains(&query);
+            status_ok && provider_ok && query_ok
         });
         if self.renewals {
             entries.retain(|e| e.record.renewal(today).is_some());

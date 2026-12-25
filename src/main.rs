@@ -2,11 +2,7 @@
 #[cfg(any(windows, test))]
 mod accounts;
 mod billing;
-#[cfg(any(windows, test))]
-mod browser;
 mod catalog;
-#[cfg(windows)]
-mod cli;
 #[cfg(any(windows, test))]
 mod cooldown;
 mod data;
@@ -14,10 +10,6 @@ mod data;
 mod desktop;
 #[cfg(windows)]
 mod executable;
-#[cfg(windows)]
-mod host_session;
-#[cfg(windows)]
-mod inventory;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
@@ -27,12 +19,7 @@ mod native;
 #[cfg(windows)]
 mod profiles;
 mod providers;
-#[cfg(windows)]
-mod remote;
-#[cfg(windows)]
-mod sign_in;
-#[cfg(windows)]
-mod terminal;
+mod telemetry;
 #[cfg(windows)]
 mod tools;
 mod ui;
@@ -40,19 +27,6 @@ mod usage_cache;
 
 #[cfg(windows)]
 fn main() {
-    if std::env::args().any(|a| a == "--check-cli") {
-        for (i, name) in providers::names(false).iter().enumerate() {
-            let Some((provider, _)) = name.split_once(' ') else {
-                continue;
-            };
-            println!(
-                "Profile {} {provider} {}",
-                i + 1,
-                crate::cli::open(i, true).err().unwrap_or("Ready")
-            );
-        }
-        return;
-    }
     if std::env::args().any(|a| a == "--check") {
         let (tx, rx) = std::sync::mpsc::channel();
         providers::refresh_native(tx, None, None);

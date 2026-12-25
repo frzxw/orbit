@@ -76,15 +76,22 @@ impl Manager {
             }
             if let Some(date) = s.renewal(today) {
                 let days = (date - today).num_days();
+                let formatted = if s.ends.is_some() {
+                    if days == 0 {
+                        "Ends today".into()
+                    } else {
+                        format!("Ends {}", date.format("%d %b"))
+                    }
+                } else if days == 0 {
+                    "Today".into()
+                } else {
+                    date.format("%d %b %Y").to_string()
+                };
                 text(
                     &p,
                     g.renewal(),
                     y,
-                    if days == 0 {
-                        "Today".into()
-                    } else {
-                        date.format("%d %b %Y").to_string()
-                    },
+                    formatted,
                     13.,
                     if days < 7 { GOLD } else { WHITE },
                 );
@@ -93,7 +100,9 @@ impl Manager {
                     &p,
                     g.renewal(),
                     y,
-                    if s.status == Status::Active {
+                    if s.ends.is_some_and(|e| e < today) {
+                        "Ended"
+                    } else if s.status == Status::Active {
                         "Set date"
                     } else {
                         "—"
@@ -106,13 +115,21 @@ impl Manager {
                 &p,
                 g.status(),
                 y,
-                if s.paid_until.is_some() {
+                if s.ends.is_some_and(|e| e < today) {
+                    "Ended".into()
+                } else if s.ends.is_some() && s.status == Status::Active {
+                    "Trial".into()
+                } else if s.paid_until.is_some() {
                     "Paid".into()
                 } else {
                     format!("{:?}", s.status)
                 },
                 13.,
-                if s.status == Status::Active {
+                if s.ends.is_some_and(|e| e < today) {
+                    GRAY
+                } else if s.ends.is_some() && s.status == Status::Active {
+                    GOLD
+                } else if s.status == Status::Active {
                     MINT
                 } else {
                     GRAY

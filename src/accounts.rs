@@ -81,7 +81,7 @@ fn validate(all: &[Value], slot: usize, candidate: &Value) -> Result<()> {
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use crate::{host_session, native, providers};
+    use crate::{native, providers};
     use std::{
         fs,
         os::windows::fs::OpenOptionsExt,
@@ -116,14 +116,21 @@ mod windows {
                         .join(".credentials.json"),
                 )?;
                 let oauth = &auth["claudeAiOauth"];
-                if oauth["expiresAt"].as_i64().unwrap_or_default()
-                    <= chrono::Utc::now().timestamp_millis()
-                {
+                let refresh = oauth["refreshToken"].as_str().filter(|s| !s.is_empty());
+                let expires_at = oauth["expiresAt"].as_i64().unwrap_or_default();
+                let expired = expires_at <= chrono::Utc::now().timestamp_millis();
+                if expired && refresh.is_none() {
                     return Err("Open Claude Code and sign in again.");
                 }
-                Ok(
-                    json!({"email":config["oauthAccount"]["emailAddress"],"access":oauth["accessToken"]}),
-                )
+                let mut record = json!({
+                    "email": config["oauthAccount"]["emailAddress"],
+                    "access": oauth["accessToken"],
+                    "expires_at": expires_at,
+                });
+                if let Some(token) = refresh {
+                    record["refresh"] = json!(token);
+                }
+                Ok(record)
             }
             "Antigravity" => {
                 let home = named.unwrap_or(home);
@@ -149,10 +156,8 @@ mod windows {
     // The provider CLI owns refresh and rotation. Reuse its latest file only
     // if both the account and the saved workspace still match.
     pub fn current_session(expected: &Value) -> Option<Value> {
-        if let Some(host) = host_session::linked(expected).ok()? {
-            let actual = host_session::identity(&host).ok()?;
-            host_session::verify(expected, &actual).ok()?;
-            return Some(expected.clone());
+        if expected.get("remote").is_some() {
+            return None;
         }
         let provider = expected["provider"].as_str()?;
         let folder = expected["home"].as_str().unwrap_or_default();
@@ -163,14 +168,100 @@ mod windows {
             .then_some(candidate)
     }
 
+    // Persist refreshed Claude OAuth tokens to both the source CLI file (when
+    // identity still matches) and profiles.dpapi so single-use refresh tokens
+    // stay synchronized without forcing a new browser sign-in.
+    pub fn update_claude_tokens(
+        expected: &Value,
+        access: &str,
+        refresh: Option<&str>,
+        expires_at: i64,
+    ) {
+        let Some(email) = expected["email"].as_str() else {
+            return;
+        };
+        if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+            let folder = expected["home"].as_str().unwrap_or_default();
+            let named = if folder.is_empty() || folder == "default" {
+                Ok(None)
+            } else {
+                crate::profiles::folder("claude", folder)
+            };
+            if let Ok(named) = named {
+                let config_path = named.as_ref().unwrap_or(&home).join(".claude.json");
+                let creds_path = named
+                    .unwrap_or_else(|| home.join(".claude"))
+                    .join(".credentials.json");
+                if let Ok(config) = read(&config_path)
+                    && config["oauthAccount"]["emailAddress"]
+                        .as_str()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(email))
+                    && let Ok(mut auth) = read(&creds_path)
+                    && let Some(oauth) =
+                        auth.get_mut("claudeAiOauth").and_then(Value::as_object_mut)
+                {
+                    oauth.insert("accessToken".into(), json!(access));
+                    oauth.insert("expiresAt".into(), json!(expires_at));
+                    if let Some(token) = refresh.filter(|s| !s.is_empty()) {
+                        oauth.insert("refreshToken".into(), json!(token));
+                    }
+                    if let Ok(bytes) = serde_json::to_vec(&auth) {
+                        let tmp = creds_path.with_extension("json.tmp");
+                        if fs::write(&tmp, bytes).is_ok() {
+                            let _ = fs::rename(&tmp, &creds_path);
+                        }
+                    }
+                }
+            }
+        }
+        let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
+            return;
+        };
+        let dir = local.join("QuotaIsland");
+        let path = dir.join("profiles.dpapi");
+        let Ok(_lock) = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .share_mode(0)
+            .open(dir.join("profiles.dpapi.lock"))
+        else {
+            return;
+        };
+        let Some(mut all) = native::profiles() else {
+            return;
+        };
+        let mut updated = false;
+        for item in &mut all {
+            if item["provider"] == "Claude"
+                && item.get("remote").is_none()
+                && item["email"]
+                    .as_str()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(email))
+            {
+                item["access"] = json!(access);
+                item["expires_at"] = json!(expires_at);
+                if let Some(token) = refresh.filter(|s| !s.is_empty()) {
+                    item["refresh"] = json!(token);
+                }
+                updated = true;
+            }
+        }
+        if updated && let Ok(encrypted) = native::encrypt(&all) {
+            let tmp = dir.join("profiles.dpapi.new");
+            if fs::write(&tmp, encrypted).is_ok() {
+                let _ = fs::rename(&tmp, &path);
+            }
+        }
+    }
+
     pub fn change(
         slot: usize,
         provider: &str,
         folder: &str,
         unlink: bool,
         expected: &str,
-        reviewed: Option<crate::sign_in::Identity>,
-        remote: Option<&crate::remote::Profile>,
+        reviewed: Option<(String, Option<String>)>,
     ) -> Result<providers::Update> {
         let dir =
             PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Windows storage unavailable.")?)
@@ -200,17 +291,14 @@ mod windows {
             all.remove(slot);
             (slot, Err("Not linked"), None)
         } else {
-            let mut candidate = match remote {
-                Some(host) => host_session::identity(host)?,
-                None => session(provider, folder)?,
-            };
+            let mut candidate = session(provider, folder)?;
             let (email, workspace) = reviewed.ok_or("Check the session before linking.")?;
             if candidate["email"] != email || candidate["account"].as_str() != workspace.as_deref()
             {
                 return Err("Session changed. Go back and check the account again.");
             }
             candidate["provider"] = json!(provider);
-            if remote.is_none() && provider != "Codex" {
+            if provider != "Codex" {
                 candidate["home"] = json!(folder);
             }
             validate(&all, slot, &candidate)?;
@@ -248,7 +336,7 @@ mod windows {
     }
 }
 #[cfg(windows)]
-pub use windows::{change, current_session, session};
+pub use windows::{change, current_session, session, update_claude_tokens};
 
 #[cfg(test)]
 mod tests {

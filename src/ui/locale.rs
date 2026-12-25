@@ -586,6 +586,13 @@ pub fn tr(s: &str) -> Cow<'_, str> {
         "Workspace or renewal details"=>"Detail ruang kerja atau perpanjangan",
         "YYYY-MM-DD"=>"TTTT-BB-HH",
         "Yearly"=>"Tahunan",
+        "End date (trial)"=>"Tanggal berakhir (trial)",
+        "End date must be on or after the start date."=>"Tanggal berakhir harus pada atau setelah tanggal mulai.",
+        "Ends today"=>"Berakhir hari ini",
+        "Ended"=>"Berakhir",
+        "Trial"=>"Trial",
+        "Trial ending"=>"Trial berakhir",
+        "Renewal reminder"=>"Pengingat perpanjangan",
         "‹ Settings"=>"‹ Pengaturan",
         _=>return dynamic(s),
     }.into()

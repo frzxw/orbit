@@ -74,32 +74,180 @@ pub fn usage(provider: &str, profile: &Value) -> Result<Value, &'static str> {
     if crate::cooldown::remaining(&name) > 0 {
         return Err("Rate limited");
     }
+    if provider == "Claude" {
+        return claude_usage(profile, &name);
+    }
     let access = profile["access"].as_str().ok_or("Sign in required")?;
-    let (host, path, extra) = if provider == "Claude" {
-        (
-            w!("api.anthropic.com"),
-            w!("/api/oauth/usage"),
-            "anthropic-beta: oauth-2025-04-20".to_string(),
-        )
-    } else {
-        let id = profile["account"].as_str().ok_or("No account ID")?;
-        if id.contains(['\r', '\n']) {
-            return Err("Invalid profile");
-        }
-        (
-            w!("chatgpt.com"),
-            w!("/backend-api/wham/usage"),
-            format!("ChatGPT-Account-Id: {id}"),
-        )
-    };
+    let id = profile["account"].as_str().ok_or("No account ID")?;
+    if id.contains(['\r', '\n']) {
+        return Err("Invalid profile");
+    }
     if access.contains(['\r', '\n']) {
         return Err("Invalid session");
     }
-    let headers: Vec<u16> =
-        format!("Authorization: Bearer {access}\r\n{extra}\r\nAccept: application/json\r\n")
-            .encode_utf16()
-            .collect();
-    serde_json::from_slice(&get(host, path, &headers, Some(&name))?).map_err(|_| "Invalid response")
+    let headers: Vec<u16> = format!(
+        "Authorization: Bearer {access}\r\nChatGPT-Account-Id: {id}\r\nAccept: application/json\r\n"
+    )
+    .encode_utf16()
+    .collect();
+    serde_json::from_slice(&get(
+        w!("chatgpt.com"),
+        w!("/backend-api/wham/usage"),
+        &headers,
+        Some(&name),
+    )?)
+    .map_err(|_| "Invalid response")
+}
+
+fn claude_request(access: &str, name: &str) -> Result<Value, &'static str> {
+    if access.contains(['\r', '\n']) {
+        return Err("Invalid session");
+    }
+    let headers: Vec<u16> = format!(
+        "Authorization: Bearer {access}\r\nanthropic-beta: oauth-2025-04-20\r\nAccept: application/json\r\n"
+    )
+    .encode_utf16()
+    .collect();
+    serde_json::from_slice(&get(
+        w!("api.anthropic.com"),
+        w!("/api/oauth/usage"),
+        &headers,
+        Some(name),
+    )?)
+    .map_err(|_| "Invalid response")
+}
+
+fn claude_usage(profile: &Value, name: &str) -> Result<Value, &'static str> {
+    let refresh = profile["refresh"].as_str().filter(|s| !s.is_empty());
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let expiring = profile["expires_at"]
+        .as_i64()
+        .is_some_and(|exp| exp <= now_ms + 60_000);
+    if !expiring && let Some(access) = profile["access"].as_str().filter(|s| !s.is_empty()) {
+        match claude_request(access, name) {
+            Ok(data) => return Ok(data),
+            Err("Sign in required") if refresh.is_some() => {}
+            Err(err) => return Err(err),
+        }
+    }
+    let token = refresh.ok_or("Sign in required")?;
+    let (access, next_refresh, expires_at) = refresh_claude(token)?;
+    crate::accounts::update_claude_tokens(profile, &access, next_refresh.as_deref(), expires_at);
+    claude_request(&access, name)
+}
+
+fn refresh_claude(refresh_token: &str) -> Result<(String, Option<String>, i64), &'static str> {
+    const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+    let body = serde_json::json!({
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": CLIENT_ID,
+    });
+    let payload = serde_json::to_vec(&body).map_err(|_| "Invalid session")?;
+    let bytes = post_json(w!("platform.claude.com"), w!("/v1/oauth/token"), &payload)?;
+    let parsed: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid response")?;
+    let access = parsed["access_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("Sign in required")?
+        .to_string();
+    let next_refresh = parsed["refresh_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let expires_in = parsed["expires_in"].as_i64().unwrap_or(28800).max(60);
+    let expires_at = chrono::Utc::now().timestamp_millis() + expires_in * 1000;
+    Ok((access, next_refresh, expires_at))
+}
+
+fn post_json(host: *const u16, path: *const u16, body: &[u8]) -> Result<Vec<u8>, &'static str> {
+    const FAIL: &str = "Unable to refresh";
+    let headers: Vec<u16> = "Content-Type: application/json\r\nAccept: application/json\r\n"
+        .encode_utf16()
+        .collect();
+    // SAFETY: all WinHTTP calls are synchronous and buffers live through the call.
+    unsafe {
+        let session = Handle::new(WinHttpOpen(
+            w!("Orbit"),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            null(),
+            null(),
+            0,
+        ))?;
+        WinHttpSetTimeouts(session.0, 5000, 6000, 8000, 8000);
+        let connection = Handle::new(WinHttpConnect(session.0, host, 443, 0))?;
+        let req = Handle::new(WinHttpOpenRequest(
+            connection.0,
+            w!("POST"),
+            path,
+            null(),
+            null(),
+            null(),
+            WINHTTP_FLAG_SECURE,
+        ))?;
+        let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        let len = u32::try_from(body.len()).map_err(|_| "Invalid session")?;
+        if WinHttpSetOption(
+            req.0,
+            WINHTTP_OPTION_REDIRECT_POLICY,
+            (&raw const policy).cast(),
+            4,
+        ) == 0
+            || WinHttpSendRequest(
+                req.0,
+                headers.as_ptr(),
+                headers.len() as u32,
+                body.as_ptr().cast_mut().cast(),
+                len,
+                len,
+                0,
+            ) == 0
+            || WinHttpReceiveResponse(req.0, null_mut()) == 0
+        {
+            return Err(FAIL);
+        }
+        let mut status = 0u32;
+        let mut size = 4;
+        if WinHttpQueryHeaders(
+            req.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            null(),
+            (&raw mut status).cast(),
+            &mut size,
+            null_mut(),
+        ) == 0
+        {
+            return Err(FAIL);
+        }
+        match status {
+            200 => {}
+            400 | 401 | 403 => return Err("Sign in required"),
+            429 => return Err("Rate limited"),
+            _ => return Err(FAIL),
+        }
+        let mut result = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            let mut count = 0;
+            if WinHttpReadData(
+                req.0,
+                chunk.as_mut_ptr().cast(),
+                chunk.len() as u32,
+                &mut count,
+            ) == 0
+            {
+                return Err(FAIL);
+            }
+            if count == 0 {
+                break;
+            }
+            result.extend_from_slice(&chunk[..count as usize]);
+            if result.len() > 256 * 1024 {
+                return Err("Unexpected response");
+            }
+        }
+        Ok(result)
+    }
 }
 
 pub fn exchange_rates() -> Result<String, &'static str> {

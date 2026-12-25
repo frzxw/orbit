@@ -114,7 +114,7 @@ impl Surface {
         pixels.fill([0; 4]);
         BufferMutRef::new(pixels, w, h)
     }
-    fn present(&self, hwnd: HWND, size: SIZE, dock: f32, center: Vec2, edge: Vec2) {
+    fn present(&self, hwnd: HWND, size: SIZE, dock: f32, center: Vec2, edge: Vec2, left: bool) {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
@@ -123,12 +123,13 @@ impl Surface {
         };
         // SAFETY: all pointers refer to live values throughout the synchronous copy.
         unsafe {
+            let docked_x = if left {
+                edge.x
+            } else {
+                edge.x - size.cx as f32
+            };
             let dst = POINT {
-                x: egui::lerp(
-                    center.x - size.cx as f32 * 0.5..=edge.x - size.cx as f32,
-                    dock,
-                )
-                .round() as i32,
+                x: egui::lerp(center.x - size.cx as f32 * 0.5..=docked_x, dock).round() as i32,
                 y: (egui::lerp(center.y..=edge.y, dock) - size.cy as f32 * 0.5).round() as i32,
             };
             UpdateLayeredWindow(
@@ -362,8 +363,14 @@ pub fn run() {
                 }
             }
             if !app.managing {
-                app.rail_position =
-                    egui::vec2(origin.x + available.x - rail.center.x, rail.center.y) / scale;
+                let gap = if rail.left {
+                    (rail.center.x - origin.x).max(0.)
+                } else {
+                    (origin.x + available.x - rail.center.x).max(0.)
+                };
+                app.rail_position = egui::vec2(gap, rail.center.y) / scale;
+                app.rail_left = rail.left;
+                app.rail_grab = rail.drag.is_some();
             }
             let bounds = (
                 screen,
@@ -603,6 +610,7 @@ pub fn run() {
                         manager,
                         widget,
                         app.rail_position.x,
+                        rail.left,
                     );
                     size.cx = (frame.size.x.round() as i32).min(surface.size.cx);
                     size.cy = (frame.size.y.round() as i32).min(surface.size.cy);
@@ -631,6 +639,7 @@ pub fn run() {
                         dock,
                         origin + position + window * 0.5,
                         rail.center,
+                        rail.left,
                     );
                 }
                 for command in out.platform_output.commands {
@@ -744,12 +753,15 @@ pub fn run() {
             {
                 let mut r = RECT::default();
                 GetWindowRect(hwnd, &mut r);
-                let y = r.top as f32 + point.y;
-                if let Some((start, center)) = rail.drag {
+                let cursor = egui::vec2(r.left as f32 + point.x, r.top as f32 + point.y);
+                if let Some(drag) = rail.drag {
                     let up = message.message == WM_LBUTTONUP;
-                    rail.moved |= (y - start).abs() > 4. * scale;
+                    rail.moved |= (cursor - drag.start).length() > 4. * scale;
+                    if rail.moved {
+                        rail.drag_to(cursor, origin, available, visible);
+                    }
                     if up {
-                        rail.drag = None;
+                        rail.end_drag(origin, available, rail.moved);
                         ReleaseCapture();
                     }
                     grab.show(!up);
@@ -757,7 +769,6 @@ pub fn run() {
                         if up && compact {
                             automatic.manual_collapse();
                         }
-                        rail.move_to(center + y - start, origin.y, available.y, up);
                         next = Instant::now();
                         input.events.clear();
                         continue;
@@ -775,9 +786,9 @@ pub fn run() {
                     grab.show(message.message == WM_LBUTTONDOWN);
                     if message.message == WM_LBUTTONDOWN {
                         SetCapture(hwnd);
-                        rail.drag = Some((y, rail.center.y));
-                        rail.moved = false;
+                        rail.begin_drag(cursor, visible.x);
                         input.events.push(Event::PointerGone);
+                        next = Instant::now();
                         continue;
                     }
                 }

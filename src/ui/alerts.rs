@@ -7,6 +7,13 @@ use std::collections::HashMap;
 pub struct Notification {
     pub title: &'static str,
     pub body: String,
+    pub provider: Option<String>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reminder {
+    pub provider: String,
+    pub days_left: i64,
+    pub trial: bool,
 }
 impl Notification {
     #[cfg(windows)]
@@ -14,6 +21,7 @@ impl Notification {
         Self {
             title: "Test notification",
             body: "Orbit desktop notifications are working.".into(),
+            provider: None,
         }
     }
 }
@@ -22,6 +30,7 @@ pub struct Alerts {
     last: HashMap<String, Limits>,
     pending: Vec<Notification>,
     issues: std::collections::HashSet<String>,
+    waste_notified: HashMap<String, i64>,
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     history: Option<std::path::PathBuf>,
     renewal_pending: bool,
@@ -77,6 +86,7 @@ impl Alerts {
                         "Open Orbit to review this account."
                     }
                 ),
+                provider: Some(provider.to_string()),
             });
         }
     }
@@ -123,29 +133,64 @@ impl Alerts {
             self.pending.push(Notification {
                 title,
                 body: format!("{provider} #{}  ·  {period}  ·  {left}", account + 1),
+                provider: Some(provider.to_string()),
             });
         }
     }
-    pub fn reminders(&mut self, today: chrono::NaiveDate, count: usize, days: i64) {
-        if count == 0 || self.last_renewal == Some(today) {
+    pub fn waste(&mut self, name: &str, account: usize, left: u8, mins: i64, reset_at: i64) {
+        if self.waste_notified.get(name) == Some(&reset_at) {
+            return;
+        }
+        self.waste_notified.insert(name.to_owned(), reset_at);
+        let provider = name.split_whitespace().next().unwrap_or("AI");
+        let body = if super::locale::id() {
+            format!(
+                "{provider} #{} · Sisa {left}% akan reset dalam {mins} mnt",
+                account + 1
+            )
+        } else {
+            format!(
+                "{provider} #{} · {left}% unused resets in {mins}m",
+                account + 1
+            )
+        };
+        self.pending.push(Notification {
+            title: "Unused quota",
+            body,
+            provider: Some(provider.to_string()),
+        });
+    }
+    pub fn reminders(&mut self, today: chrono::NaiveDate, due: &[Reminder]) {
+        if due.is_empty() || self.last_renewal == Some(today) {
             return;
         }
         self.last_renewal = Some(today);
         self.renewal_pending = true;
-        self.pending.push(Notification {
-            title: "Renewals",
-            body: match (super::locale::id(), days) {
-                (true, 0) => format!("{count} langganan diperpanjang hari ini."),
-                (false, 0) => format!("Subscriptions renewing today: {count}"),
-                (true, _) => {
-                    format!("{count} perpanjangan dalam {days} hari ke depan, termasuk hari ini.")
-                }
-                _ => format!(
-                    "Renewals due today or within {days} day{}: {count}",
-                    if days == 1 { "" } else { "s" }
-                ),
-            },
-        });
+        for item in due {
+            let provider = crate::catalog::canonical(&item.provider);
+            let title = if item.trial {
+                "Trial ending"
+            } else {
+                "Renewal reminder"
+            };
+            let body = match (super::locale::id(), item.trial, item.days_left) {
+                (true, true, 0) => format!("{provider} · Masa trial berakhir hari ini."),
+                (true, true, d) => format!("{provider} · Masa trial berakhir dalam {d} hari."),
+                (true, false, 0) => format!("{provider} · Diperpanjang hari ini."),
+                (true, false, d) => format!("{provider} · Diperpanjang dalam {d} hari."),
+                (false, true, 0) => format!("{provider} · Trial ends today."),
+                (false, true, 1) => format!("{provider} · Trial ends in 1 day."),
+                (false, true, d) => format!("{provider} · Trial ends in {d} days."),
+                (false, false, 0) => format!("{provider} · Renews today."),
+                (false, false, 1) => format!("{provider} · Renews in 1 day."),
+                (false, false, d) => format!("{provider} · Renews in {d} days."),
+            };
+            self.pending.push(Notification {
+                title,
+                body,
+                provider: Some(provider.to_string()),
+            });
+        }
     }
     #[cfg(any(windows, test))]
     pub fn accepted(&mut self) {
@@ -170,10 +215,19 @@ impl Alerts {
         if self.pending.is_empty() {
             return None;
         }
-        let events = std::mem::take(&mut self.pending);
-        if events.len() == 1 {
-            return events.into_iter().next();
+        if self.pending.len() == 1 {
+            return self.pending.pop();
         }
+        let same_provider = self.pending[0].provider.as_deref().filter(|p| {
+            self.pending
+                .iter()
+                .all(|n| n.provider.as_deref() == Some(*p))
+        });
+        if same_provider.is_none() && self.pending.len() <= 3 {
+            return Some(self.pending.remove(0));
+        }
+        let provider = same_provider.map(str::to_owned);
+        let events = std::mem::take(&mut self.pending);
         let mut body = events
             .iter()
             .map(|n| format!("{} · {}", super::locale::tr(n.title), n.body))
@@ -190,6 +244,7 @@ impl Alerts {
         Some(Notification {
             title: "Account updates",
             body,
+            provider,
         })
     }
 }
@@ -205,8 +260,15 @@ mod tests {
             ..Default::default()
         };
         let today = chrono::Local::now().date_naive();
-        alerts.reminders(today, 1, 0);
-        assert!(alerts.take().is_some());
+        let due = [Reminder {
+            provider: "Claude".into(),
+            days_left: 0,
+            trial: true,
+        }];
+        alerts.reminders(today, &due);
+        let notice = alerts.take().unwrap();
+        assert_eq!(notice.provider.as_deref(), Some("Claude"));
+        assert_eq!(notice.title, "Trial ending");
         assert!(!path.exists());
         alerts.accepted();
         let mut restarted = Alerts {
@@ -214,9 +276,9 @@ mod tests {
             ..Default::default()
         };
         std::fs::remove_file(path).unwrap();
-        restarted.reminders(today, 1, 0);
+        restarted.reminders(today, &due);
         assert!(!restarted.has_pending());
-        restarted.reminders(today.succ_opt().unwrap(), 1, 0);
+        restarted.reminders(today.succ_opt().unwrap(), &due);
         assert!(restarted.has_pending());
     }
     #[test]
@@ -307,9 +369,24 @@ mod tests {
         a.observe(name, 0, read(0, 20), 16, 0, 0);
         assert!(a.take().is_none());
         let day = chrono::NaiveDate::default();
-        a.reminders(day, 2, 1);
-        assert!(a.take().is_some());
-        a.reminders(day, 2, 1);
+        let due = [
+            Reminder {
+                provider: "Claude".into(),
+                days_left: 1,
+                trial: false,
+            },
+            Reminder {
+                provider: "ChatGPT".into(),
+                days_left: 0,
+                trial: true,
+            },
+        ];
+        a.reminders(day, &due);
+        let first = a.take().unwrap();
+        let second = a.take().unwrap();
+        assert_eq!(first.provider.as_deref(), Some("Claude"));
+        assert_eq!(second.provider.as_deref(), Some("ChatGPT"));
+        a.reminders(day, &due);
         assert!(a.take().is_none());
     }
 }

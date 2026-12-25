@@ -5,7 +5,7 @@ macro_rules! icon {
     };
 }
 pub(super) const MARKS: &[(&str, &[u8])] = &[
-    ("Codex", icon!("codex")),
+    ("Codex", icon!("openai")),
     ("Claude", icon!("claude-color")),
     ("Antigravity", icon!("antigravity-color")),
     ("ChatGPT", icon!("openai")),
@@ -71,3 +71,11 @@ pub(super) const MARKS: &[(&str, &[u8])] = &[
     ("Kilo Code", icon!("kilocode")),
     ("Canva", icon!("canva")),
 ];
+
+pub(crate) fn bytes(provider: &str) -> Option<(&'static str, &'static [u8])> {
+    let provider = crate::catalog::canonical(provider.trim());
+    MARKS
+        .iter()
+        .copied()
+        .find(|(key, _)| key.eq_ignore_ascii_case(provider))
+}

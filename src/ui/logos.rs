@@ -1,4 +1,3 @@
-use super::marks::MARKS;
 use egui::*;
 use std::{cell::RefCell, collections::HashMap};
 
@@ -53,8 +52,7 @@ impl Logos {
             .filter(|(_, s)| s.contains('@'))
             .map_or(name, |(s, _)| s)
             .trim();
-        let provider = crate::catalog::canonical(provider);
-        if let Some(&(key, bytes)) = MARKS.iter().find(|(k, _)| k.eq_ignore_ascii_case(provider)) {
+        if let Some((key, bytes)) = super::marks::bytes(provider) {
             let mut cache = self.providers.borrow_mut();
             let handle = cache
                 .entry(key)
@@ -78,7 +76,7 @@ impl Logos {
 }
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::marks::MARKS;
     #[test]
     fn every_catalog_provider_has_one_decodable_mark() {
         for (name, _) in crate::catalog::CATALOG {
