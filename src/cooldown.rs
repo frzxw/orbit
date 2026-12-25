@@ -31,7 +31,6 @@ pub fn remaining(name: &str) -> u64 {
         .map(|until| until.saturating_sub(Utc::now().timestamp()).max(0) as u64)
         .unwrap_or(0)
 }
-#[cfg(windows)]
 pub fn record(name: &str, header: &str) {
     if let Some(file) = path(name)
         && let Some(parent) = file.parent()

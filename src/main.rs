@@ -1,22 +1,20 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-#[cfg(any(windows, test))]
 mod accounts;
 mod billing;
 mod catalog;
-#[cfg(any(windows, test))]
 mod cooldown;
 mod data;
 #[cfg(windows)]
 mod desktop;
-#[cfg(windows)]
 mod executable;
+mod http;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
 mod layout;
 mod local;
 #[cfg(windows)]
 mod native;
-#[cfg(windows)]
+mod oauth;
 #[allow(dead_code)]
 mod profiles;
 mod providers;

@@ -1,7 +1,4 @@
-#[cfg(any(windows, test))]
-use chrono::DateTime;
-use chrono::Utc;
-#[cfg(any(windows, test))]
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
@@ -12,7 +9,6 @@ pub struct Limit {
 pub type Limits = [Option<Limit>; 2];
 pub type Reading = Result<Limits, &'static str>;
 
-#[cfg(any(windows, test))]
 pub fn window(v: &Value) -> Option<Limit> {
     let used = v["usedPercent"]
         .as_f64()

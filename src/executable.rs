@@ -1,7 +1,7 @@
 use std::{env, path::PathBuf};
 pub fn executable(bin: &str) -> Option<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(home) = env::var_os("USERPROFILE") {
+    if let Some(home) = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")) {
         dirs.push(PathBuf::from(home).join(".local/bin"));
     }
     if let Some(local) = env::var_os("LOCALAPPDATA") {
