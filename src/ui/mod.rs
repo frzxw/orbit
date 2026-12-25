@@ -171,48 +171,57 @@ impl Island {
             }
             // Event-driven local telemetry updates before falling back to HTTP.
             let instant_now = Instant::now();
-            for snap in self.telemetry.poll_live(now) {
-                if let Some(pair) = snap.reading {
-                    let prefix = format!("{} ", snap.provider);
-                    for (i, name) in self.names.iter().enumerate() {
-                        if name.starts_with(&prefix) && self.rows[i] != Ok(pair) {
-                            self.rows[i] = Ok(pair);
-                            self.live[i] = true;
-                            self.polls[i].live_at = Some(instant_now);
-                            self.polls[i].track_reset(pair);
-                            self.telemetry.record(i, now, pair);
-                            if !self.passive && self.manager.preferences().alerts < 2 {
-                                let prefs = self.manager.preferences();
-                                self.alerts.observe(
-                                    name,
-                                    i,
-                                    pair,
-                                    now,
-                                    prefs.quota_events,
-                                    prefs.low_percent(),
-                                );
-                            }
-                            changed = true;
+            let mut snapshots = self.telemetry.poll_live(now);
+            if let Some(codex) = self.telemetry.poll_codex(now) {
+                snapshots.push(codex);
+            }
+            for snap in snapshots {
+                let Some(incoming) = snap.reading else {
+                    continue;
+                };
+                let prefix = format!("{} ", snap.provider);
+                let matching: Vec<usize> = self
+                    .names
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, name)| {
+                        if let Some(email) = snap.email.as_deref() {
+                            name.eq_ignore_ascii_case(&format!("{} {email}", snap.provider))
+                        } else {
+                            name.starts_with(&prefix)
+                        }
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                // Without an explicit email in the snapshot, only update when unambiguous.
+                if snap.email.is_none() && matching.len() != 1 {
+                    continue;
+                }
+                for i in matching {
+                    // Reject cached telemetry that is not newer than the accepted reading.
+                    if snap.updated_at <= self.polls[i].samples[0] {
+                        continue;
+                    }
+                    // Preserve any active window omitted by a partial telemetry report.
+                    let mut merged = self.rows[i].unwrap_or_default();
+                    for k in 0..2 {
+                        if incoming[k].is_some() {
+                            merged[k] = incoming[k];
                         }
                     }
-                }
-            }
-            if let Some(snap) = self.telemetry.poll_codex(now)
-                && let Some(pair) = snap.reading
-            {
-                for (i, name) in self.names.iter().enumerate() {
-                    if name.starts_with("Codex ") && self.rows[i] != Ok(pair) {
-                        self.rows[i] = Ok(pair);
+                    if self.rows[i] != Ok(merged) {
+                        self.rows[i] = Ok(merged);
                         self.live[i] = true;
                         self.polls[i].live_at = Some(instant_now);
-                        self.polls[i].track_reset(pair);
-                        self.telemetry.record(i, now, pair);
+                        self.polls[i].samples[0] = snap.updated_at;
+                        self.polls[i].track_reset(merged);
+                        self.telemetry.record(i, now, merged);
                         if !self.passive && self.manager.preferences().alerts < 2 {
                             let prefs = self.manager.preferences();
                             self.alerts.observe(
-                                name,
+                                &self.names[i],
                                 i,
-                                pair,
+                                merged,
                                 now,
                                 prefs.quota_events,
                                 prefs.low_percent(),
