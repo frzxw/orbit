@@ -50,6 +50,8 @@ pub struct Island {
     pub(crate) rail_position: Vec2,
     pub(crate) rail_left: bool,
     pub(crate) rail_grab: bool,
+    /// The pill floats near the edge; the window must stay against the edge to draw the link.
+    pub(crate) rail_bridged: bool,
     logos: logos::Logos,
     telemetry: crate::telemetry::Telemetry,
     rows: Vec<Reading>,
@@ -100,6 +102,7 @@ impl Island {
             rail_position: Vec2::ZERO,
             rail_left: false,
             rail_grab: false,
+            rail_bridged: false,
             logos: logos::Logos::new(ctx),
             telemetry: crate::telemetry::Telemetry::default(),
             rows: vec![Err("Loading…"); n],

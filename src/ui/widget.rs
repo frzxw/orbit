@@ -27,12 +27,14 @@ impl Island {
             ui.ctx()
                 .animate_bool_with_time(Id::new("rail-grab"), self.rail_grab, 0.14)
         };
+        let splash = self.motion.splash(ui.ctx(), self.rail_position.x);
+        self.rail_bridged = notch::bridged(t, self.rail_position.x);
         let rect = notch::paint(
             &p,
             t,
             count.max(1),
             self.rail_position.x,
-            stretch,
+            vec2(splash, stretch),
             self.rail_left,
             grab,
         );
@@ -95,7 +97,9 @@ impl Island {
             } else {
                 y
             };
-            let center = pos2(rect.left() + 21. + 16. * t, y);
+            // The collapsed pill is mirrored: the meter faces the screen edge.
+            let shift = if self.rail_left { 6. * (1. - t) } else { 0. };
+            let center = pos2(rect.left() + 21. + shift + 16. * t, y);
             if reveal > 0. {
                 self.row(ui, &text, i, y, pos > 0);
             }
@@ -129,7 +133,8 @@ impl Island {
                 }
             }
             let remaining = pair.iter().flatten().map(|q| q.left).min();
-            let track = Rect::from_center_size(center + vec2(17., 0.), vec2(2.5, 17.));
+            let side = if self.rail_left { -17. } else { 17. };
+            let track = Rect::from_center_size(center + vec2(side, 0.), vec2(2.5, 17.));
             mini.rect_filled(track, 2, Color32::from_gray(57));
             if let Some(left) = remaining
                 && let v = self.quota.mode.percent(left)
