@@ -353,8 +353,7 @@ impl Island {
             let desc = if detail {
                 v.map(|l| period(l.minutes, k))
             } else {
-                v.and_then(|l| l.reset)
-                    .map(|s| countdown(s.saturating_sub(Utc::now().timestamp())))
+                v.and_then(|l| resets_in(&l, Utc::now().timestamp()))
             };
             label(
                 p,
