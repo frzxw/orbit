@@ -125,7 +125,7 @@ Choose **Accounts → Add account**, pick a provider, then a method. Orbit uses 
 | OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs, Mistral Vibe, Factory, ClinePass, Kilo Pass, Ollama Cloud | API key | Several |
 | Amp, Muse Code | Provider CLI | One per user |
 
-Orbit does not copy or refresh CLI tokens. It reads them when it checks quota and sends each one only to its own provider. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS. Unlinking leaves the CLI signed in. When a session expires, open the account and choose **Sign in again**.
+Orbit does not copy or refresh CLI tokens itself. It reads them when it checks quota and sends each one only to its own provider. For the separate Codex and Claude logins it created, it starts the provider's CLI in the background to renew a token that is running out, without sending a prompt. A separate sign-in keeps its quota visible when you switch accounts in the CLI. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS. Unlinking leaves the CLI signed in. When a session expires, open the account and choose **Sign in again**.
 
 Some quota endpoints are not documented for third parties, and Anthropic's terms restrict third-party use of Claude.ai sessions. They can change without notice, and a provider may restrict an account. Link only accounts you accept that risk for.
 
@@ -186,7 +186,7 @@ Keep Orbit running in the tray to receive notifications. Windows controls the ba
 
 ## Widget
 
-Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Effective usable quota is bounded by the tightest active window: if a weekly limit is `0%`, the account is treated as blocked even when the 5-hour window shows `100%`. Exhausted accounts sort by soonest unblocking time. The widget highlights the account with the best usable headroom and estimates burn-rate ETA while active.
+Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Effective usable quota is bounded by the tightest active window: if a weekly limit is `0%`, the account is treated as blocked even when the 5-hour window shows `100%`. Every sort order lists usable accounts first and exhausted ones by soonest unblocking time. The widget highlights the account with the best usable headroom and estimates burn-rate ETA while active.
 
 Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Drag the compact pill, widget logo or footer freely across the screen to dock on either the **left or right rail** with fluid grab lift and ease-out snap. Orbit remembers your chosen side and vertical position in `Orbit/rail.txt` and avoids visible panels along that edge. Choose **Settings → General → Motion → Reduced** to skip animations.
 

@@ -147,7 +147,7 @@ fn validate(all: &[Value], slot: usize, candidate: &Value) -> Result<()> {
 
 fn place(all: &mut Vec<Value>, slot: usize, mut candidate: Value) -> Result<()> {
     if slot > all.len() {
-        return Err("Profiles changed. Restart Orbit.");
+        return Err("Accounts changed. Try again.");
     }
     validate(all, slot, &candidate)?;
     if let Some(old) = all.get_mut(slot) {
@@ -170,7 +170,7 @@ pub fn save(slot: usize, candidate: Value) -> Result<()> {
 pub fn unlink(slot: usize) -> Result<()> {
     update(|all| {
         if slot >= all.len() {
-            return Err("Profiles changed. Restart Orbit.");
+            return Err("Accounts changed. Try again.");
         }
         all.remove(slot);
         Ok(())

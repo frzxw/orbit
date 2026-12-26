@@ -290,6 +290,8 @@ struct Session {
     /// Held only for the duration of one quota request.
     token: String,
     user: Option<String>,
+    /// When the token stops working, if the CLI records it.
+    expires: Option<i64>,
 }
 
 fn text(v: &Value) -> Result<String> {
@@ -400,6 +402,7 @@ fn session(method: &Method, home: &str) -> Result<Session> {
         identity,
         token,
         user: None,
+        expires: None,
     };
     match method.id {
         "codex" => {
@@ -414,7 +417,11 @@ fn session(method: &Method, home: &str) -> Result<Session> {
                 account: Some(text(&tokens["account_id"])?),
                 plan: None,
             };
-            Ok(plain(identity, text(&tokens["access_token"])?))
+            let token = text(&tokens["access_token"])?;
+            Ok(Session {
+                expires: jwt(&token).and_then(|v| v["exp"].as_i64()),
+                ..plain(identity, token)
+            })
         }
         "claude" => {
             let config = read_json(dir.as_ref().unwrap_or(&base).join(".claude.json"))?;
@@ -425,7 +432,10 @@ fn session(method: &Method, home: &str) -> Result<Session> {
                 account: None,
                 plan: plan_name(&oauth["subscriptionType"]),
             };
-            Ok(plain(identity, text(&oauth["accessToken"])?))
+            Ok(Session {
+                expires: oauth["expiresAt"].as_i64().map(|ms| ms / 1000),
+                ..plain(identity, text(&oauth["accessToken"])?)
+            })
         }
         "agy" => {
             let auth = agy_auth(dir.unwrap_or(base).join(".gemini/antigravity-cli"))?;
@@ -458,6 +468,7 @@ fn session(method: &Method, home: &str) -> Result<Session> {
                     text(&entry["key"])?
                 },
                 user: entry["user_id"].as_str().map(str::to_owned),
+                expires: None,
             })
         }
         "cursor" => {
@@ -478,6 +489,7 @@ fn session(method: &Method, home: &str) -> Result<Session> {
                 identity,
                 token,
                 user: Some(subject),
+                expires: None,
             })
         }
         "copilot" => {
@@ -538,9 +550,21 @@ fn output<T: Send + 'static>(
         id
     };
     let mut cmd = crate::profiles::command(method.id, id, false)?;
-    cmd.args(args)
-        .envs([("NO_COLOR", "1"), ("MUSE_NO_AUTO_UPDATE", "1")])
-        .stdin(Stdio::null())
+    answer(cmd.args(args), "", read)
+}
+
+/// Send `input`, keep the CLI running until `read` has its answer, then stop it.
+fn answer<T: Send + 'static>(
+    cmd: &mut std::process::Command,
+    input: &str,
+    read: fn(std::process::ChildStdout) -> Option<T>,
+) -> Result<T> {
+    cmd.envs([("NO_COLOR", "1"), ("MUSE_NO_AUTO_UPDATE", "1")])
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -550,6 +574,11 @@ fn output<T: Send + 'static>(
     }
     let mut child = cmd.spawn().map_err(|_| "CLI failed to start")?;
     let stdout = child.stdout.take().ok_or("CLI failed to start")?;
+    // Held until the end: a server stops when its input closes.
+    let mut stdin = child.stdin.take();
+    if let Some(stdin) = &mut stdin {
+        let _ = std::io::Write::write_all(stdin, input.as_bytes());
+    }
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let _ = tx.send(read(stdout));
@@ -571,6 +600,122 @@ fn same_account(record: &Value, found: &Identity) -> Result<()> {
     Ok(())
 }
 
+/// The login of a linked account: the saved place, or another one on this device that the
+/// account is signed in to, since the usual login of a CLI changes hands.
+fn locate(record: &Value, m: &Method) -> Result<(String, Session)> {
+    let home = record["home"].as_str().unwrap_or_default().trim();
+    let home = if home.is_empty() { "default" } else { home };
+    let read = |home: &str| -> Result<(String, Session)> {
+        let s = session(m, home)?;
+        same_account(record, &s.identity)?;
+        Ok((home.to_owned(), s))
+    };
+    read(home).or_else(|e| {
+        let places = if m.isolated {
+            crate::profiles::list(m.id).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        first_login(&places, home, read).ok_or(e)
+    })
+}
+
+fn first_login<T>(places: &[String], tried: &str, read: impl Fn(&str) -> Result<T>) -> Option<T> {
+    places
+        .iter()
+        .filter(|id| *id != tried)
+        .find_map(|id| read(id).ok())
+}
+
+/// Whether the usual Codex login belongs to this row.
+pub fn default_login(name: &str) -> bool {
+    method("codex")
+        .and_then(|m| identity(m, "default").ok())
+        .is_some_and(|i| name.eq_ignore_ascii_case(&format!("Codex {}", i.email)))
+}
+
+/// Seconds before the end at which the CLI is asked for a new token.
+fn margin(method: &str) -> Option<i64> {
+    match method {
+        "codex" => Some(3 * 86_400),
+        // The Claude CLI only renews a token that has run out.
+        "claude" => Some(0),
+        _ => None,
+    }
+}
+
+/// Nobody runs the CLI in a login made by Orbit, so its token would end after hours or days.
+/// Only the CLI may exchange it: a refresh token works once and the CLI has to store the next.
+fn keep_alive(m: &Method, home: &str, s: Session) -> Session {
+    let now = chrono::Utc::now().timestamp();
+    let due = margin(m.id)
+        .zip(s.expires)
+        .is_some_and(|(margin, end)| end - now <= margin);
+    // An absolute path is a directory another program looks after.
+    let own = home != "default" && crate::profiles::valid(home);
+    if !own || !due || !first_try_this_hour(&format!("{} {home}", m.id)) {
+        return s;
+    }
+    let Ok(mut cmd) = crate::profiles::command(m.id, home, false) else {
+        return s;
+    };
+    if m.id == "codex" {
+        let _ = renew_codex(cmd.arg("app-server"));
+    } else {
+        // A local command: it reaches no model and costs no quota.
+        let args = ["-p", "/usage", "--output-format", "json"];
+        let _ = answer(cmd.args(args).arg("--no-session-persistence"), "", |out| {
+            serde_json::from_reader::<_, Value>(out.take(1024 * 1024)).ok()
+        });
+    }
+    session(m, home).unwrap_or(s)
+}
+
+fn first_try_this_hour(login: &str) -> bool {
+    use std::{collections::HashMap, sync::Mutex, time::Instant};
+    static TRIED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+    let mut tried = TRIED.lock().unwrap_or_else(|e| e.into_inner());
+    let tried = tried.get_or_insert_default();
+    if tried
+        .get(login)
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
+    {
+        return false;
+    }
+    tried.insert(login.to_owned(), Instant::now());
+    true
+}
+
+const RENEW_CODEX: &str = concat!(
+    r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"orbit","title":"Orbit","version":""#,
+    env!("CARGO_PKG_VERSION"),
+    r#""}}}"#,
+    "\n",
+    r#"{"method":"initialized"}"#,
+    "\n",
+    r#"{"id":2,"method":"account/read","params":{"refreshToken":true}}"#,
+    "\n"
+);
+
+/// `account/read` answers after the new token is stored.
+fn renew_codex(cmd: &mut std::process::Command) -> Result<()> {
+    answer(cmd, RENEW_CODEX, |out| {
+        use std::io::BufRead;
+        std::io::BufReader::new(out.take(1024 * 1024))
+            .lines()
+            .map_while(std::result::Result::ok)
+            .filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+            .find(|v| v["id"] == 2)
+    })
+    .and_then(|v| {
+        if v["result"].is_object() {
+            Ok(())
+        } else {
+            Err("Sign in required")
+        }
+    })
+}
+
 /// Open the account's own CLI in a new window, after checking who is signed in there.
 pub fn open(record: &Value) -> Result<()> {
     let m = method_of(record).ok_or("Unsupported provider.")?;
@@ -578,14 +723,8 @@ pub fn open(record: &Value) -> Result<()> {
         same_account(record, &host.identity()?)?;
         return host.open();
     }
-    let home = record["home"].as_str().unwrap_or_default().trim();
-    same_account(record, &identity(m, home)?)?;
-    let id = if home.is_empty() || !m.isolated {
-        "default"
-    } else {
-        home
-    };
-    crate::profiles::launch(m.id, id)
+    let (home, _) = locate(record, m)?;
+    crate::profiles::launch(m.id, if m.isolated { &home } else { "default" })
 }
 
 /// Models the account's CLI lists or has cached.
@@ -595,8 +734,7 @@ pub fn models(record: &Value) -> Result<Vec<String>> {
         same_account(record, &host.identity()?)?;
         return host.models();
     }
-    let home = record["home"].as_str().unwrap_or_default();
-    same_account(record, &identity(m, home)?)?;
+    let home = &locate(record, m)?.0;
     let cache = |folder: &str| -> Result<PathBuf> {
         match profile(m, home)? {
             Some(dir) => Ok(dir),
@@ -677,7 +815,6 @@ fn get(host: &str, path: &str, headers: &[String], name: &str) -> Result<Value> 
 /// One quota reading plus the plan name when the provider states it.
 pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
     let m = method_of(record).ok_or("Unsupported provider.")?;
-    let home = record["home"].as_str().unwrap_or_default();
     let saved = record["email"].as_str().ok_or("Not linked")?;
     let name = format!("{} {saved}", m.provider);
     if crate::cooldown::remaining(&name) > 0 {
@@ -757,7 +894,9 @@ pub fn usage(record: &Value) -> Result<(Limits, Option<String>)> {
     } else if m.id == "muse" {
         (muse()?, None)
     } else {
-        let s = session(m, home)?;
+        let (home, s) = locate(record, m)?;
+        let home = home.as_str();
+        let s = keep_alive(m, home, s);
         same_account(record, &s.identity)?;
         let plan = s.identity.plan.clone();
         let raw = match m.id {
@@ -1303,6 +1442,54 @@ mod tests {
             ),
             [Some(75), None]
         );
+    }
+
+    #[test]
+    fn an_account_is_followed_to_another_login_on_this_device() {
+        let places = ["default", "acct-1", "acct-2"].map(String::from);
+        let linked = json!({"email":"a@b","account":"1"});
+        let read = |id: &str| {
+            let (email, account) = match id {
+                "default" => ("other@b", "2"),
+                "acct-1" => ("a@b", "9"),
+                _ => ("A@B", "1"),
+            };
+            let found = Identity {
+                email: email.into(),
+                account: Some(account.into()),
+                plan: None,
+            };
+            same_account(&linked, &found).map(|()| id.to_owned())
+        };
+        assert_eq!(read("default"), Err("Account changed"));
+        assert_eq!(
+            first_login(&places, "default", read).as_deref(),
+            Some("acct-2")
+        );
+        assert_eq!(first_login(&places[..2], "default", read), None);
+    }
+
+    #[test]
+    fn a_login_is_renewed_at_most_once_an_hour() {
+        assert!(first_try_this_hour("test a"));
+        assert!(!first_try_this_hour("test a"));
+        assert!(first_try_this_hour("test b"));
+        assert!(margin("codex") > Some(0) && margin("grok").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn codex_renewal_waits_for_the_answer_to_its_own_request() {
+        let server = |reply: &str| {
+            let script = format!(
+                "read a; read b; read c; case \"$c\" in *'\"refreshToken\":true'*) ;; *) exit 1;; esac; echo '{{\"id\":1,\"result\":{{}}}}'; echo '{{\"method\":\"note\"}}'; echo '{reply}'; read d"
+            );
+            let mut cmd = std::process::Command::new("sh");
+            cmd.args(["-c", &script]);
+            renew_codex(&mut cmd)
+        };
+        assert_eq!(server(r#"{"id":2,"result":{"account":null}}"#), Ok(()));
+        assert!(server(r#"{"id":2,"error":{"message":"no"}}"#).is_err());
     }
 
     #[test]
