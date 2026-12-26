@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     data::Limit,
     ui::{
-        format::{countdown, period},
+        format::{period, resets_in},
         quota::Mode,
     },
 };
@@ -16,8 +16,7 @@ pub(super) fn window_name(limit: &Limit, index: usize) -> String {
 }
 
 fn resets(limit: &Limit) -> Option<String> {
-    let left = limit.reset? - chrono::Utc::now().timestamp();
-    Some(countdown(left))
+    resets_in(limit, chrono::Utc::now().timestamp())
 }
 
 fn meter_color(limit: &Limit) -> Color32 {

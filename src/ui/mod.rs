@@ -209,7 +209,6 @@ impl Island {
             .iter()
             .map(|j| j.and_then(|j| self.plans[j].clone()))
             .collect();
-        self.telemetry.remap(from);
         self.manager.remap(from, self.demo);
         self.names = names;
         self.hosted = hosted;
@@ -309,7 +308,6 @@ impl Island {
                         self.polls[i].live_at = Some(instant_now);
                         self.polls[i].samples[0] = snap.updated_at;
                         self.polls[i].track_reset(merged);
-                        self.telemetry.record(i, now, merged);
                         if !self.passive && self.manager.preferences().alerts < 2 {
                             let prefs = self.manager.preferences();
                             self.alerts.observe(
@@ -436,7 +434,6 @@ impl Island {
                         }
                         if let Ok(pair) = result {
                             self.polls[i].track_reset(pair);
-                            self.telemetry.record(i, Utc::now().timestamp(), pair);
                         }
                         if let Ok(pair) = result
                             && !self.demo

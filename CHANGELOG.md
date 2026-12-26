@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.1](https://github.com/frzxw/orbit/releases/tag/v1.1.1)
+
+- A 5-hour session that has reset and is not in use yet shows its full 5 hours instead of "—". Claude reports no reset time until the first use.
+- The widget no longer replaces "Resets in" with an estimate such as "~26m left".
+
 ## [1.1.0](https://github.com/frzxw/orbit/releases/tag/v1.1.0)
 
 - **Install and sign in** appears when a CLI is missing while you link an account. Orbit runs the provider's official installer, then continues to sign-in. It covers Codex, Claude, Antigravity, Grok, Cursor and Amp on every system, and GitHub CLI on Windows through winget. CLI profiles has the same **Install** button.
