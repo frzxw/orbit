@@ -138,7 +138,12 @@ impl Alerts {
         }
     }
     pub fn waste(&mut self, name: &str, account: usize, left: u8, mins: i64, reset_at: i64) {
-        if self.waste_notified.get(name) == Some(&reset_at) {
+        // Some providers report seconds left, so the same reset moves a little on every check.
+        if self
+            .waste_notified
+            .get(name)
+            .is_some_and(|last| last.abs_diff(reset_at) < 300)
+        {
             return;
         }
         self.waste_notified.insert(name.to_owned(), reset_at);
@@ -252,6 +257,14 @@ impl Alerts {
 mod tests {
     use super::*;
     use crate::data::Limit;
+    #[test]
+    fn one_unused_quota_alert_per_window_when_the_reset_time_drifts() {
+        let mut alerts = Alerts::default();
+        for reset in [10_000, 10_001, 9_998, 28_000] {
+            alerts.waste("Factory a@b", 0, 80, 30, reset);
+        }
+        assert_eq!(alerts.pending.len(), 2);
+    }
     #[test]
     fn remember_only_accepted_reminders() {
         let path = std::env::temp_dir().join(format!("orbit-reminder-{}", std::process::id()));
