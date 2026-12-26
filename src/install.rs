@@ -180,7 +180,7 @@ pub fn run(bin: &str, worker: &Worker) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oauth::{Prompt, Request, channel};
+    use crate::oauth::{Prompt, channel};
 
     #[test]
     fn installers_come_from_the_provider_over_https() {
@@ -198,6 +198,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn cancelling_stops_everything_the_installer_started() {
+        use crate::oauth::Request;
         use std::os::unix::process::CommandExt;
         let file = std::env::temp_dir().join(format!("orbit-install-{}", std::process::id()));
         let start = |script: &str| {
