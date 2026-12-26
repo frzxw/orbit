@@ -8,6 +8,7 @@ mod data;
 mod desktop;
 mod executable;
 mod http;
+mod install;
 mod inventory;
 #[cfg(all(test, not(windows)))]
 #[path = "desktop/layout.rs"]
