@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center">Real-time AI quota monitor, burn-rate pacer and subscription tracker for Windows, macOS and Linux.</p>
+<p align="center">Real-time AI quota monitor and subscription tracker for Windows, macOS and Linux.</p>
 
 <p align="center">
   <a href="https://github.com/frzxw/orbit/releases/latest/download/Orbit-Setup-x64.exe"><img src="assets/brand/download-windows.svg" alt="Download for Windows" height="44"></a>
@@ -188,7 +188,7 @@ Keep Orbit running in the tray to receive notifications. Windows controls the ba
 
 ## Widget
 
-Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Effective usable quota is bounded by the tightest active window: if a weekly limit is `0%`, the account is treated as blocked even when the 5-hour window shows `100%`. Every sort order lists usable accounts first and exhausted ones by soonest unblocking time. The widget highlights the account with the best usable headroom and estimates burn-rate ETA while active.
+Use [**Settings → Widget → Visibility and order**](https://github.com/frzxw/orbit/blob/main/docs/sidebar.png) to choose which linked accounts appear. The panel shrinks to the number of visible rows on the current page. Effective usable quota is bounded by the tightest active window: if a weekly limit is `0%`, the account is treated as blocked even when the 5-hour window shows `100%`. Every sort order lists usable accounts first and exhausted ones by soonest unblocking time. The widget highlights the account with the best usable headroom.
 
 Only the dashboard appears on the taskbar. The widget and compact pill stay in the notification area. By default, closing the dashboard docks it to the sidebar. Drag the compact pill, widget logo or footer freely across the screen to dock on either the **left or right rail** with fluid grab lift and ease-out snap. Orbit remembers your chosen side and vertical position in `Orbit/rail.txt` and avoids visible panels along that edge. Choose **Settings → General → Motion → Reduced** to skip animations.
 

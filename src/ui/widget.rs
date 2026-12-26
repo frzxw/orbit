@@ -303,16 +303,6 @@ impl Island {
         );
         let effective = crate::telemetry::effective_left(pair).unwrap_or(0);
         let weekly_blocked = pair[1].is_some_and(|w| w.left == 0);
-        let eta = (effective > 0)
-            .then(|| self.telemetry.eta_minutes(i, effective))
-            .flatten()
-            .map(|mins| {
-                if crate::ui::locale::id() {
-                    format!("~{mins} mnt lagi")
-                } else {
-                    format!("~{mins}m left")
-                }
-            });
         let best = crate::telemetry::best_account(&self.rows) == Some(i) && self.rows.len() > 1;
         label(
             &detail_painter,
@@ -338,8 +328,6 @@ impl Island {
                 } else {
                     "Session limit reached"
                 }
-            } else if let Some(pace) = eta.as_deref() {
-                pace
             } else if best {
                 if crate::ui::locale::id() {
                     "Paling longgar · Reset"

@@ -1,5 +1,5 @@
 //! Local quota telemetry (live hook snapshots and Codex session JSONL tailing)
-//! plus burn-rate, ETA, waste-risk, and best-headroom calculations.
+//! plus waste-risk and best-headroom calculations.
 use crate::data::{Limit, Limits, Reading};
 use serde_json::{Value, json};
 use std::{
@@ -26,7 +26,6 @@ pub struct Telemetry {
     codex_last: Option<Snapshot>,
     live_stamps: std::collections::HashMap<PathBuf, SystemTime>,
     live_last: std::collections::HashMap<PathBuf, Snapshot>,
-    history: Vec<Vec<(i64, u8)>>,
 }
 
 impl Telemetry {
@@ -95,67 +94,6 @@ impl Telemetry {
             self.codex_last = Some(snap);
         }
         self.codex_last.clone()
-    }
-
-    /// `from` gives the earlier slot of each account.
-    #[allow(dead_code)]
-    pub fn remap(&mut self, from: &[Option<usize>]) {
-        self.history = from
-            .iter()
-            .map(|j| {
-                j.and_then(|j| self.history.get(j).cloned())
-                    .unwrap_or_default()
-            })
-            .collect();
-    }
-
-    /// Record a confirmed remaining-percent reading for burn-rate & ETA computation.
-    pub fn record(&mut self, slot: usize, now: i64, limits: Limits) {
-        if self.history.len() <= slot {
-            self.history.resize_with(slot + 1, Vec::new);
-        }
-        let Some(left) = limits[0].map(|l| l.left) else {
-            return;
-        };
-        let samples = &mut self.history[slot];
-        if let Some(&(ts, prev)) = samples.last() {
-            // Reset ring buffer when a window replenishes (remaining jumps up).
-            if left > prev.saturating_add(5) {
-                samples.clear();
-            } else if now <= ts || (left == prev && now - ts < 60) {
-                return;
-            }
-        }
-        samples.push((now, left));
-        if samples.len() > 16 {
-            samples.remove(0);
-        }
-    }
-
-    /// Estimated burn rate in percent-per-hour for the 5h window.
-    pub fn burn_per_hour(&self, slot: usize) -> Option<f32> {
-        let samples = self.history.get(slot)?;
-        if samples.len() < 2 {
-            return None;
-        }
-        let (t0, l0) = *samples.first()?;
-        let (t1, l1) = *samples.last()?;
-        let dt = (t1 - t0) as f32;
-        if dt < 30. || l0 <= l1 {
-            return None;
-        }
-        let rate = (l0 - l1) as f32 / (dt / 3600.);
-        (rate >= 0.5).then_some(rate)
-    }
-
-    /// Estimated minutes until 5h quota reaches 0% at current pace.
-    pub fn eta_minutes(&self, slot: usize, remaining: u8) -> Option<u64> {
-        if remaining == 0 {
-            return Some(0);
-        }
-        let rate = self.burn_per_hour(slot)?;
-        let mins = ((remaining as f32 / rate) * 60.).round() as u64;
-        (mins <= 600).then_some(mins)
     }
 }
 
@@ -444,8 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn burn_rate_eta_waste_and_best_account() {
-        let mut t = Telemetry::default();
+    fn waste_and_best_account() {
         let lim = |left, reset| {
             [
                 Some(Limit {
@@ -460,11 +397,6 @@ mod tests {
                 }),
             ]
         };
-        t.record(0, 1000, lim(90, 5000));
-        t.record(0, 2800, lim(60, 5000)); // 30% in 0.5h = 60%/hr
-        let rate = t.burn_per_hour(0).unwrap();
-        assert!((rate - 60.0).abs() < 0.5);
-        assert_eq!(t.eta_minutes(0, 60), Some(60));
         assert_eq!(waste_risk(lim(50, 2800 + 1800), 2800), Some((50, 30)));
         assert_eq!(waste_risk(lim(20, 2800 + 1800), 2800), None);
         let rows = vec![
