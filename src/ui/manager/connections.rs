@@ -37,7 +37,8 @@ enum Done {
     Offers(Vec<Offer>),
     Reviewed(Box<Review>),
     Distros(Vec<String>),
-    Profiles(Vec<(String, Option<String>)>),
+    /// Profiles found and whether their CLI is installed.
+    Profiles(Vec<(String, Option<String>)>, bool),
     Opened,
 }
 
@@ -109,7 +110,9 @@ fn offers(provider: Option<&str>) -> Vec<Offer> {
         .map(|method| {
             let installed =
                 method.kind == Kind::Key || crate::executable::executable(method.bin).is_some();
-            let ask = method.id != "copilot" || (installed && provider.is_some());
+            // These answer through their CLI, which is too slow for the provider list.
+            let slow = matches!(method.id, "copilot" | "amp" | "muse");
+            let ask = !slow || (installed && provider.is_some());
             let signed_in = (method.kind == Kind::Cli && ask)
                 .then(|| link::identity(method, "default").ok().map(|i| i.email))
                 .flatten();
@@ -203,6 +206,11 @@ fn quota_text(reading: &Reading) -> String {
     }
 }
 
+const KEY_NOTE: &str = if cfg!(windows) {
+    "The key is stored encrypted on this device."
+} else {
+    "The key is stored in a file only your user can read."
+};
 const WHERE: &str = "Choose where this login lives, then how to connect it.";
 
 /// Title and state on the left, actions on the right. `y` is the middle of a 76 px card row.
@@ -271,7 +279,10 @@ impl Connections {
                         Ok(Done::Offers(offers)) => self.offers = offers,
                         Ok(Done::Reviewed(review)) => self.step = Step::Review(review),
                         Ok(Done::Distros(names)) => self.host.distros = names,
-                        Ok(Done::Profiles(items)) => self.profiles.items = items,
+                        Ok(Done::Profiles(items, installed)) => {
+                            self.profiles.items = items;
+                            self.profiles.missing = !installed;
+                        }
                         Ok(Done::Opened) => {
                             self.note = Some(("CLI started in a new window.", false));
                         }
@@ -532,10 +543,10 @@ impl Connections {
         let mut picked = None;
         for (i, (provider, rank)) in providers.iter().enumerate() {
             let r = area(
-                148. + (i % 2) as f32 * 350.,
-                186. + (i / 2) as f32 * 72.,
-                338.,
-                60.,
+                148. + (i % 3) as f32 * 232.,
+                186. + (i / 3) as f32 * 64.,
+                224.,
+                56.,
             );
             let resp = ui
                 .interact(r, Id::new(("provider", *provider)), Sense::click())
@@ -603,7 +614,7 @@ impl Connections {
             let y = top + 38. + 76. * i as f32;
             let state = match (&offer.signed_in, offer.installed, m.kind) {
                 (Some(email), ..) => format!("Signed in as {email}"),
-                (None, _, Kind::Key) => "The key is stored encrypted on this device.".into(),
+                (None, _, Kind::Key) => KEY_NOTE.into(),
                 (None, true, _) => "CLI installed, not signed in here.".into(),
                 (None, false, _) => format!("Install {} first.", m.bin),
             };
@@ -653,13 +664,7 @@ impl Connections {
     }
 
     fn show_key(&mut self, ui: &mut Ui, m: &'static Method, logos: &Logos) {
-        heading(
-            ui,
-            logos,
-            m.provider,
-            m.provider,
-            "The key is stored encrypted on this device.",
-        );
+        heading(ui, logos, m.provider, m.provider, KEY_NOTE);
         field(
             ui,
             148.,

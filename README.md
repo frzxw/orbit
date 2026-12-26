@@ -39,7 +39,7 @@ Orbit keeps a local record of what you pay for AI services and when each plan re
 | macOS (Apple Silicon) | [Orbit-macOS-arm64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-macOS-arm64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
 | Linux x64 | [Orbit-Linux-x64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Linux-x64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
 
-See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP runs without installation. Linux and macOS use the Rust feature named `portable-ui` and require a source build.
+See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP and the Linux and macOS archives run without installation.
 
 ### Windows
 
@@ -53,7 +53,17 @@ On first launch, choose **Link an account** or **Add a subscription**. The [welc
 
 ### Linux and macOS
 
-Install stable Rust with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, use a graphical session with OpenGL and the X11 or Wayland client libraries.
+Download the archive and its checksum from the [latest release](https://github.com/frzxw/orbit/releases/latest), then verify, extract and start it. On macOS, use `Orbit-macOS-arm64.tar.gz` and `shasum -a 256 -c`.
+
+```sh
+sha256sum -c Orbit-Linux-x64.tar.gz.sha256
+tar -xzf Orbit-Linux-x64.tar.gz
+./Orbit/orbit
+```
+
+The builds are unsigned. If macOS blocks a verified download, run `xattr -dr com.apple.quarantine Orbit`. Linux needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and a graphical session with OpenGL. To update, close Orbit and replace the extracted folder.
+
+To build from source instead, install stable Rust with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, use a graphical session with OpenGL and the X11 or Wayland client libraries.
 
 ```sh
 git clone https://github.com/frzxw/orbit.git
@@ -72,7 +82,7 @@ Open **Plans → Add subscription**. Search the provider picker or type a custom
 
 | Use | Providers |
 | --- | --- |
-| Live quota | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, OpenCode, OpenRouter, Z.ai, Kimi, ElevenLabs |
+| Live quota | Codex, Claude, Antigravity, Grok Build, GitHub Copilot, OpenCode, OpenRouter, Z.ai, Kimi, ElevenLabs, Mistral Vibe, Factory, Cline, Kilo Code, Ollama, Amp, Muse Code |
 | Chat and coding expenses | Gemini, ChatGPT, Kiro, Perplexity, Mistral Vibe, v0 |
 | Design and productivity | Figma, Notion, Canva |
 | Image, video, voice and music | Higgsfield, Runway, Adobe Firefly, Midjourney, Suno |
@@ -112,7 +122,8 @@ Choose **Accounts → Add account**, pick a provider, then a method. Orbit uses 
 | Antigravity | [Antigravity CLI](https://antigravity.google/docs/cli/install) | Several |
 | Grok Build | [Cursor CLI](https://cursor.com/docs/cli/installation) or [Grok CLI](https://x.ai/cli) | Several with Grok CLI |
 | GitHub Copilot | [GitHub CLI](https://cli.github.com) | One |
-| OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs | API key | Several |
+| OpenCode Go, OpenRouter, Z.ai, Kimi Code, ElevenLabs, Mistral Vibe, Factory, ClinePass, Kilo Pass, Ollama Cloud | API key | Several |
+| Amp, Muse Code | Provider CLI | One per user |
 
 Orbit does not copy or refresh CLI tokens. It reads them when it checks quota and sends each one only to its own provider. API keys are stored with Windows DPAPI, or in a `0600` file on Linux and macOS. Unlinking leaves the CLI signed in. When a session expires, open the account and choose **Sign in again**.
 
@@ -120,7 +131,7 @@ Some quota endpoints are not documented for third parties, and Anthropic's terms
 
 ### Accounts on WSL, SSH and named profiles
 
-Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** keeps several named logins per provider, and **Open CLI** starts the CLI of a linked Codex, Claude, Antigravity or Grok Build account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
+Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distribution or on an SSH host. After picking the provider, switch **This device** to **WSL** or **SSH**. Quota is read on that machine, and its credentials stay there. On Windows, **Profiles** opens any of the 26 supported CLIs and keeps several named logins for those that document a separate home, and **Open CLI** starts the CLI of a linked Codex, Claude, Antigravity or Grok Build account. See the [guide](docs/cli.md#wsl-and-ssh-accounts).
 
 ### Local telemetry
 
@@ -128,7 +139,7 @@ Codex, Claude, Antigravity and Grok Build accounts can also live in a WSL distri
 - **Codex:** Orbit tails local session files for 5-hour and weekly updates.
 - **Any other AI CLI** can push readings with `orbit-cli report <provider> <used_percent> [reset_epoch]`.
 
-Claude, Antigravity, Grok Build and GitHub Copilot are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account. A known reset is the one exception:
+Claude, Antigravity, Grok Build, GitHub Copilot, Amp and Muse Code are checked at most every five minutes, because Claude rate-limits and the CLIs are heavy to start. The same limit applies to every WSL and SSH account. A known reset is the one exception:
 
 When a `resets_at` boundary passes (+15s buffer), Orbit performs a single targeted refresh so idle users still receive immediate **Quota replenished** updates and notifications.
 

@@ -66,6 +66,8 @@ pub fn valid_auth_url(provider: &str, link: &str) -> bool {
             "authenticator.cursor.sh",
         ],
         "GitHub Copilot" => &["github.com"],
+        "Amp" => &["ampcode.com"],
+        "Muse Code" => &["dev.meta.ai"],
         _ => return false,
     };
     allowed.contains(&host)

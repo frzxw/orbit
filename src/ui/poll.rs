@@ -7,9 +7,16 @@ const SLOW_SECS: u64 = 300;
 
 /// Claude rate limits quota checks; the others can start a CLI that takes 100 MB or more.
 pub(super) fn slow(name: &str) -> bool {
-    ["Claude ", "Antigravity ", "Grok Build ", "GitHub Copilot "]
-        .iter()
-        .any(|p| name.starts_with(p))
+    [
+        "Claude ",
+        "Antigravity ",
+        "Grok Build ",
+        "GitHub Copilot ",
+        "Amp ",
+        "Muse Code ",
+    ]
+    .iter()
+    .any(|p| name.starts_with(p))
 }
 
 #[derive(Clone, Copy, Default)]

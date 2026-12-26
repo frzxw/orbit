@@ -225,7 +225,8 @@ impl Manager {
         };
         let card = area(start, first - pitch / 2., end - start, pitch * count as f32);
         p.rect_filled(card, 22, SURFACE);
-        for i in 1..count {
+        let rows = if self.section == Profiles { 1 } else { count };
+        for i in 1..rows {
             p.hline(
                 start + 22. ..=end - 22.,
                 card.top() + pitch * i as f32,

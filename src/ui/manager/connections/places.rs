@@ -1,15 +1,59 @@
 //! Logins outside the default one: WSL and SSH hosts, and named profiles on this device.
 use super::*;
 use crate::remote::{self, Host};
+use crate::tools::{Home, TOOLS, Tool};
 
-/// Profile kinds and labels. The desktop app has no quota method, so it can only be opened.
-const PROFILES: [(&str, &str); 5] = [
+/// Profiles Orbit can verify, then every other CLI, which it can only open.
+/// The desktop app has no quota method either.
+const VERIFIED: [(&str, &str); 5] = [
     ("codex", "Codex"),
     ("claude", "Claude"),
     ("agy", "Antigravity"),
     ("grok", "Grok Build"),
     ("desktop", "Antigravity app"),
 ];
+
+/// One entry of the CLI menu.
+#[derive(Clone, Copy)]
+struct Kind {
+    id: &'static str,
+    label: &'static str,
+    provider: &'static str,
+    guide: &'static str,
+    /// `None` when Orbit reads the session itself.
+    tool: Option<&'static Tool>,
+}
+
+fn kinds() -> Vec<Kind> {
+    let mut all: Vec<Kind> = VERIFIED
+        .iter()
+        .map(|&(id, label)| Kind {
+            id,
+            label,
+            provider: label.trim_end_matches(" app"),
+            guide: link::method(id).map_or("https://antigravity.google/download", |m| m.guide),
+            tool: None,
+        })
+        .collect();
+    let mut rest: Vec<Kind> = TOOLS
+        .iter()
+        .filter(|t| t.bin != "grok")
+        .map(|t| Kind {
+            id: t.bin,
+            label: if t.bin == "cursor-agent" {
+                "Grok Build (Cursor account)"
+            } else {
+                t.name
+            },
+            provider: t.name,
+            guide: t.guide,
+            tool: Some(t),
+        })
+        .collect();
+    rest.sort_by_key(|k| k.label);
+    all.append(&mut rest);
+    all
+}
 const PER_PAGE: usize = 4;
 
 #[derive(Default)]
@@ -27,6 +71,7 @@ pub(super) struct HostForm {
 pub(super) struct ProfileForm {
     /// Profile name and the account signed in there.
     pub items: Vec<(String, Option<String>)>,
+    pub missing: bool,
     name: String,
     page: usize,
 }
@@ -48,16 +93,21 @@ fn review_host(method: &'static Method, host: &Host) -> Result<Done, &'static st
     Ok(reviewed(record, identity.plan, Staged(None)))
 }
 
-fn list_profiles(kind: &str) -> Result<Done, &'static str> {
-    let method = link::method(kind);
-    let items = crate::profiles::list(kind)?
+fn list_profiles(kind: Kind) -> Result<Done, &'static str> {
+    let method = link::method(kind.id).filter(|_| kind.tool.is_none());
+    let installed = if kind.id == "desktop" {
+        crate::profiles::command(kind.id, "default", false).is_ok()
+    } else {
+        crate::executable::executable(kind.id).is_some()
+    };
+    let items = crate::profiles::list(kind.id)?
         .into_iter()
         .map(|id| {
             let email = method.and_then(|m| link::identity(m, &id).ok().map(|i| i.email));
             (id, email)
         })
         .collect();
-    Ok(Done::Profiles(items))
+    Ok(Done::Profiles(items, installed))
 }
 
 impl Connections {
@@ -221,56 +271,87 @@ impl Connections {
     pub(super) fn choose_profiles(&mut self, index: usize) {
         self.step = Step::Profiles(index);
         self.profiles = ProfileForm::default();
-        self.spawn(move || list_profiles(PROFILES[index].0));
+        self.spawn(move || list_profiles(kinds()[index]));
     }
 
     pub(super) fn show_profiles(&mut self, ui: &mut Ui, index: usize, logos: &Logos) {
-        let (kind, provider) = PROFILES[index];
+        let all = kinds();
+        let kind = all[index];
+        let method = link::method(kind.id).filter(|_| kind.tool.is_none());
         heading(
             ui,
             logos,
-            "",
+            kind.provider,
             "Profiles",
-            "Separate logins on this device. Opening one never changes your usual login.",
+            if kind.tool.is_some_and(|t| t.home == Home::Shared) {
+                "This CLI keeps one login per user."
+            } else {
+                "Separate logins on this device. Opening one never changes your usual login."
+            },
         );
-        if let Some(i) = segments(
-            ui,
-            area(148., 186., 688., 44.),
-            &PROFILES.map(|p| p.1),
-            index,
-        ) && i != index
-        {
+        let labels: Vec<_> = all.iter().map(|k| k.label).collect();
+        if let Some(i) = select(ui, area(148., 186., 688., 44.), 13, "cli", &labels, index) {
             self.note = None;
             self.choose_profiles(i);
             return;
         }
-        let method = link::method(kind);
+        if self.profiles.items.is_empty() {
+            if self.job.is_some() {
+                waiting(ui, 276., "Checking this device…");
+            }
+        } else if self.profiles.missing {
+            card(ui.painter(), 246., 76., 1);
+            let items = [("Check again", FIELD, WHITE), ("Install guide", MINT, BG)];
+            let line = "Install it, then check again.";
+            match option_row(ui, 284., "Not installed on this device", line, &items) {
+                Some(0) => self.choose_profiles(index),
+                Some(_) if !open_link(kind.guide) => {
+                    self.note = Some(("Could not open the setup guide.", true));
+                }
+                _ => {}
+            }
+        } else {
+            self.profile_rows(ui, index, kind, method);
+        }
+        if self.footer(ui, &[("Back", FIELD, WHITE)]).is_some()
+            && matches!(self.step, Step::Profiles(_))
+        {
+            self.leave();
+            self.note = None;
+        }
+    }
+
+    fn profile_rows(
+        &mut self,
+        ui: &mut Ui,
+        index: usize,
+        kind: Kind,
+        method: Option<&'static Method>,
+    ) {
         let mut pick = None;
         let form = &mut self.profiles;
         let total = form.items.len();
         pages(ui, &mut form.page, total.div_ceil(PER_PAGE));
         let shown = form.items.iter().skip(form.page * PER_PAGE).take(PER_PAGE);
-        if total > 0 {
-            card(ui.painter(), 246., 60., shown.len());
-        } else if self.job.is_some() {
-            waiting(ui, 276., "Checking this device…");
-        } else {
-            let line = "No profiles yet. Create one below.";
-            text(ui.painter(), 170., 276., line, 14., GRAY);
-        }
+        card(ui.painter(), 246., 60., shown.len());
         for (i, (name, email)) in shown.enumerate() {
             let y = 276. + 60. * i as f32;
-            let mut items = vec![("Open", FIELD, WHITE)];
+            let mut items = Vec::new();
+            if kind.tool.is_none_or(Tool::interactive) {
+                items.push(("Open", FIELD, WHITE));
+            }
             if method.is_some() && email.is_some() {
                 items.push(("Track quota", FIELD, MINT));
-            } else if method.is_some() && name != "default" {
+            } else if (method.is_some() && name != "default")
+                || kind.tool.is_some_and(|t| !t.args.is_empty())
+            {
                 items.push(("Sign in", FIELD, MINT));
             }
             let (clicked, left) = actions(ui, 816., y - 22., &items);
-            let detail = email.as_deref().unwrap_or(if kind == "desktop" {
-                "Account shown in the app"
-            } else {
-                "Not signed in"
+            let detail = email.as_deref().unwrap_or(match kind.tool {
+                Some(_) => "Account shown in the CLI",
+                None if kind.id == "desktop" => "Account shown in the app",
+                None => "Not signed in",
             });
             let p = ui.painter();
             fit(p, 170., y - 10., left - 178., name, 14., WHITE);
@@ -279,60 +360,82 @@ impl Connections {
                 pick = Some((name.clone(), items[i].0));
             }
         }
-        // The desktop app signs in by itself, so a new profile only has to be opened.
-        let create = if method.is_some() { "Sign in" } else { "Open" };
-        let (clicked, left) = actions(ui, 836., 523., &[(create, MINT, BG)]);
-        field(
-            ui,
-            148.,
-            508.,
-            left - 148.,
-            "New profile",
-            &mut form.name,
-            "Lowercase letters, numbers, underscores or hyphens",
-        );
-        if clicked.is_some() {
-            pick = Some((form.name.trim().to_string(), create));
-        }
-        if let Some((id, action)) = pick {
-            let exists = form.items.iter().any(|p| p.0 == id);
-            self.note = if !crate::profiles::valid(&id) {
-                Some((
-                    "Use lowercase letters, digits, underscores or hyphens for the profile name.",
-                    true,
-                ))
-            } else if action == "Sign in" && id == "default" {
-                Some(("Enter a new name to keep your usual login.", true))
-            } else {
-                None
-            };
-            match (self.note, action, method) {
-                (Some(_), ..) => {}
-                (None, "Open", _) => {
-                    self.note = Some(match crate::profiles::launch(kind, &id) {
-                        Ok(()) => ("Profile started. Check the account there.", false),
-                        Err(e) => (e, true),
-                    });
-                    if !exists {
-                        self.choose_profiles(index);
-                    }
-                }
-                (None, "Track quota", Some(m)) => {
-                    self.attempt(provider, move || review(m, &id, Staged(None)));
-                }
-                (None, _, Some(m)) => {
-                    let (flow, worker) = oauth::channel();
-                    self.attempt(provider, move || sign_in(m, Some(id), worker));
-                    self.flow = Some(flow);
-                }
-                (None, _, None) => {}
+        if kind.tool.is_none_or(|t| t.home != Home::Shared) {
+            // Without a sign-in command the app or CLI asks by itself once it is open.
+            let sign_in = method.is_some() || kind.tool.is_some_and(|t| !t.args.is_empty());
+            let create = if sign_in { "Sign in" } else { "Open" };
+            let (clicked, left) = actions(ui, 836., 523., &[(create, MINT, BG)]);
+            field(
+                ui,
+                148.,
+                508.,
+                left - 148.,
+                "New profile",
+                &mut form.name,
+                "Lowercase letters, numbers, underscores or hyphens",
+            );
+            if clicked.is_some() {
+                pick = Some((form.name.trim().to_string(), create));
             }
         }
-        if self.footer(ui, &[("Back", FIELD, WHITE)]).is_some()
-            && matches!(self.step, Step::Profiles(_))
-        {
-            self.leave();
-            self.note = None;
+        let Some((id, action)) = pick else {
+            return;
+        };
+        let exists = form.items.iter().any(|p| p.0 == id);
+        self.note = if !crate::profiles::valid(&id) {
+            Some((
+                "Use lowercase letters, digits, underscores or hyphens for the profile name.",
+                true,
+            ))
+        } else if method.is_some() && action == "Sign in" && id == "default" {
+            Some(("Enter a new name to keep your usual login.", true))
+        } else {
+            None
+        };
+        if self.note.is_some() {
+            return;
         }
+        match (action, method) {
+            ("Track quota", Some(m)) => {
+                self.attempt(kind.provider, move || review(m, &id, Staged(None)));
+            }
+            ("Sign in", Some(m)) => {
+                let (flow, worker) = oauth::channel();
+                self.attempt(kind.provider, move || sign_in(m, Some(id), worker));
+                self.flow = Some(flow);
+            }
+            _ => {
+                let started = match kind.tool {
+                    Some(tool) => tool.open(&id, action == "Sign in"),
+                    None => crate::profiles::launch(kind.id, &id),
+                };
+                if !exists {
+                    self.choose_profiles(index);
+                }
+                self.note = Some(match started {
+                    Ok(()) => ("Profile started. Check the account there.", false),
+                    Err(e) => (e, true),
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_cli_is_listed_once_and_keeps_its_own_login() {
+        let all = kinds();
+        // `grok` is verified; the desktop app and three more CLIs are not in the directory.
+        assert_eq!(all.len(), TOOLS.len() + 4);
+        for tool in TOOLS {
+            assert_eq!(all.iter().filter(|k| k.id == tool.bin).count(), 1);
+        }
+        let mut labels: Vec<_> = all.iter().map(|k| k.label).collect();
+        labels.sort_unstable();
+        labels.dedup();
+        assert_eq!(labels.len(), all.len());
     }
 }
