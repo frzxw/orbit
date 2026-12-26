@@ -39,7 +39,7 @@ Orbit keeps a local record of what you pay for AI services and when each plan re
 | macOS (Apple Silicon) | [Orbit-macOS-arm64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-macOS-arm64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
 | Linux x64 | [Orbit-Linux-x64.tar.gz](https://github.com/frzxw/orbit/releases/latest/download/Orbit-Linux-x64.tar.gz) | Full dashboard, multi-account browser sign-in, live quota, local telemetry and CLI |
 
-See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP runs without installation. Linux and macOS use the Rust feature named `portable-ui` and require a source build.
+See [all releases and checksums](https://github.com/frzxw/orbit/releases). The Windows ZIP and the Linux and macOS archives run without installation.
 
 ### Windows
 
@@ -53,7 +53,17 @@ On first launch, choose **Link an account** or **Add a subscription**. The [welc
 
 ### Linux and macOS
 
-Install stable Rust with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, use a graphical session with OpenGL and the X11 or Wayland client libraries.
+Download the archive and its checksum from the [latest release](https://github.com/frzxw/orbit/releases/latest), then verify, extract and start it. On macOS, use `Orbit-macOS-arm64.tar.gz` and `shasum -a 256 -c`.
+
+```sh
+sha256sum -c Orbit-Linux-x64.tar.gz.sha256
+tar -xzf Orbit-Linux-x64.tar.gz
+./Orbit/orbit
+```
+
+The builds are unsigned. If macOS blocks a verified download, run `xattr -dr com.apple.quarantine Orbit`. Linux needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and a graphical session with OpenGL. To update, close Orbit and replace the extracted folder.
+
+To build from source instead, install stable Rust with Cargo and a native linker. On macOS, install the Xcode Command Line Tools. On Linux, use a graphical session with OpenGL and the X11 or Wayland client libraries.
 
 ```sh
 git clone https://github.com/frzxw/orbit.git
