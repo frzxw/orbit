@@ -77,6 +77,10 @@ fn command(bin: &str) -> Option<Command> {
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
         // Modules of a newer PowerShell do not load in this one.
         cmd.env_remove("PSModulePath");
+        // The scripts expect the tar of Windows. The one from Git reads `C:` as a host name.
+        let path = var_os("PATH").unwrap_or_default();
+        let system = std::iter::once(root.join("System32")).chain(std::env::split_paths(&path));
+        cmd.env("PATH", std::env::join_paths(system).ok()?);
     }
     cmd.creation_flags(0x08000000);
     Some(cmd)
