@@ -33,6 +33,15 @@ pub const SECRETS: &[&str] = &[
     "COPILOT_GITHUB_TOKEN",
     "HF_TOKEN",
     "CLINE_API_KEY",
+    "AUGMENT_SESSION_AUTH",
+    "CONTINUE_API_KEY",
+    "KIMI_MODEL_NAME",
+    "KIMI_MODEL_API_KEY",
+    "DASHSCOPE_API_KEY",
+    "BAILIAN_CODING_PLAN_API_KEY",
+    "BAILIAN_TOKEN_PLAN_API_KEY",
+    "QWENCLOUD_API_KEY",
+    "QWENCLOUD_TOKEN_PLAN_API_KEY",
 ];
 fn local() -> Result<PathBuf> {
     crate::local::data()
