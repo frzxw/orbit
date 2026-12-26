@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/frzxw/orbit/releases/tag/v1.0.1)
+
+- Linking, unlinking or changing accounts in another window no longer shows "Accounts changed. Restart Orbit." on every row. The rows follow the new list by themselves.
+- An account linked through a CLI's usual login is followed to another login on this device when that CLI switches accounts. **Separate sign-in** is now the suggested choice, because it keeps tracking either way.
+- Separate Codex and Claude logins stay signed in: Orbit asks the provider's own CLI to renew them before or when their token runs out. Claude still ends a login after about a month.
+- Live Codex session readings are only used for the account the CLI is signed in to.
+- **Link order** in the widget now also lists accounts with quota left first, then exhausted ones by soonest reset.
+
 ## [1.0.0](https://github.com/frzxw/orbit/releases/tag/v1.0.0)
 
 **Before you update.** Sign-in now belongs to each provider's own CLI. Orbit no longer runs its own Claude browser sign-in and no longer refreshes or rewrites anyone's tokens. Accounts linked through that flow need one re-link.

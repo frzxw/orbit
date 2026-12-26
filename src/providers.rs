@@ -18,11 +18,12 @@ pub fn names(demo: bool) -> Vec<String> {
     }
     linked().0
 }
-/// Names of the linked accounts and which of them are read through WSL or SSH.
-/// Both come from one snapshot, because another window may change the file in between.
 pub fn linked() -> (Vec<String>, Vec<bool>) {
-    crate::accounts::load_profiles()
-        .unwrap_or_default()
+    labels(&crate::accounts::load_profiles().unwrap_or_default())
+}
+/// Names of the linked accounts and which of them are read through WSL or SSH.
+pub fn labels(profiles: &[Value]) -> (Vec<String>, Vec<bool>) {
+    profiles
         .iter()
         .map(|p| {
             let name = format!(
@@ -35,25 +36,8 @@ pub fn linked() -> (Vec<String>, Vec<bool>) {
         .unzip()
 }
 pub type Update = (usize, Reading, Option<String>);
-pub fn refresh_native(
-    tx: mpsc::Sender<Update>,
-    expected: Option<Vec<String>>,
-    due: Option<Vec<bool>>,
-) {
-    let profiles = crate::accounts::load_profiles().unwrap_or_default();
-    if let Some(names) = expected
-        && (profiles.len() != names.len()
-            || profiles.iter().zip(&names).any(|(p, n)| {
-                n.rsplit_once(' ').is_none_or(|(provider, email)| {
-                    p["provider"] != provider || p["email"] != email
-                })
-            }))
-    {
-        for i in 0..names.len() {
-            let _ = tx.send((i, Err("Accounts changed. Restart Orbit."), None));
-        }
-        return;
-    }
+/// Results carry the position in `profiles`, so the caller passes the list its rows follow.
+pub fn refresh_native(tx: mpsc::Sender<Update>, profiles: &[Value], due: Option<Vec<bool>>) {
     // Limit concurrent HTTP requests and CLI processes, even for large workspaces.
     let next = std::sync::atomic::AtomicUsize::new(0);
     let count = due

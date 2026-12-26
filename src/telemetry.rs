@@ -97,6 +97,18 @@ impl Telemetry {
         self.codex_last.clone()
     }
 
+    /// `from` gives the earlier slot of each account.
+    #[allow(dead_code)]
+    pub fn remap(&mut self, from: &[Option<usize>]) {
+        self.history = from
+            .iter()
+            .map(|j| {
+                j.and_then(|j| self.history.get(j).cloned())
+                    .unwrap_or_default()
+            })
+            .collect();
+    }
+
     /// Record a confirmed remaining-percent reading for burn-rate & ETA computation.
     pub fn record(&mut self, slot: usize, now: i64, limits: Limits) {
         if self.history.len() <= slot {

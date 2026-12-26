@@ -241,9 +241,9 @@ fn waiting(ui: &Ui, y: f32, line: &str) {
 
 impl Connections {
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        // A saved change counts until the rows follow it.
+        self.job.is_some() || self.saved.is_some()
     }
-    #[cfg(windows)]
     pub fn has_form(&self) -> bool {
         !matches!(self.step, Step::List)
     }
@@ -608,6 +608,21 @@ impl Connections {
         } else {
             card(ui.painter(), top, 76., self.offers.len());
         }
+        if self
+            .offers
+            .iter()
+            .any(|o| o.method.isolated && o.signed_in.is_some())
+        {
+            fit(
+                ui.painter(),
+                170.,
+                top + 76. * self.offers.len() as f32 + 24.,
+                644.,
+                "A separate sign-in keeps tracking when you switch accounts in the CLI.",
+                13.,
+                GRAY,
+            );
+        }
         let mut pick = None;
         for (i, offer) in self.offers.iter().enumerate() {
             let m = offer.method;
@@ -623,8 +638,8 @@ impl Connections {
                 (_, false, _) => &[("Check again", FIELD, WHITE), ("Install guide", MINT, BG)],
                 (None, ..) => &[("Sign in", MINT, BG)],
                 (Some(_), ..) if m.isolated => &[
-                    ("Sign in another", FIELD, WHITE),
-                    ("Use this session", MINT, BG),
+                    ("Use this session", FIELD, WHITE),
+                    ("Separate sign-in", MINT, BG),
                 ],
                 // Without isolation this replaces the CLI's only session, so it says so.
                 (Some(_), ..) => &[

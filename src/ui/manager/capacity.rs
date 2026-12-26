@@ -97,7 +97,14 @@ impl Settings {
     }
     fn order(&self, states: &[State]) -> Vec<usize> {
         let mut order: Vec<_> = (0..states.len()).collect();
-        if self.sort != 2 {
+        if self.sort == 2 {
+            // Link order still puts what can be used now above what has to wait.
+            order.sort_by_key(|&i| match states[i].left {
+                Some(0) => (1, states[i].reset.unwrap_or(i64::MAX)),
+                Some(_) => (0, 0),
+                None => (2, 0),
+            });
+        } else {
             let floor = RESERVES[self.reserve];
             order.sort_unstable_by_key(|&i| {
                 let s = states[i];
@@ -174,9 +181,15 @@ impl Manager {
             ));
         }
     }
-    pub(crate) fn removed(&mut self, index: usize, demo: bool) {
-        if index < self.settings.hidden.len() {
-            self.settings.hidden.remove(index);
+    /// `from` gives the earlier position of each account.
+    pub(crate) fn remap(&mut self, from: &[Option<usize>], demo: bool) {
+        let old = &self.settings.hidden;
+        let hidden: Vec<bool> = from
+            .iter()
+            .map(|j| j.is_some_and(|j| old.get(j) == Some(&true)))
+            .collect();
+        if hidden != *old {
+            self.settings.hidden = hidden;
             self.settings_failed = !demo && self.settings.save().is_err();
         }
     }
@@ -440,6 +453,11 @@ mod tests {
         assert_eq!(states[3].reset, Some(350_000));
         assert!(states[5].ready(0));
 
+        let linked = Settings {
+            sort: 2, // Link order
+            ..Default::default()
+        };
+        assert_eq!(linked.order(&states), [2, 5, 1, 0, 3, 4]);
         let cfg = Settings {
             sort: 1, // Most quota
             ..Default::default()

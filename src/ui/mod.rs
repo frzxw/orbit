@@ -41,6 +41,8 @@ pub struct Island {
     names: Vec<String>,
     /// Accounts read through WSL or SSH. Local telemetry never describes them.
     hosted: Vec<bool>,
+    /// Checks in a row that could not read the account file.
+    unreadable: u8,
     cache: Option<crate::usage_cache::Cache>,
     fallback: Option<crate::usage_cache::Cache>,
     plans: Vec<Option<String>>,
@@ -63,6 +65,17 @@ pub struct Island {
     widget_page: usize,
     widget_count: usize,
 }
+/// Where each account of `new` was in `old`.
+fn moves(old: &[String], new: &[String]) -> Vec<Option<usize>> {
+    let mut used = vec![false; old.len()];
+    new.iter()
+        .map(|name| {
+            let j = (0..old.len()).find(|&j| !used[j] && old[j] == *name)?;
+            used[j] = true;
+            Some(j)
+        })
+        .collect()
+}
 impl Island {
     pub fn new(ctx: &Context) -> Self {
         let demo = cfg!(not(any(windows, feature = "portable-ui")))
@@ -79,6 +92,7 @@ impl Island {
         let passive = std::env::args().any(|a| a == "--passive");
         let mut app = Self {
             hosted,
+            unreadable: 0,
             alerts: alerts::Alerts::new(!demo && !passive),
             managing: !std::env::args().any(|a| a == "--widget"),
             quota: quota::Preference::load(demo),
@@ -148,6 +162,60 @@ impl Island {
             self.probe_due(30);
         }
     }
+    /// The linked accounts, with the rows brought in line first: another window may have changed them.
+    fn accounts(&mut self) -> Option<Vec<serde_json::Value>> {
+        match crate::accounts::load() {
+            Ok(profiles) => {
+                self.unreadable = 0;
+                let (names, hosted) = providers::labels(&profiles);
+                if names != self.names || hosted != self.hosted {
+                    // An open page refers to an account by its position.
+                    if self.manager.connections.has_form() {
+                        return None;
+                    }
+                    let from = moves(&self.names, &names);
+                    self.adopt(names, hosted, &from);
+                }
+                Some(profiles)
+            }
+            Err(e) => {
+                // A single failure is usually another program holding the file for a moment.
+                self.unreadable = self.unreadable.saturating_add(1);
+                if self.unreadable >= 5 {
+                    self.rows.fill(Err(e));
+                    self.live.fill(false);
+                }
+                None
+            }
+        }
+    }
+    /// Follow a changed account list. `from` gives the earlier position of each account.
+    fn adopt(&mut self, names: Vec<String>, hosted: Vec<bool>, from: &[Option<usize>]) {
+        // Readings under way still carry the old positions.
+        self.rx = None;
+        self.rows = from
+            .iter()
+            .map(|j| j.map_or(Err("Loading…"), |j| self.rows[j]))
+            .collect();
+        self.live = from
+            .iter()
+            .map(|j| j.is_some_and(|j| self.live[j]))
+            .collect();
+        self.polls = from
+            .iter()
+            .map(|j| j.map_or_else(Default::default, |j| self.polls[j]))
+            .collect();
+        self.plans = from
+            .iter()
+            .map(|j| j.and_then(|j| self.plans[j].clone()))
+            .collect();
+        self.telemetry.remap(from);
+        self.manager.remap(from, self.demo);
+        self.names = names;
+        self.hosted = hosted;
+        self.detail = None;
+        self.widget_page = 0;
+    }
     fn probe_due(&mut self, interval: u64) -> bool {
         if self.rx.is_some() || self.manager.connections.busy() {
             return false;
@@ -157,16 +225,21 @@ impl Island {
         let due_for = |((p, name), hosted): ((&poll::Poll, &String), &bool)| {
             p.due(now, epoch_now, interval, *hosted || poll::slow(name))
         };
-        let slots = self.polls.iter().zip(&self.names).zip(&self.hosted);
-        if !slots.clone().any(due_for) {
+        let due = |app: &Self| -> Vec<bool> {
+            let slots = app.polls.iter().zip(&app.names).zip(&app.hosted);
+            slots.map(due_for).collect()
+        };
+        if !due(self).contains(&true) {
             return false;
         }
-        let due = slots.map(due_for).collect();
+        let Some(profiles) = self.accounts() else {
+            return false;
+        };
+        let due = due(self);
 
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
-        let names = self.names.clone();
-        thread::spawn(move || providers::refresh_native(tx, Some(names), Some(due)));
+        thread::spawn(move || providers::refresh_native(tx, &profiles, Some(due)));
         true
     }
     pub fn tick(&mut self) -> bool {
@@ -214,6 +287,13 @@ impl Island {
                 for i in matching {
                     // Reject cached telemetry that is not newer than the accepted reading.
                     if snap.updated_at <= self.polls[i].samples[0] {
+                        continue;
+                    }
+                    // Session files name no account: they describe whoever the CLI is signed in to.
+                    if snap.email.is_none()
+                        && snap.provider == "Codex"
+                        && !crate::link::default_login(&self.names[i])
+                    {
                         continue;
                     }
                     // Preserve any active window omitted by a partial telemetry report.
@@ -405,25 +485,22 @@ impl Island {
         links.passive = self.passive;
         if let Some((i, reading, plan)) = links.update(&self.rows, &self.live, self.rx.is_some()) {
             self.fallback = crate::usage_cache::Cache::load();
-            let (names, hosted) = providers::linked();
-            let previous = std::mem::replace(&mut self.names, names);
-            self.hosted = hosted;
-            self.detail = None;
-            self.widget_page = 0;
-            let removed = self.names.len() < previous.len() && i < previous.len();
-            if removed {
-                self.manager.removed(i, self.demo);
-                self.live.remove(i);
-                self.polls.remove(i);
-                let _ = self.rows.remove(i);
-                self.plans.remove(i);
+            let mut removed = false;
+            // Without the file the next check brings the rows in line.
+            if let Ok(profiles) = crate::accounts::load() {
+                let (names, hosted) = providers::labels(&profiles);
+                removed = names.len() < self.names.len();
+                let from = if removed && i < self.names.len() {
+                    // Two workspaces can share a name, so go by position.
+                    (0..names.len())
+                        .map(|k| Some(k + usize::from(k >= i)))
+                        .collect()
+                } else {
+                    moves(&self.names, &names)
+                };
+                self.adopt(names, hosted, &from);
             }
-            let n = self.names.len();
-            self.live.resize(n, false);
-            self.polls.resize(n, Default::default());
-            self.rows.resize(n, Err("Loading…"));
-            self.plans.resize(n, None);
-            if !removed && i < n {
+            if !removed && i < self.names.len() {
                 self.last = Instant::now();
                 self.polls[i] = Default::default();
                 self.polls[i].finish(self.last, None);
@@ -497,5 +574,23 @@ impl Island {
         if !self.open {
             self.detail = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_follow_their_account_when_the_list_changes() {
+        let list = |names: &[&str]| names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let old = list(&["Codex a@b", "Claude a@b", "Codex c@d"]);
+        assert_eq!(moves(&old, &old), [Some(0), Some(1), Some(2)]);
+        let new = list(&["Claude a@b", "Codex new@x", "Codex c@d"]);
+        assert_eq!(moves(&old, &new), [Some(1), None, Some(2)]);
+        // Two workspaces of one email keep a row each.
+        let twice = list(&["Codex a@b", "Codex a@b"]);
+        assert_eq!(moves(&twice, &twice), [Some(0), Some(1)]);
+        assert_eq!(moves(&old, &twice), [Some(0), None]);
     }
 }
