@@ -1,8 +1,16 @@
 use std::{env, path::PathBuf};
 pub fn executable(bin: &str) -> Option<PathBuf> {
     let mut dirs = Vec::new();
+    // Where the official installers put a CLI. Orbit's own PATH is older than a fresh install.
+    let mut installed = Vec::new();
     if let Some(home) = env::var_os("USERPROFILE").or_else(|| env::var_os("HOME")) {
-        dirs.push(PathBuf::from(home).join(".local/bin"));
+        let home = PathBuf::from(home);
+        dirs.push(home.join(".local/bin"));
+        match bin {
+            "grok" => installed.push(home.join(".grok/bin")),
+            "amp" => installed.push(home.join(".amp/bin")),
+            _ => {}
+        }
     }
     if let Some(local) = env::var_os("LOCALAPPDATA") {
         let local = PathBuf::from(local);
@@ -11,6 +19,7 @@ pub fn executable(bin: &str) -> Option<PathBuf> {
         }
         if bin == "codex" {
             dirs.push(local.join("Programs/Codex"));
+            installed.push(local.join("Programs/OpenAI/Codex/bin"));
         }
         if bin == "cursor-agent" {
             dirs.push(local.join("cursor-agent"));
@@ -28,6 +37,10 @@ pub fn executable(bin: &str) -> Option<PathBuf> {
     if let Some(root) = env::var_os("APPDATA") {
         dirs.push(PathBuf::from(root).join("npm"));
     }
+    if let ("gh", Some(root)) = (bin, env::var_os("ProgramFiles")) {
+        installed.push(PathBuf::from(root).join("GitHub CLI"));
+    }
+    dirs.extend(installed);
     let extensions: &[&str] = if cfg!(windows) {
         &[".exe", ".cmd"]
     } else {

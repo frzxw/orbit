@@ -1,0 +1,36 @@
+# Runs the providers' real installers on throwaway machines. Not a required check: they can change or be down.
+name: Provider installers
+on:
+  pull_request:
+    paths: [src/install.rs, src/executable.rs, .github/workflows/installers.yml]
+  workflow_dispatch:
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  install:
+    name: Install CLIs (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable test --locked --no-run --bin orbit
+      - name: Install each CLI
+        shell: bash
+        run: |
+          failed=
+          for cli in codex claude agy grok cursor-agent amp; do
+            echo "::group::$cli"
+            ORBIT_INSTALL=$cli cargo +stable test --locked --bin orbit -- --ignored --nocapture installs_for_real || failed="$failed $cli"
+            echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "::error::Failed:$failed"; exit 1; }

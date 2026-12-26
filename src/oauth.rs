@@ -10,6 +10,8 @@ use std::{
 pub enum Prompt {
     Link(String),
     Device(String),
+    /// The missing CLI is in place and sign-in comes next.
+    Installed,
 }
 
 pub enum Request {
@@ -22,6 +24,8 @@ pub struct Flow {
     pub requests: mpsc::Sender<Request>,
     pub link: Option<String>,
     pub device: Option<String>,
+    /// Where the CLI being installed comes from.
+    pub installing: Option<&'static str>,
 }
 
 pub struct Worker {
@@ -38,6 +42,7 @@ pub fn channel() -> (Flow, Worker) {
             requests,
             link: None,
             device: None,
+            installing: None,
         },
         Worker {
             prompts: tx,
@@ -139,6 +144,18 @@ pub fn url_encode(s: &str) -> String {
 }
 
 impl Worker {
+    /// Wait up to `time` for the user to stop the attempt.
+    pub fn cancelled(&self, time: Duration) -> bool {
+        !matches!(
+            self.requests.recv_timeout(time),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        )
+    }
+
+    pub fn installed(&self) {
+        let _ = self.prompts.send(Prompt::Installed);
+    }
+
     /// Run a local provider CLI login command, capturing its OAuth URL (auto-opening browser
     /// + enabling Copy link and optional manual code submission).
     pub fn run_cli(self, mut command: Command, provider: &str) -> Result<(), &'static str> {

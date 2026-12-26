@@ -169,6 +169,8 @@ Open **Settings** in the last tab. See the [interface map](docs/interface.md) fo
 
 The CLI scan recognizes Codex installed through the Microsoft Store. Choose **Link account** to review a session and verify quota. Choose **Open a profile** to use a CLI. After installation, select **Rescan**. Restart Orbit if Windows changed PATH.
 
+If a CLI is missing, choose **Install and sign in** while linking an account. Orbit downloads the provider's own installer over HTTPS from the address shown beside the button, runs it as your user and continues to sign-in. Installers can change your PATH. GitHub CLI comes from winget on Windows, which can ask for administrator approval. Nothing is installed until you choose it. **Install guide** opens the provider's instructions instead.
+
 ![Orbit preferences](docs/settings.png)
 
 ### Desktop notifications

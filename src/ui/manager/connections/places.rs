@@ -301,10 +301,21 @@ impl Connections {
             }
         } else if self.profiles.missing {
             card(ui.painter(), 246., 76., 1);
-            let items = [("Check again", FIELD, WHITE), ("Install guide", MINT, BG)];
-            let line = "Install it, then check again.";
-            match option_row(ui, 284., "Not installed on this device", line, &items) {
-                Some(0) => self.choose_profiles(index),
+            let source = install::source(kind.id);
+            let (items, line) = match source {
+                Some(from) => (
+                    [("Install guide", FIELD, WHITE), ("Install", MINT, BG)],
+                    format!("{CAN_INSTALL}{from}"),
+                ),
+                None => (
+                    [("Check again", FIELD, WHITE), ("Install guide", MINT, BG)],
+                    "Install it, then check again.".into(),
+                ),
+            };
+            let title = "Not installed on this device";
+            match option_row(ui, 284., title, &line, &items).map(|i| items[i].0) {
+                Some("Check again") => self.choose_profiles(index),
+                Some("Install") => self.install(kind.id, kind.provider, |_| Ok(Done::Installed)),
                 Some(_) if !open_link(kind.guide) => {
                     self.note = Some(("Could not open the setup guide.", true));
                 }

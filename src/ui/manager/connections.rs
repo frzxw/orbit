@@ -3,7 +3,7 @@
 mod overview;
 mod places;
 use super::*;
-use crate::{data::Reading, link, oauth, providers};
+use crate::{data::Reading, install, link, oauth, providers};
 use link::{Kind, METHODS, Method};
 use serde_json::{Value, json};
 use std::sync::mpsc;
@@ -40,6 +40,7 @@ enum Done {
     /// Profiles found and whether their CLI is installed.
     Profiles(Vec<(String, Option<String>)>, bool),
     Opened,
+    Installed,
 }
 
 #[derive(Default)]
@@ -211,6 +212,7 @@ const KEY_NOTE: &str = if cfg!(windows) {
 } else {
     "The key is stored in a file only your user can read."
 };
+const CAN_INSTALL: &str = "Orbit can install it from ";
 const WHERE: &str = "Choose where this login lives, then how to connect it.";
 
 /// Title and state on the left, actions on the right. `y` is the middle of a 76 px card row.
@@ -267,6 +269,7 @@ impl Connections {
                 match prompt {
                     oauth::Prompt::Link(url) => flow.link = Some(url),
                     oauth::Prompt::Device(code) => flow.device = Some(code),
+                    oauth::Prompt::Installed => flow.installing = None,
                 }
             }
         }
@@ -285,6 +288,10 @@ impl Connections {
                         }
                         Ok(Done::Opened) => {
                             self.note = Some(("CLI started in a new window.", false));
+                        }
+                        Ok(Done::Installed) => {
+                            self.resume();
+                            self.note = Some(("CLI installed.", false));
                         }
                         Err(e) => {
                             self.note = Some((e, true));
@@ -317,6 +324,11 @@ impl Connections {
         match self.resume.take() {
             // Lists a profile directory this attempt may have made.
             Some(Step::Profiles(i)) => self.choose_profiles(i),
+            // The attempt may have installed the CLI before it stopped.
+            Some(Step::Method(provider)) if self.offers.iter().any(|o| !o.installed) => {
+                self.step = Step::Method(provider);
+                self.load(Some(provider));
+            }
             Some(step) => self.step = step,
             None => {
                 self.step = Step::Provider;
@@ -334,6 +346,22 @@ impl Connections {
         self.note = None;
         self.resume = Some(std::mem::replace(&mut self.step, Step::Waiting(provider)));
         self.spawn(work);
+    }
+
+    /// Install a missing CLI, then go on with `next`.
+    fn install(
+        &mut self,
+        bin: &'static str,
+        provider: &'static str,
+        next: impl FnOnce(oauth::Worker) -> Result<Done, &'static str> + Send + 'static,
+    ) {
+        let (mut flow, worker) = oauth::channel();
+        flow.installing = install::source(bin);
+        self.attempt(provider, move || {
+            install::run(bin, &worker)?;
+            next(worker)
+        });
+        self.flow = Some(flow);
     }
 
     /// One step back: to the account being re-linked, or to the provider list.
@@ -631,10 +659,17 @@ impl Connections {
                 (Some(email), ..) => format!("Signed in as {email}"),
                 (None, _, Kind::Key) => KEY_NOTE.into(),
                 (None, true, _) => "CLI installed, not signed in here.".into(),
-                (None, false, _) => format!("Install {} first.", m.bin),
+                (None, false, _) => match install::source(m.bin) {
+                    Some(from) => format!("{CAN_INSTALL}{from}"),
+                    None => format!("Install {} first.", m.bin),
+                },
             };
             let items: &[_] = match (&offer.signed_in, offer.installed, m.kind) {
                 (_, _, Kind::Key) => &[("Enter API key", MINT, BG)],
+                (_, false, _) if install::source(m.bin).is_some() => &[
+                    ("Install guide", FIELD, WHITE),
+                    ("Install and sign in", MINT, BG),
+                ],
                 (_, false, _) => &[("Check again", FIELD, WHITE), ("Install guide", MINT, BG)],
                 (None, ..) => &[("Sign in", MINT, BG)],
                 (Some(_), ..) if m.isolated => &[
@@ -664,6 +699,9 @@ impl Connections {
                 self.note = Some(("Could not open the setup guide.", true));
             }
             Some((_, "Check again")) => self.load(Some(provider)),
+            Some((m, "Install and sign in")) => {
+                self.install(m.bin, provider, move |worker| sign_in(m, None, worker))
+            }
             Some((m, _)) => {
                 let (flow, worker) = oauth::channel();
                 self.attempt(provider, move || sign_in(m, None, worker));
@@ -729,7 +767,10 @@ impl Connections {
     }
 
     fn show_waiting(&mut self, ui: &mut Ui, provider: &'static str, logos: &Logos) {
-        let subtitle = if self.flow.is_some() {
+        let installing = self.flow.as_ref().and_then(|f| f.installing);
+        let subtitle = if installing.is_some() {
+            "Orbit runs the official installer. This can take a few minutes."
+        } else if self.flow.is_some() {
             "Approve the request in your browser."
         } else {
             "Orbit reads the account and its quota before saving anything."
@@ -749,12 +790,16 @@ impl Connections {
                 }
                 None => {}
             }
+        } else if let Some(from) = installing {
+            waiting(ui, 224., &format!("Installing from {from}"));
         } else if self.flow.is_some() {
             waiting(ui, 224., "Starting sign-in…");
         } else {
             waiting(ui, 224., "Checking the account…");
         }
-        if let Some(flow) = &mut self.flow {
+        if let Some(flow) = &mut self.flow
+            && installing.is_none()
+        {
             let mut y = 292.;
             if let Some(device) = flow.device.clone() {
                 let p = ui.painter();
